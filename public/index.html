@@ -1,64 +1,325 @@
-<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Uganda Arena</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
-body{margin:0 auto;max-width:520px;padding:14px;background:#0b1220;color:#f8fafc;font-family:system-ui,sans-serif}
-section{background:#11221d;border:1px solid #334155;border-radius:14px;padding:14px;margin:12px 0}
-input,select,button{box-sizing:border-box;width:100%;padding:11px;margin:4px 0;border-radius:9px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:15px}
-button{background:#f59e0b;color:#111;font-weight:700;border:0}a{color:#fbbf24}h1,h2{margin:6px 0;color:#fbbf24}
-.row{display:flex;gap:6px;align-items:center;justify-content:space-between}[hidden]{display:none!important}
-@keyframes w-rise{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}
-@keyframes w-pop{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-@keyframes ag-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(.84)}}
-section{animation:w-rise .45s both}section:nth-of-type(2){animation-delay:.07s}section:nth-of-type(3){animation-delay:.14s}
-#msg:not(:empty),.pop{animation:w-pop .3s both}button{transition:transform .12s,filter .12s}button:active{transform:scale(.97)}
-#mode::before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:#34d399;animation:ag-pulse 1.6s infinite}
-.fu{animation:fu .6s}.fd{animation:fd .6s}@keyframes fu{from{background:#065f46}}@keyframes fd{from{background:#7f1d1d}}
+:root{--bg:#0a0c10;--card:#15171c;--card2:#1a1d23;--line:#26292f;--txt:#f2f4f7;--mut:#8b909a;--em:#10b981;--em2:#34d399;--gold:#f59e0b;--gold2:#fbbf24;--bad:#f87171}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:'Inter',system-ui,sans-serif;min-height:100dvh}
+body.app-pad{padding-bottom:86px}
+.wrap{max-width:520px;margin:0 auto;padding:0 16px}
+.mono{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
+h1,h2,h3{margin:0}
+a{color:var(--gold2);text-decoration:none}
+button{font-family:inherit}
+[hidden]{display:none!important}
+
+/* Header */
+header{position:sticky;top:0;z-index:30;background:rgba(10,12,16,.88);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.hdr{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0}
+.logo{display:flex;align-items:center;gap:10px;min-width:0}
+.logo-tile{width:38px;height:38px;border-radius:11px;background:linear-gradient(145deg,#0e5c43,#064e3b);border:1px solid rgba(52,211,153,.4);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:13px;color:#a7f3d0;flex:none}
+.logo b{font-size:14px;font-weight:900;letter-spacing:.06em;display:block}
+.logo span{font-size:10px;color:var(--mut);display:block;margin-top:1px}
+.pill{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:11px;font-weight:700;white-space:nowrap}
+.pill .dot{width:6px;height:6px;border-radius:50%;background:var(--em2);animation:pulse 1.6s infinite}
+.pill.live .dot{background:var(--gold2)}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.8)}}
+
+/* Practice banner */
+.banner{background:rgba(245,158,11,.08);border-bottom:1px solid rgba(245,158,11,.25);color:var(--gold2);font-size:12px;font-weight:600;text-align:center;padding:8px 12px}
+.banner a{color:var(--gold2);text-decoration:underline;cursor:pointer;margin-left:4px}
+
+/* Cards */
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:12px 0}
+.card h2{font-size:13px;font-weight:800;letter-spacing:.02em}
+.sub{font-size:11px;color:var(--mut);margin-top:3px}
+.rise{animation:rise .4s both}.rise:nth-of-type(2){animation-delay:.06s}.rise:nth-of-type(3){animation-delay:.12s}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.pop{animation:pop .3s both}
+@keyframes pop{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* Hero balance */
+.hero{position:relative;text-align:center;padding:34px 0 26px}
+#ring{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
+#bal{font-size:34px;font-weight:800;letter-spacing:-.01em;line-height:1.15;position:relative}
+.bal-label{font-size:11px;color:var(--mut);font-weight:600;margin-top:6px;position:relative;letter-spacing:.14em;text-transform:uppercase}
+.hero .pill{margin-top:12px;position:relative}
+.hero .pid{font-size:10px;color:var(--mut);margin-top:10px;position:relative}
+.fu{animation:fu .6s}.fd{animation:fd .6s}
+@keyframes fu{from{color:#34d399}}
+@keyframes fd{from{color:#f87171}}
+
+/* Stat rows */
+.stat{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin:10px 0}
+.stat .k{font-size:13px;font-weight:700}
+.stat .s{font-size:11px;color:var(--mut);margin-top:2px}
+.stat .v{font-size:13px;font-weight:800;text-align:right}
+.stat .tag{display:block;font-size:10px;color:var(--em2);font-weight:600;margin-top:2px}
+
+/* Forms */
+input,select{width:100%;padding:12px;margin:6px 0;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font-size:14px;font-family:inherit;outline:none;transition:border-color .15s}
+input:focus,select:focus{border-color:rgba(52,211,153,.55)}
+label{font-size:11px;color:var(--mut);font-weight:600;display:block;margin-top:8px}
+.btn{width:100%;padding:13px;margin:6px 0;border-radius:13px;border:0;background:linear-gradient(135deg,var(--gold2),var(--gold));color:#111;font-size:14px;font-weight:800;cursor:pointer;transition:transform .12s,filter .12s}
+.btn:active{transform:scale(.97)}
+.btn.em{background:linear-gradient(135deg,#34d399,#10b981);color:#052e22}
+.btn.ghost{background:var(--card2);border:1px solid var(--line);color:var(--txt)}
+.btn.danger{background:rgba(248,113,113,.12);border:1px solid rgba(248,113,113,.4);color:var(--bad)}
+.row{display:flex;gap:8px}.row>*{flex:1}
+#msg{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:60;display:none;max-width:90%;font-size:12px;font-weight:700;color:var(--em2);background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:8px 16px;text-align:center}
+#msg:not(:empty){display:block;animation:pop .3s both}
+#msg.err{color:var(--bad)}
+
+/* Lists */
+.item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px solid var(--line);font-size:13px}
+.item:last-child{border-bottom:0}
+.item .t{color:var(--mut);font-size:11px}
+.mini{padding:8px 14px;margin:0;border-radius:10px;font-size:12px;font-weight:800;width:auto;background:rgba(52,211,153,.14);border:1px solid rgba(52,211,153,.35);color:var(--em2);cursor:pointer}
+.mini.red{background:rgba(248,113,113,.1);border-color:rgba(248,113,113,.35);color:var(--bad)}
+#inv{font-size:12px;color:var(--mut);word-break:break-all}
+
+/* Quick actions */
+.qa{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.qa button{padding:14px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:13px;font-weight:800;cursor:pointer;text-align:left;transition:transform .12s,border-color .15s}
+.qa button:active{transform:scale(.97)}
+.qa .ic{font-size:18px;display:block;margin-bottom:6px}
+.qa .go{display:block;font-size:10px;color:var(--em2);font-weight:700;margin-top:3px}
+
+/* Bottom tab bar */
+nav{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(10,12,16,.92);backdrop-filter:blur(14px);border-top:1px solid var(--line)}
+.tabs{max-width:520px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);padding:10px 8px calc(10px + env(safe-area-inset-bottom));gap:4px}
+.tab{background:none;border:0;color:var(--mut);font-size:10px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;padding:6px 0;border-radius:14px;transition:color .15s}
+.tab .ico{font-size:17px;line-height:1}
+.tab.on{color:var(--em2)}
+.tab.on .halo{border-color:rgba(52,211,153,.7);box-shadow:0 0 18px rgba(16,185,129,.35),inset 0 0 10px rgba(16,185,129,.12)}
+.halo{border:1.5px solid transparent;border-radius:14px;padding:6px 18px;transition:border-color .15s,box-shadow .15s}
+
+/* Auth */
+.auth-box{max-width:400px;margin:8vh auto 0;text-align:center}
+.auth-logo{width:64px;height:64px;border-radius:20px;background:linear-gradient(145deg,#0e5c43,#064e3b);border:1px solid rgba(52,211,153,.4);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:22px;color:#a7f3d0;margin:0 auto 16px}
+.auth-box h1{font-size:22px;font-weight:900;letter-spacing:.04em}
+.auth-box .sub{margin:6px 0 18px}
+.auth-box .card{text-align:left}
+
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<h1>Uganda Arena <small>25+</small></h1><p id="mode"></p><p id="msg" role="status"></p>
-<section id="auth"><h2>Sign in</h2>
-<input id="phone" placeholder="+256XXXXXXXXX"><input id="password" type="password" placeholder="Password (8+)">
-<label>Date of birth (for new accounts)<input id="dob" type="date"></label>
-<button onclick="sign('/login')">Log in</button><button onclick="sign('/register')">Create account</button></section>
+</head>
+<body>
+
+<p id="msg" role="status"></p>
+
+<div id="auth" class="wrap auth-box">
+  <div class="auth-logo">UA</div>
+  <h1>UGANDA ARENA</h1>
+  <p class="sub">Skill-stakes gaming · 18+ only</p>
+  <p id="mode" class="pill" style="width:fit-content;margin:0 auto 18px"></p>
+  <div class="card">
+    <h2>Sign in</h2>
+    <input id="phone" placeholder="+256XXXXXXXXX" autocomplete="tel">
+    <input id="password" type="password" placeholder="Password (8+)" autocomplete="current-password">
+    <label>Date of birth (new accounts only)
+    <input id="dob" type="date"></label>
+    <button class="btn em" onclick="sign('/login')">Log in</button>
+    <button class="btn ghost" onclick="sign('/register')">Create account</button>
+  </div>
+  <p class="sub">Practice games are against the computer. Match winners are self-reported and admin-resolved on dispute.</p>
+</div>
+
 <div id="app" hidden>
-<section><h2 id="bal"></h2><a href="/practice.html">Practise the 6 games →</a> <a href="/showcase.html">Animated game showcase →</a><button onclick="act('/logout',{}).catch(()=>location.reload())">Log out</button></section>
-<section><h2>Safer play</h2><input id="lim" type="number" placeholder="Lower my daily deposit limit (UGX)"><button onclick="act('/limit',{daily:+lim.value})">Save limit</button><input id="days" type="number" placeholder="Days to self-exclude"><button onclick="confirmBox.hidden=false">Self-exclude</button><button id="confirmBox" hidden onclick="act('/exclude',{days:+days.value});this.hidden=true">Confirm: this cannot be undone</button></section>
-<section id="dice"><h2>Dice (demo)</h2><input id="ds" type="number" value="1000"><p>Win pays 1.9×</p>
-<div class="row"><button onclick="roll('low')">Low 1–50</button><button onclick="roll('high')">High 51–100</button></div></section>
-<section><h2>1v1 matches</h2><select id="game"><option>omweso<option>drafts<option>chess<option>ludo<option>matatu<option>pool</select>
-<input id="stake" type="number" value="1000"><button onclick="act('/match/create',{game:game.value,stake:+stake.value})">Create match</button><div id="list"></div>
-<input id="mid" type="number" placeholder="Your match number"><select id="res"><option value="me">I won<option value="other">I lost<option value="0">Draw</select>
-<input id="opp" type="number" placeholder="Opponent player ID (if you lost)">
-<button onclick="act('/match/result',{id:+mid.value,winner:res.value==='me'?me.id:+(res.value==='other'?opp.value:0)})">Report result</button>
-<button onclick="act('/match/cancel',{id:+mid.value})">Cancel my open match</button></section>
-<section id="cash" hidden><h2>Cashier</h2><input id="amt" type="number" placeholder="Amount (UGX)"><input id="ref" placeholder="Transaction reference, or payout destination"><input id="wpw" type="password" placeholder="Password (for withdrawals)">
-<div id="auto" hidden><p>Or pay with USDT (checked on the blockchain)</p><select id="asset"></select><button onclick="crypt()">Get payment details</button><p id="inv" style="word-break:break-all"></p><input id="tx" placeholder="Paste TxID after paying"><button onclick="claim()">Check my payment</button></div>
-<button id="manual" onclick="act('/deposit',{amount:+amt.value,reference:ref.value})">Submit deposit</button><button onclick="act('/withdraw',{amount:+amt.value,destination:ref.value,password:wpw.value})">Request withdrawal</button></section>
-<section><h2>History</h2><div id="hist"></div></section></div>
-<details><summary>Admin</summary><input id="key" type="password" placeholder="Admin key"><button onclick="queue()">Load queue</button><div id="adm"></div></details>
+  <header>
+    <div class="wrap hdr">
+      <div class="logo">
+        <div class="logo-tile">UA</div>
+        <div><b>UGANDA ARENA</b><span id="hdrSub">Skill stakes · UGX</span></div>
+      </div>
+      <span id="hdr-pill" class="pill"><span class="dot"></span><span id="hdrMode">Demo</span></span>
+    </div>
+  </header>
+  <div id="banner" class="banner" hidden>Practice mode — no real money · <a onclick="act('/logout',{})">Exit</a></div>
+
+  <main class="wrap">
+
+    <section id="v-home" class="view">
+      <div class="hero" id="hero">
+        <canvas id="ring" width="300" height="300"></canvas>
+        <h2 id="bal" class="mono">UGX 0</h2>
+        <p class="bal-label">Wallet cash</p>
+        <span id="mode-pill" class="pill"><span class="dot"></span><span id="mode2"></span></span>
+        <p class="pid mono" id="pid"></p>
+      </div>
+      <div class="stat rise"><div><div class="k">Available cash</div><div class="s">Connected wallet</div></div>
+        <div class="v mono"><span id="statVal">0 UGX</span><span class="tag" id="statTag">practice money</span></div></div>
+      <div class="stat rise"><div><div class="k">Open matches</div><div class="s">Stakes locked in play</div></div>
+        <div class="v mono"><span id="openNum">0</span><span class="tag" id="openTag">join a match below</span></div></div>
+      <div class="qa rise">
+        <button onclick="go('play')"><span class="ic">🎲</span>Play now<span class="go">Dice &amp; 1v1 matches →</span></button>
+        <button onclick="go('wallet')"><span class="ic">💳</span>Cashier<span class="go">Deposit &amp; withdraw →</span></button>
+      </div>
+      <div class="card"><h2>Recent activity</h2><div id="hist"></div></div>
+    </section>
+
+    <section id="v-play" class="view" hidden>
+      <div class="card rise">
+        <h2>1v1 matches</h2>
+        <p class="sub">Winner takes the pot minus 10%. Report honestly — disputes go to admin.</p>
+        <select id="game"><option>omweso<option>drafts<option>chess<option>ludo<option>matatu<option>pool</select>
+        <input id="stake" type="number" value="1000">
+        <button class="btn em" onclick="act('/match/create',{game:game.value,stake:+stake.value})">Create match</button>
+        <div id="list" style="margin-top:10px"></div>
+        <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px">
+          <label>Report result</label>
+          <input id="mid" type="number" placeholder="Your match number">
+          <select id="res"><option value="me">I won<option value="other">I lost<option value="0">Draw</select>
+          <input id="opp" type="number" placeholder="Opponent player ID (if you lost)">
+          <button class="btn" onclick="act('/match/result',{id:+mid.value,winner:res.value==='me'?me.id:+(res.value==='other'?opp.value:0)})">Report result</button>
+          <button class="btn danger" onclick="act('/match/cancel',{id:+mid.value})">Cancel my open match</button>
+        </div>
+      </div>
+      <div class="card rise" id="dice">
+        <h2>Dice <span class="tag" style="font-size:10px;color:var(--mut)">demo</span></h2>
+        <p class="sub">Win pays 1.9×</p>
+        <input id="ds" type="number" value="1000">
+        <div class="row">
+          <button class="btn em" onclick="roll('low')">Low 1–50</button>
+          <button class="btn em" onclick="roll('high')">High 51–100</button>
+        </div>
+      </div>
+      <div class="card rise">
+        <h2>More ways to play</h2>
+        <div class="row" style="margin-top:10px">
+          <a class="btn ghost" href="/practice.html" style="text-align:center">Practise 6 games</a>
+          <a class="btn ghost" href="/showcase.html" style="text-align:center">Game showcase</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="v-wallet" class="view" hidden>
+      <div class="card rise" id="cash">
+        <h2>Cashier</h2>
+        <input id="amt" type="number" placeholder="Amount (UGX)">
+        <input id="ref" placeholder="Transaction reference, or payout destination">
+        <input id="wpw" type="password" placeholder="Password (for withdrawals)">
+        <div id="auto" hidden>
+          <p class="sub" style="margin-top:12px">Or pay with USDT (checked on the blockchain)</p>
+          <select id="asset"></select>
+          <button class="btn ghost" onclick="crypt()">Get payment details</button>
+          <p id="inv"></p>
+          <input id="tx" placeholder="Paste TxID after paying">
+          <button class="btn em" onclick="claim()">Check my payment</button>
+        </div>
+        <button id="manual" class="btn em" onclick="act('/deposit',{amount:+amt.value,reference:ref.value})">Submit deposit</button>
+        <button class="btn ghost" onclick="act('/withdraw',{amount:+amt.value,destination:ref.value,password:wpw.value})">Request withdrawal</button>
+      </div>
+      <div class="card rise"><h2>History</h2><div id="hist2"></div></div>
+    </section>
+
+    <section id="v-more" class="view" hidden>
+      <div class="card rise">
+        <h2>Safer play</h2>
+        <label>Daily deposit limit (UGX)</label>
+        <input id="lim" type="number" placeholder="Lower my daily deposit limit">
+        <button class="btn ghost" onclick="act('/limit',{daily:+lim.value})">Save limit</button>
+        <label>Self-exclusion</label>
+        <input id="days" type="number" placeholder="Days to self-exclude">
+        <button class="btn danger" onclick="confirmBox.hidden=false">Self-exclude</button>
+        <button class="btn danger" id="confirmBox" hidden onclick="act('/exclude',{days:+days.value});this.hidden=true">Confirm: this cannot be undone</button>
+      </div>
+      <div class="card rise">
+        <h2>Admin</h2>
+        <p class="sub">Staff only</p>
+        <input id="key" type="password" placeholder="Admin key">
+        <button class="btn ghost" onclick="queue()">Load queue</button>
+        <div id="adm"></div>
+      </div>
+      <button class="btn danger rise" onclick="act('/logout',{})">Log out</button>
+    </section>
+  </main>
+
+  <nav>
+    <div class="tabs">
+      <button class="tab on" data-v="home" onclick="go('home')"><span class="halo"><span class="ico">🏠</span></span>Home</button>
+      <button class="tab" data-v="play" onclick="go('play')"><span class="halo"><span class="ico">⚡</span></span>Play</button>
+      <button class="tab" data-v="wallet" onclick="go('wallet')"><span class="halo"><span class="ico">💳</span></span>Wallet</button>
+      <button class="tab" data-v="more" onclick="go('more')"><span class="halo"><span class="ico">⚙️</span></span>More</button>
+    </div>
+  </nav>
+</div>
+
 <script>
 let token='',me;
 async function api(path,body,method){
   const r=await fetch(path,{method:method||(body?'POST':'GET'),headers:{Authorization:'Bearer '+token,'x-admin-key':key.value},body:body&&JSON.stringify(body)});
-  const d=await r.json(); if(!r.ok){msg.textContent=d.error;throw d} return d;
+  const d=await r.json(); if(!r.ok){msg.textContent=d.error;msg.classList.add('err');throw d} msg.classList.remove('err'); return d;
 }
-const add=(el,text,label,fn)=>{const p=document.createElement('p');p.className='pop';p.textContent=text+' ';if(label){const b=document.createElement('button');b.textContent=label;b.onclick=fn;p.append(b)}el.append(p)};
+const add=(el,text,label,fn)=>{const p=document.createElement('div');p.className='item pop';const s=document.createElement('span');s.textContent=text;p.append(s);
+  if(label){const b=document.createElement('button');b.className='mini';b.textContent=label;b.onclick=fn;p.append(b)}el.append(p)};
 async function refresh(){
-  const old=me&&me.balance;me=await api('/me');if(old!==undefined&&old!==me.balance){bal.className='';void bal.offsetWidth;bal.className=me.balance>old?'fu':'fd'}bal.textContent=`UGX ${me.balance.toLocaleString()} · Player ID ${me.id}`;
-  hist.textContent='';me.ledger.slice(0,10).forEach(l=>add(hist,`${l.type}: ${l.amount}`));
-  list.textContent='';(await api('/matches')).forEach(m=>add(list,`#${m.id} ${m.game} UGX ${m.stake}`,'Join',()=>act('/match/join',{id:m.id})));
+  const old=me&&me.balance;me=await api('/me');
+  if(old!==undefined&&old!==me.balance){bal.className='mono';void bal.offsetWidth;bal.className='mono '+(me.balance>old?'fu':'fd')}
+  bal.textContent=`UGX ${me.balance.toLocaleString()}`;
+  pid.textContent=`Player ID ${me.id}`;
+  statVal.textContent=`${me.balance.toLocaleString()} UGX`;
+  hist.textContent='';hist2.textContent='';
+  me.ledger.slice(0,10).forEach(l=>{add(hist,`${l.type}: ${l.amount}`);add(hist2,`${l.type}: ${l.amount}`)});
+  if(!hist.children.length){hist.innerHTML='<p class="sub">No transactions yet</p>';hist2.innerHTML='<p class="sub">No transactions yet</p>'}
+  list.textContent='';
+  const ms=await api('/matches');
+  ms.forEach(m=>add(list,`#${m.id} ${m.game} · UGX ${m.stake.toLocaleString()}`,'Join',()=>act('/match/join',{id:m.id})));
+  if(!ms.length)list.innerHTML='<p class="sub">No open matches — create one above</p>';
+  openNum.textContent=ms.length;
+  openTag.textContent=ms.length?`${ms.length} waiting for players`:'join a match below';
 }
-async function sign(p){token=(await api(p,{phone:phone.value,password:password.value,dob:dob.value})).token;auth.hidden=true;app.hidden=false;msg.textContent='';refresh()}
+function go(v){
+  document.querySelectorAll('.view').forEach(x=>x.hidden=x.id!=='v-'+v);
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.v===v));
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+async function sign(p){token=(await api(p,{phone:phone.value,password:password.value,dob:dob.value})).token;auth.hidden=true;app.hidden=false;document.body.classList.add('app-pad');msg.textContent='';go('home');refresh()}
 async function act(p,b){const d=await api(p,b);if(p==='/logout')return location.reload();msg.textContent='Done'+(d.id?` · match #${d.id}`:'')+(d.status?' · '+d.status:'');await refresh()}
 async function roll(pick){const d=await api('/dice',{stake:+ds.value,pick});msg.textContent=`Rolled ${d.roll}: ${d.won?'you win':'you lose'}`;refresh()}
 let intent;
 async function crypt(){const d=await api('/crypto/deposit',{amount:+amt.value,asset:asset.value});intent=d.id;inv.textContent=`Send exactly ${d.send} USDT on ${d.asset} to ${d.address}. The exact amount identifies you. Make sure the recipient gets all of it after fees.`}
 async function claim(){const d=await api('/crypto/claim',{id:intent,txHash:tx.value});msg.textContent='Payment: '+d.status;refresh()}
 async function queue(){
-  const q=await api('/admin/queue'),go=async(p,b)=>{await api(p,b);queue()};adm.textContent='';
-  q.users.forEach(u=>add(adm,`Check ID: ${u.phone}, born ${u.dob}`,'Verify',()=>go('/admin/verify',{user:u.id})));
-  q.requests.forEach(r=>{add(adm,`${r.kind} UGX ${r.amount} ${r.detail}`,'Approve',()=>go('/admin/request',{id:r.id,approve:true}));add(adm,'','Reject request above',()=>go('/admin/request',{id:r.id,approve:false}))});
-  q.disputes.forEach(m=>[m.p1,m.p2,0].forEach(w=>add(adm,`Match ${m.id} (${m.status})`,w?'Pay player '+w:'Refund both',()=>go('/admin/resolve',{id:m.id,winner:w}))));
+  const q=await api('/admin/queue'),go2=async(p,b)=>{await api(p,b);queue()};adm.textContent='';
+  q.users.forEach(u=>add(adm,`Check ID: ${u.phone}, born ${u.dob}`,'Verify',()=>go2('/admin/verify',{user:u.id})));
+  q.requests.forEach(r=>{add(adm,`${r.kind} UGX ${r.amount} ${r.detail}`,'Approve',()=>go2('/admin/request',{id:r.id,approve:true}));add(adm,'','Reject request above',()=>go2('/admin/request',{id:r.id,approve:false}))});
+  q.disputes.forEach(m=>[m.p1,m.p2,0].forEach(w=>add(adm,`Match ${m.id} (${m.status})`,w?'Pay player '+w:'Refund both',()=>go2('/admin/resolve',{id:m.id,winner:w}))));
 }
-api('/config').then(c=>{mode.textContent=c.live?'Real money · Licence '+c.licence:'Demo credits only. No cash value.';cash.hidden=!c.live;dice.hidden=c.live;auto.hidden=!c.assets.length;c.assets.forEach(a=>asset.add(new Option(a)))});
+api('/config').then(c=>{
+  mode.textContent=c.live?'Real money · Licence '+c.licence:'Demo mode · no real money';
+  mode2.textContent=c.live?'Real money':'Practice';
+  hdrMode.textContent=c.live?'Live':'Demo';
+  hdrSub.textContent=c.live?'Real money · UGX':'Practice mode · UGX';
+  statTag.textContent=c.live?'licensed play':'practice money';
+  banner.hidden=c.live;
+  cash.hidden=!c.live;dice.hidden=c.live;auto.hidden=!c.assets.length;
+  c.assets.forEach(a=>asset.add(new Option(a)));
+});
+
+/* Particle ring behind the balance */
+const rc=document.getElementById('ring'),rx=rc.getContext('2d');
+const S=300,C=S/2,R1=86,R2=142;
+const dots=Array.from({length:90},()=>{const a=Math.random()*Math.PI*2;return{a,r:R1+Math.random()*(R2-R1),s:.4+Math.random()*1.4,ph:Math.random()*Math.PI*2,em:Math.random()>.6}});
+function drawRing(t){
+  rx.clearRect(0,0,S,S);
+  for(const d of dots){
+    const tw=.25+.75*Math.abs(Math.sin(t/900+d.ph));
+    const x=C+Math.cos(d.a)*d.r,y=C+Math.sin(d.a)*d.r*.92;
+    rx.beginPath();rx.arc(x,y,d.s,0,Math.PI*2);
+    rx.fillStyle=d.em?`rgba(52,211,153,${tw})`:`rgba(196,181,253,${tw})`;
+    rx.fill();
+  }
+  if(!document.hidden)requestAnimationFrame(drawRing);
+}
+requestAnimationFrame(drawRing);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)requestAnimationFrame(drawRing)});
 </script>
+</body>
+</html>
