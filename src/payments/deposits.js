@@ -2,7 +2,21 @@
 // and the blockchain is checked (chaincheck.js, taken from AgroTrade).
 const crypto = require('node:crypto');
 const chain = require('./chaincheck');
-const rate = Number(process.env.UGX_PER_USD);
+let rate = Number(process.env.UGX_PER_USD) || 0;
+const RATE_URL = process.env.RATE_API_URL || 'https://open.er-api.com/v6/latest/USD';
+async function refreshRate() {
+  try {
+    const r = await fetch(RATE_URL, { signal: AbortSignal.timeout(8000) });
+    const d = await r.json();
+    const ugx = d && d.rates && d.rates.UGX;
+    if (typeof ugx === 'number' && ugx > 100) {
+      if (rate && Math.abs(ugx - rate) / rate > 0.2) return;
+      rate = ugx;
+    }
+  } catch {}
+}
+refreshRate();
+setInterval(refreshRate, 3600000).unref();
 const NETWORKS = { 'USDT-BEP20': process.env.AGRO_DEPOSIT_ADDRESS_BEP20, 'USDT-XLAYER': process.env.AGRO_DEPOSIT_ADDRESS_XLAYER, 'USDT-SOL': process.env.AGRO_DEPOSIT_ADDRESS_SOL };
 const fail = (m, code = 400) => { throw Object.assign(new Error(m), { code }); };
 
@@ -56,5 +70,5 @@ module.exports = ({ db, post }, verify = chain.verifyCryptoDeposit) => {
       await check(r.id).catch(e => console.error('check', r.id, e.message));
   }, 60000).unref();
 
-  return { enabled, assets, create, claim };
+  return { get enabled() { return rate > 0 && assets.length > 0; }, get rate() { return rate; }, assets, create, claim };
 };

@@ -78,7 +78,7 @@ const open = {
     if (!LIVE) { post(id, 50000, 'demo_credit', `welcome:${id}`); run('UPDATE users SET verified=1 WHERE id=?', id); }
     return login(id);
   },
-  'GET /config': () => ({ assets: LIVE && pay.enabled ? pay.assets : [], live: LIVE, licence: LIVE ? LICENCE : null }),
+  'GET /config': () => ({ assets: LIVE && pay.enabled ? pay.assets : [], live: LIVE, licence: LIVE ? LICENCE : null, rate: LIVE && pay.enabled ? Math.round(pay.rate * 10) / 10 : null }),
   'POST /login': b => {
     throttle(`login:${b.phone}`, 10);
     const u = get('SELECT * FROM users WHERE phone=?', String(b.phone));

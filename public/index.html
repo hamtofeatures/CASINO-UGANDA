@@ -242,6 +242,7 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(10,12,16,.
         <input id="wpw" type="password" placeholder="Password (for withdrawals)">
         <div id="auto" hidden>
           <div class="pay-head">USDT deposit <span class="live-dot"></span> auto-detected on-chain</div>
+          <p class="sub" id="rateLine" hidden></p>
           <label>Network</label>
           <select id="asset"></select>
           <p class="sub">Amount is the UGX value above.</p>
@@ -401,6 +402,7 @@ api('/config').then(c=>{
   statTag.textContent=c.live?'licensed play':'demo credits';
   banner.hidden=c.live;
   cash.hidden=!c.live;auto.hidden=!c.assets.length;
+  if(c.rate){rateLine.hidden=false;rateLine.textContent=`Live rate: 1 USDT ≈ ${c.rate.toLocaleString()} UGX · updates hourly`}
   c.assets.forEach(a=>asset.add(new Option(ASSET_NAMES[a]||a,a)));
 });
 

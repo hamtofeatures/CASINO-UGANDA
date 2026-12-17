@@ -75,7 +75,7 @@ docker compose up -d --build
 | `ADMIN_KEY` | Secret key for admin endpoints (16+ characters, required) |
 | `REAL_MONEY` | `1` = real money (default, licence required), `0` = demo credits |
 | `LICENCE_NUMBER` | Gaming licence number, required when `REAL_MONEY=1` |
-| `UGX_PER_USD` | Exchange rate for crypto deposit conversion |
+| `UGX_PER_USD` | Fallback USD/UGX rate — a live rate is fetched hourly (override source with `RATE_API_URL`) |
 | `AGRO_DEPOSIT_ADDRESS_*` | Deposit addresses per chain (BEP20 / XLayer / SOL) |
 
 Never commit `.env` — it is already in `.gitignore`.
