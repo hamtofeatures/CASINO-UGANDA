@@ -13,7 +13,7 @@ async function start(t, port, env) {
 const user = async (c, n) => (await c('/register', { phone: `+25670000000${n}`, password: 'password1', dob: '1990-01-01' })).token;
 
 test('demo: agreed match pays 90%, disputed match is resolved by admin', async t => {
-  const c = await start(t, 3601, {}), a = await user(c, 1), b = await user(c, 2);
+  const c = await start(t, 3601, { REAL_MONEY: '0' }), a = await user(c, 1), b = await user(c, 2);
   for (const [id, second] of [[1, 1], [2, 2]]) {
     await c('/match/create', { game: 'chess', stake: 2000 }, a);
     await c('/match/join', { id }, b);
