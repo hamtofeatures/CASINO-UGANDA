@@ -1,0 +1,64 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Uganda Arena</title>
+<style>
+body{margin:0 auto;max-width:520px;padding:14px;background:#0b1220;color:#f8fafc;font-family:system-ui,sans-serif}
+section{background:#11221d;border:1px solid #334155;border-radius:14px;padding:14px;margin:12px 0}
+input,select,button{box-sizing:border-box;width:100%;padding:11px;margin:4px 0;border-radius:9px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:15px}
+button{background:#f59e0b;color:#111;font-weight:700;border:0}a{color:#fbbf24}h1,h2{margin:6px 0;color:#fbbf24}
+.row{display:flex;gap:6px;align-items:center;justify-content:space-between}[hidden]{display:none!important}
+@keyframes w-rise{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes w-pop{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes ag-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(.84)}}
+section{animation:w-rise .45s both}section:nth-of-type(2){animation-delay:.07s}section:nth-of-type(3){animation-delay:.14s}
+#msg:not(:empty),.pop{animation:w-pop .3s both}button{transition:transform .12s,filter .12s}button:active{transform:scale(.97)}
+#mode::before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:#34d399;animation:ag-pulse 1.6s infinite}
+.fu{animation:fu .6s}.fd{animation:fd .6s}@keyframes fu{from{background:#065f46}}@keyframes fd{from{background:#7f1d1d}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<h1>Uganda Arena <small>25+</small></h1><p id="mode"></p><p id="msg" role="status"></p>
+<section id="auth"><h2>Sign in</h2>
+<input id="phone" placeholder="+256XXXXXXXXX"><input id="password" type="password" placeholder="Password (8+)">
+<label>Date of birth (for new accounts)<input id="dob" type="date"></label>
+<button onclick="sign('/login')">Log in</button><button onclick="sign('/register')">Create account</button></section>
+<div id="app" hidden>
+<section><h2 id="bal"></h2><a href="/practice.html">Practise the 6 games →</a><button onclick="act('/logout',{}).catch(()=>location.reload())">Log out</button></section>
+<section><h2>Safer play</h2><input id="lim" type="number" placeholder="Lower my daily deposit limit (UGX)"><button onclick="act('/limit',{daily:+lim.value})">Save limit</button><input id="days" type="number" placeholder="Days to self-exclude"><button onclick="confirmBox.hidden=false">Self-exclude</button><button id="confirmBox" hidden onclick="act('/exclude',{days:+days.value});this.hidden=true">Confirm: this cannot be undone</button></section>
+<section id="dice"><h2>Dice (demo)</h2><input id="ds" type="number" value="1000"><p>Win pays 1.9×</p>
+<div class="row"><button onclick="roll('low')">Low 1–50</button><button onclick="roll('high')">High 51–100</button></div></section>
+<section><h2>1v1 matches</h2><select id="game"><option>omweso<option>drafts<option>chess<option>ludo<option>matatu<option>pool</select>
+<input id="stake" type="number" value="1000"><button onclick="act('/match/create',{game:game.value,stake:+stake.value})">Create match</button><div id="list"></div>
+<input id="mid" type="number" placeholder="Your match number"><select id="res"><option value="me">I won<option value="other">I lost<option value="0">Draw</select>
+<input id="opp" type="number" placeholder="Opponent player ID (if you lost)">
+<button onclick="act('/match/result',{id:+mid.value,winner:res.value==='me'?me.id:+(res.value==='other'?opp.value:0)})">Report result</button>
+<button onclick="act('/match/cancel',{id:+mid.value})">Cancel my open match</button></section>
+<section id="cash" hidden><h2>Cashier</h2><input id="amt" type="number" placeholder="Amount (UGX)"><input id="ref" placeholder="Transaction reference, or payout destination"><input id="wpw" type="password" placeholder="Password (for withdrawals)">
+<div id="auto" hidden><p>Or pay with USDT (checked on the blockchain)</p><select id="asset"></select><button onclick="crypt()">Get payment details</button><p id="inv" style="word-break:break-all"></p><input id="tx" placeholder="Paste TxID after paying"><button onclick="claim()">Check my payment</button></div>
+<button id="manual" onclick="act('/deposit',{amount:+amt.value,reference:ref.value})">Submit deposit</button><button onclick="act('/withdraw',{amount:+amt.value,destination:ref.value,password:wpw.value})">Request withdrawal</button></section>
+<section><h2>History</h2><div id="hist"></div></section></div>
+<details><summary>Admin</summary><input id="key" type="password" placeholder="Admin key"><button onclick="queue()">Load queue</button><div id="adm"></div></details>
+<script>
+let token='',me;
+async function api(path,body,method){
+  const r=await fetch(path,{method:method||(body?'POST':'GET'),headers:{Authorization:'Bearer '+token,'x-admin-key':key.value},body:body&&JSON.stringify(body)});
+  const d=await r.json(); if(!r.ok){msg.textContent=d.error;throw d} return d;
+}
+const add=(el,text,label,fn)=>{const p=document.createElement('p');p.className='pop';p.textContent=text+' ';if(label){const b=document.createElement('button');b.textContent=label;b.onclick=fn;p.append(b)}el.append(p)};
+async function refresh(){
+  const old=me&&me.balance;me=await api('/me');if(old!==undefined&&old!==me.balance){bal.className='';void bal.offsetWidth;bal.className=me.balance>old?'fu':'fd'}bal.textContent=`UGX ${me.balance.toLocaleString()} · Player ID ${me.id}`;
+  hist.textContent='';me.ledger.slice(0,10).forEach(l=>add(hist,`${l.type}: ${l.amount}`));
+  list.textContent='';(await api('/matches')).forEach(m=>add(list,`#${m.id} ${m.game} UGX ${m.stake}`,'Join',()=>act('/match/join',{id:m.id})));
+}
+async function sign(p){token=(await api(p,{phone:phone.value,password:password.value,dob:dob.value})).token;auth.hidden=true;app.hidden=false;msg.textContent='';refresh()}
+async function act(p,b){const d=await api(p,b);if(p==='/logout')return location.reload();msg.textContent='Done'+(d.id?` · match #${d.id}`:'')+(d.status?' · '+d.status:'');await refresh()}
+async function roll(pick){const d=await api('/dice',{stake:+ds.value,pick});msg.textContent=`Rolled ${d.roll}: ${d.won?'you win':'you lose'}`;refresh()}
+let intent;
+async function crypt(){const d=await api('/crypto/deposit',{amount:+amt.value,asset:asset.value});intent=d.id;inv.textContent=`Send exactly ${d.send} USDT on ${d.asset} to ${d.address}. The exact amount identifies you. Make sure the recipient gets all of it after fees.`}
+async function claim(){const d=await api('/crypto/claim',{id:intent,txHash:tx.value});msg.textContent='Payment: '+d.status;refresh()}
+async function queue(){
+  const q=await api('/admin/queue'),go=async(p,b)=>{await api(p,b);queue()};adm.textContent='';
+  q.users.forEach(u=>add(adm,`Check ID: ${u.phone}, born ${u.dob}`,'Verify',()=>go('/admin/verify',{user:u.id})));
+  q.requests.forEach(r=>{add(adm,`${r.kind} UGX ${r.amount} ${r.detail}`,'Approve',()=>go('/admin/request',{id:r.id,approve:true}));add(adm,'','Reject request above',()=>go('/admin/request',{id:r.id,approve:false}))});
+  q.disputes.forEach(m=>[m.p1,m.p2,0].forEach(w=>add(adm,`Match ${m.id} (${m.status})`,w?'Pay player '+w:'Refund both',()=>go('/admin/resolve',{id:m.id,winner:w}))));
+}
+api('/config').then(c=>{mode.textContent=c.live?'Real money · Licence '+c.licence:'Demo credits only. No cash value.';cash.hidden=!c.live;dice.hidden=c.live;auto.hidden=!c.assets.length;c.assets.forEach(a=>asset.add(new Option(a)))});
+</script>
