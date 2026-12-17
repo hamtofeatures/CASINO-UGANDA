@@ -6,7 +6,7 @@ const { DatabaseSync } = require('node:sqlite');
 
 const ADMIN_KEY = process.env.ADMIN_KEY;
 if (!ADMIN_KEY || ADMIN_KEY.length < 16) throw new Error('Set ADMIN_KEY (16+ characters)');
-const LIVE = process.env.REAL_MONEY === '1';
+const LIVE = process.env.REAL_MONEY !== '0';
 const DATA = process.env.DATA_DIR || 'data';
 require('node:fs').mkdirSync(DATA, { recursive: true });
 // Separate files so demo credits can never turn into real money.
@@ -15,7 +15,7 @@ const fs = require('node:fs');
 const pages = { '/': 'index.html', '/practice.html': 'practice.html', '/showcase.html': 'showcase.html' };
 const tries = new Map();
 const LICENCE = process.env.LICENCE_NUMBER;
-if (LIVE && !LICENCE) throw new Error('Real-money mode needs LICENCE_NUMBER');
+if (LIVE && !LICENCE) throw new Error('Real-money mode (the default) needs LICENCE_NUMBER. Set it, or set REAL_MONEY=0 for demo credits');
 function throttle(key, max) {
   const now = Date.now();
   let t = tries.get(key);
