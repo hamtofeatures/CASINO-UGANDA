@@ -28,7 +28,8 @@ via Docker Compose.
 │       └── deposits.js    Deposit crediting flow
 ├── public/                Frontend screens
 │   ├── index.html         App entry (register/login, wallet, matches)
-│   └── practice.html      Practice games (playable offline)
+│   ├── practice.html      Practice games (playable offline)
+│   └── showcase.html      Animated motion showcase (Matatu, Omweso, Ludo, 8-ball)
 ├── tests/                 Node test-runner suite (npm test)
 ├── deploy/
 │   └── Caddyfile          Reverse-proxy config (auto-HTTPS)

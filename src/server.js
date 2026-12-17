@@ -12,7 +12,7 @@ require('node:fs').mkdirSync(DATA, { recursive: true });
 // Separate files so demo credits can never turn into real money.
 const db = new DatabaseSync(`${DATA}/${LIVE ? 'arena-live.db' : 'arena-demo.db'}`);
 const fs = require('node:fs');
-const pages = { '/': 'index.html', '/practice.html': 'practice.html' };
+const pages = { '/': 'index.html', '/practice.html': 'practice.html', '/showcase.html': 'showcase.html' };
 const tries = new Map();
 const LICENCE = process.env.LICENCE_NUMBER;
 if (LIVE && !LICENCE) throw new Error('Real-money mode needs LICENCE_NUMBER');

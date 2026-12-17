@@ -21,7 +21,7 @@ section{animation:w-rise .45s both}section:nth-of-type(2){animation-delay:.07s}s
 <label>Date of birth (for new accounts)<input id="dob" type="date"></label>
 <button onclick="sign('/login')">Log in</button><button onclick="sign('/register')">Create account</button></section>
 <div id="app" hidden>
-<section><h2 id="bal"></h2><a href="/practice.html">Practise the 6 games →</a><button onclick="act('/logout',{}).catch(()=>location.reload())">Log out</button></section>
+<section><h2 id="bal"></h2><a href="/practice.html">Practise the 6 games →</a> <a href="/showcase.html">Animated game showcase →</a><button onclick="act('/logout',{}).catch(()=>location.reload())">Log out</button></section>
 <section><h2>Safer play</h2><input id="lim" type="number" placeholder="Lower my daily deposit limit (UGX)"><button onclick="act('/limit',{daily:+lim.value})">Save limit</button><input id="days" type="number" placeholder="Days to self-exclude"><button onclick="confirmBox.hidden=false">Self-exclude</button><button id="confirmBox" hidden onclick="act('/exclude',{days:+days.value});this.hidden=true">Confirm: this cannot be undone</button></section>
 <section id="dice"><h2>Dice (demo)</h2><input id="ds" type="number" value="1000"><p>Win pays 1.9×</p>
 <div class="row"><button onclick="roll('low')">Low 1–50</button><button onclick="roll('high')">High 51–100</button></div></section>
