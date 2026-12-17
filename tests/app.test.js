@@ -1,0 +1,37 @@
+const test = require('node:test'), assert = require('node:assert'), { spawn } = require('node:child_process');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const KEY = 'test-admin-key-123456';
+
+async function start(t, port, env) {
+  const s = spawn(process.execPath, ['--experimental-sqlite', 'src/server.js'],
+    { env: { ...process.env, PORT: port, ADMIN_KEY: KEY, DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'ua-')), ...env } });
+  t.after(() => s.kill());
+  await new Promise(r => setTimeout(r, 1200));
+  return async (url, body, token) => (await fetch(`http://localhost:${port}${url}`, { method: body ? 'POST' : 'GET',
+    headers: { 'x-forwarded-proto': 'https', 'x-admin-key': KEY, Authorization: `Bearer ${token}` }, body: body && JSON.stringify(body) })).json();
+}
+const user = async (c, n) => (await c('/register', { phone: `+25670000000${n}`, password: 'password1', dob: '1990-01-01' })).token;
+
+test('demo: agreed match pays 90%, disputed match is resolved by admin', async t => {
+  const c = await start(t, 3601, {}), a = await user(c, 1), b = await user(c, 2);
+  for (const [id, second] of [[1, 1], [2, 2]]) {
+    await c('/match/create', { game: 'chess', stake: 2000 }, a);
+    await c('/match/join', { id }, b);
+    await c('/match/result', { id, winner: 1 }, a);
+    await c('/match/result', { id, winner: second }, b);
+  }
+  await c('/admin/resolve', { id: 2, winner: 0 });
+  assert.equal((await c('/me', null, a)).balance, 51600);
+  assert.equal((await c('/me', null, b)).balance, 48000);
+});
+
+test('live: rejected withdrawal is refunded', async t => {
+  const c = await start(t, 3602, { REAL_MONEY: '1', LICENCE_NUMBER: 'T' }), a = await user(c, 1);
+  await c('/admin/verify', { user: 1 });
+  await c('/deposit', { amount: 5000, reference: 'momo-0001' }, a);
+  await c('/admin/request', { id: 1, approve: true });
+  await c('/withdraw', { amount: 3000, destination: '+256700000001', password: 'password1' }, a);
+  assert.equal((await c('/me', null, a)).balance, 2000);
+  await c('/admin/request', { id: 2, approve: false });
+  assert.equal((await c('/me', null, a)).balance, 5000);
+});
