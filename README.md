@@ -5,8 +5,9 @@ practice-style matches (e.g. chess), and winners are paid from the stake pot.
 Runs as a single Node.js service with a built-in SQLite database, behind Caddy
 via Docker Compose.
 
-> **Demo mode is the default.** Set `REAL_MONEY=1` only after you hold a valid
-> gaming licence (see [docs/DEPLOY.md](docs/DEPLOY.md) for the full checklist).
+> **Live mode is the default.** The app boots in real-money mode once
+> `LICENCE_NUMBER` is set (see [docs/DEPLOY.md](docs/DEPLOY.md) for the full
+> checklist). Set `REAL_MONEY=0` for demo credits only.
 
 ## Features
 
@@ -72,7 +73,7 @@ docker compose up -d --build
 | --- | --- |
 | `DOMAIN` | Public domain for Caddy auto-HTTPS |
 | `ADMIN_KEY` | Secret key for admin endpoints (16+ characters, required) |
-| `REAL_MONEY` | `0` = demo credits (default), `1` = real money (licence required) |
+| `REAL_MONEY` | `1` = real money (default, licence required), `0` = demo credits |
 | `LICENCE_NUMBER` | Gaming licence number, required when `REAL_MONEY=1` |
 | `UGX_PER_USD` | Exchange rate for crypto deposit conversion |
 | `AGRO_DEPOSIT_ADDRESS_*` | Deposit addresses per chain (BEP20 / XLayer / SOL) |
@@ -82,6 +83,6 @@ Never commit `.env` — it is already in `.gitignore`.
 ## Legal & responsible gaming
 
 - Match winners are self-reported; admin resolution is the fallback.
-- Demo mode is the default; real money requires a licence, ID verification,
-  admin two-factor login, and an independent security audit.
+- Real money is the default and requires a licence, ID verification,
+  admin key handling, and an independent security audit. Set `REAL_MONEY=0` for demo credits.
 - Practice games are against the computer only.

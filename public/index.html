@@ -38,6 +38,7 @@ header{position:sticky;top:0;z-index:30;background:rgba(10,12,16,.88);backdrop-f
 /* Cards */
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:12px 0}
 .card h2{font-size:13px;font-weight:800;letter-spacing:.02em}
+.cnt{display:inline-block;min-width:20px;padding:1px 7px;margin-left:6px;border-radius:999px;background:rgba(245,158,11,.15);border:1px solid rgba(245,158,11,.4);color:var(--gold2);font-size:10px;font-weight:800;text-align:center}
 .sub{font-size:11px;color:var(--mut);margin-top:3px}
 .rise{animation:rise .4s both}.rise:nth-of-type(2){animation-delay:.06s}.rise:nth-of-type(3){animation-delay:.12s}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
@@ -129,6 +130,9 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(10,12,16,.
 .auth-box h1{font-size:22px;font-weight:900;letter-spacing:.04em}
 .auth-box .sub{margin:6px 0 18px}
 .auth-box .card{text-align:left}
+.auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:4px;margin-bottom:8px}
+.atab{border:0;background:none;color:var(--mut);font-size:13px;font-weight:800;padding:9px;border-radius:9px;cursor:pointer;transition:color .15s,background .15s}
+.atab.on{background:rgba(52,211,153,.15);color:var(--em2)}
 
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -143,15 +147,20 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(10,12,16,.
   <p class="sub">Skill-stakes gaming · 18+ only</p>
   <p id="mode" class="pill" style="width:fit-content;margin:0 auto 18px"></p>
   <div class="card">
-    <h2>Sign in</h2>
+    <div class="auth-tabs">
+      <button id="tabLogin" class="atab on" onclick="authTab('login')">Log in</button>
+      <button id="tabReg" class="atab" onclick="authTab('reg')">Create account</button>
+    </div>
     <input id="phone" placeholder="+256XXXXXXXXX" autocomplete="tel">
     <input id="password" type="password" placeholder="Password (8+)" autocomplete="current-password">
-    <label>Date of birth (new accounts only)
-    <input id="dob" type="date"></label>
-    <button class="btn em" onclick="sign('/login')">Log in</button>
-    <button class="btn ghost" onclick="sign('/register')">Create account</button>
+    <div id="regExtra" hidden>
+      <label>Date of birth — you must be 18 or older
+      <input id="dob" type="date"></label>
+      <p class="sub">Deposits unlock after an admin checks your ID.</p>
+    </div>
+    <button class="btn em" id="btnAuth" onclick="authSubmit()">Log in</button>
   </div>
-  <p class="sub">Practice games are against the computer. Match winners are self-reported and admin-resolved on dispute.</p>
+  <p class="sub">Match winners are self-reported and admin-resolved on dispute. Play responsibly.</p>
 </div>
 
 <div id="app" hidden>
@@ -181,7 +190,7 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(10,12,16,.
       <div class="stat rise"><div><div class="k">Open matches</div><div class="s">Stakes locked in play</div></div>
         <div class="v mono"><span id="openNum">0</span><span class="tag" id="openTag">join a match below</span></div></div>
       <div class="qa rise">
-        <button onclick="go('play')"><span class="ic">🎲</span>Play now<span class="go">Dice &amp; 1v1 matches →</span></button>
+        <button onclick="go('play')"><span class="ic">⚡</span>Stake a match<span class="go">All 6 games →</span></button>
         <button onclick="go('wallet')"><span class="ic">💳</span>Cashier<span class="go">Deposit &amp; withdraw →</span></button>
       </div>
       <div class="card rise">
@@ -201,7 +210,7 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(10,12,16,.
 
     <section id="v-play" class="view" hidden>
       <div class="card rise">
-        <h2>1v1 matches</h2>
+        <h2>Stake a match</h2>
         <p class="sub">Winner takes the pot minus 10%. Report honestly — disputes go to admin.</p>
         <select id="game"><option>omweso<option>drafts<option>chess<option>ludo<option>matatu<option>pool</select>
         <input id="stake" type="number" value="1000">
@@ -214,15 +223,6 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(10,12,16,.
           <input id="opp" type="number" placeholder="Opponent player ID (if you lost)">
           <button class="btn" onclick="act('/match/result',{id:+mid.value,winner:res.value==='me'?me.id:+(res.value==='other'?opp.value:0)})">Report result</button>
           <button class="btn danger" onclick="act('/match/cancel',{id:+mid.value})">Cancel my open match</button>
-        </div>
-      </div>
-      <div class="card rise" id="dice">
-        <h2>Dice <span class="tag" style="font-size:10px;color:var(--mut)">demo</span></h2>
-        <p class="sub">Win pays 1.9×</p>
-        <input id="ds" type="number" value="1000">
-        <div class="row">
-          <button class="btn em" onclick="roll('low')">Low 1–50</button>
-          <button class="btn em" onclick="roll('high')">High 51–100</button>
         </div>
       </div>
       <div class="card rise">
@@ -247,9 +247,9 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(10,12,16,.
           <p class="sub">Amount is the UGX value above.</p>
           <button class="btn ghost" onclick="crypt()">Get payment details</button>
           <div id="paybox" class="paybox" hidden>
-            <div class="payrow"><span>Network</span><b id="pay-net"></b></div>
-            <div class="payrow"><span>Send exactly</span><b class="mono" id="pay-amt"></b><button class="copy" onclick="copyText('pay-amt')">Copy</button></div>
-            <div class="payrow wrap"><span>To address</span><code class="mono" id="pay-addr"></code><button class="copy" onclick="copyText('pay-addr')">Copy</button></div>
+            <div class="payrow"><span>Network</span><b id="payNet"></b></div>
+            <div class="payrow"><span>Send exactly</span><b class="mono" id="payAmt"></b><button class="copy" onclick="copyText('pay-amt')">Copy</button></div>
+            <div class="payrow wrap"><span>To address</span><code class="mono" id="payAddr"></code><button class="copy" onclick="copyText('pay-addr')">Copy</button></div>
             <p class="sub">Send USDT on this network only. The exact amount ties the payment to your account — a shared TxID cannot be reused by anyone else.</p>
           </div>
           <p id="inv"></p>
@@ -275,13 +275,24 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(10,12,16,.
         <button class="btn danger" id="confirmBox" hidden onclick="act('/exclude',{days:+days.value});this.hidden=true">Confirm: this cannot be undone</button>
       </div>
       <div class="card rise">
-        <h2>Admin</h2>
-        <p class="sub">Staff only</p>
-        <input id="key" type="password" placeholder="Admin key">
-        <button class="btn ghost" onclick="queue()">Load queue</button>
-        <div id="adm"></div>
+        <h2>Admin console</h2>
+        <p class="sub">Verify IDs, approve money requests, resolve disputes</p>
+        <button class="btn em" onclick="go('admin')">Open admin console →</button>
       </div>
       <button class="btn danger rise" onclick="act('/logout',{})">Log out</button>
+    </section>
+
+    <section id="v-admin" class="view" hidden>
+      <div class="card rise">
+        <h2>Admin console</h2>
+        <p class="sub">Staff only — the key never leaves this device</p>
+        <input id="key" type="password" placeholder="Admin key">
+        <button class="btn em" onclick="queue()">Load queue</button>
+        <button class="btn ghost" onclick="go('more')">← Back to settings</button>
+      </div>
+      <div class="card rise"><h2>ID checks <span class="cnt" id="cntKyc"></span></h2><div id="admKyc"></div></div>
+      <div class="card rise"><h2>Money requests <span class="cnt" id="cntReq"></span></h2><div id="admReq"></div></div>
+      <div class="card rise"><h2>Match disputes <span class="cnt" id="cntDis"></span></h2><div id="admDis"></div></div>
     </section>
   </main>
 
@@ -326,9 +337,28 @@ function go(v){
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.v===v));
   window.scrollTo({top:0,behavior:'smooth'});
 }
-async function sign(p){token=(await api(p,{phone:phone.value,password:password.value,dob:dob.value})).token;auth.hidden=true;app.hidden=false;document.body.classList.add('app-pad');msg.textContent='';go('home');refresh()}
+let authMode='login';
+function authTab(m){
+  authMode=m;
+  tabLogin.classList.toggle('on',m==='login');
+  tabReg.classList.toggle('on',m==='reg');
+  document.getElementById('regExtra').hidden=m!=='reg';
+  btnAuth.textContent=m==='login'?'Log in':'Create account';
+}
+function authSubmit(){
+  const ph=phone.value.trim().replace(/\s/g,''),pw=password.value;
+  if(!/^\+?\d{9,15}$/.test(ph))return err('Enter a valid phone number, e.g. +256712345678');
+  if(pw.length<8)return err('Password needs at least 8 characters');
+  if(authMode==='reg'){
+    if(!dob.value)return err('Date of birth is required');
+    const age=(Date.now()-new Date(dob.value).getTime())/31557600000;
+    if(age<18)return err('You must be 18 or older');
+  }
+  sign(authMode==='login'?'/login':'/register');
+}
+function err(t){msg.textContent=t;msg.classList.add('err')}
+async function sign(p){token=(await api(p,{phone:phone.value.trim().replace(/\s/g,''),password:password.value,dob:dob.value})).token;auth.hidden=true;app.hidden=false;document.body.classList.add('app-pad');msg.textContent='';msg.classList.remove('err');go('home');refresh()}
 async function act(p,b){const d=await api(p,b);if(p==='/logout')return location.reload();msg.textContent='Done'+(d.id?` · match #${d.id}`:'')+(d.status?' · '+d.status:'');await refresh()}
-async function roll(pick){const d=await api('/dice',{stake:+ds.value,pick});msg.textContent=`Rolled ${d.roll}: ${d.won?'you win':'you lose'}`;refresh()}
 let intent;
 const ASSET_NAMES={'USDT-BEP20':'USDT · BNB Chain (BEP20)','USDT-XLAYER':'USDT · X Layer (OKX)','USDT-SOL':'USDT · Solana'};
 function copyText(id){const t=document.getElementById(id).textContent;navigator.clipboard?.writeText(t);msg.textContent='Copied'}
@@ -349,19 +379,28 @@ async function claim(){
   refresh()
 }
 async function queue(){
-  const q=await api('/admin/queue'),go2=async(p,b)=>{await api(p,b);queue()};adm.textContent='';
-  q.users.forEach(u=>add(adm,`Check ID: ${u.phone}, born ${u.dob}`,'Verify',()=>go2('/admin/verify',{user:u.id})));
-  q.requests.forEach(r=>{add(adm,`${r.kind} UGX ${r.amount} ${r.detail}`,'Approve',()=>go2('/admin/request',{id:r.id,approve:true}));add(adm,'','Reject request above',()=>go2('/admin/request',{id:r.id,approve:false}))});
-  q.disputes.forEach(m=>[m.p1,m.p2,0].forEach(w=>add(adm,`Match ${m.id} (${m.status})`,w?'Pay player '+w:'Refund both',()=>go2('/admin/resolve',{id:m.id,winner:w}))));
+  const q=await api('/admin/queue'),go2=async(p,b)=>{await api(p,b);queue()};
+  admKyc.textContent='';admReq.textContent='';admDis.textContent='';
+  cntKyc.textContent=q.users.length||'';cntReq.textContent=q.requests.length||'';cntDis.textContent=q.disputes.length||'';
+  q.users.forEach(u=>add(admKyc,`${u.phone} · born ${u.dob}`,'Verify',()=>go2('/admin/verify',{user:u.id})));
+  if(!q.users.length)admKyc.innerHTML='<p class="sub">No ID checks waiting</p>';
+  q.requests.forEach(r=>{
+    add(admReq,`${r.kind} · UGX ${Number(r.amount).toLocaleString()} · ${r.detail}`,'Approve',()=>go2('/admin/request',{id:r.id,approve:true}));
+    add(admReq,'','Reject',()=>go2('/admin/request',{id:r.id,approve:false}));
+  });
+  if(!q.requests.length)admReq.innerHTML='<p class="sub">No deposit or withdrawal requests waiting</p>';
+  q.disputes.forEach(m=>[m.p1,m.p2,0].forEach(w=>add(admDis,`Match #${m.id} (${m.status})`,w?`Pay player ${w}`:'Refund both',()=>go2('/admin/resolve',{id:m.id,winner:w}))));
+  if(!q.disputes.length)admDis.innerHTML='<p class="sub">No disputed matches</p>';
+  msg.textContent='Queue updated';
 }
 api('/config').then(c=>{
-  mode.textContent=c.live?'Real money · Licence '+c.licence:'Demo mode · no real money';
-  mode2.textContent=c.live?'Real money':'Practice';
+  mode.textContent=c.live?'Real money · Licence '+c.licence:'Demo credits · no real money';
+  mode2.textContent=c.live?'Real money':'Demo';
   hdrMode.textContent=c.live?'Live':'Demo';
-  hdrSub.textContent=c.live?'Real money · UGX':'Practice mode · UGX';
-  statTag.textContent=c.live?'licensed play':'practice money';
+  hdrSub.textContent=c.live?'Real money · UGX':'Demo credits · UGX';
+  statTag.textContent=c.live?'licensed play':'demo credits';
   banner.hidden=c.live;
-  cash.hidden=!c.live;dice.hidden=c.live;auto.hidden=!c.assets.length;
+  cash.hidden=!c.live;auto.hidden=!c.assets.length;
   c.assets.forEach(a=>asset.add(new Option(ASSET_NAMES[a]||a,a)));
 });
 
