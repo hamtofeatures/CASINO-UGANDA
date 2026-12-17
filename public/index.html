@@ -84,6 +84,18 @@ label{font-size:11px;color:var(--mut);font-weight:600;display:block;margin-top:8
 .mini.red{background:rgba(248,113,113,.1);border-color:rgba(248,113,113,.35);color:var(--bad)}
 #inv{font-size:12px;color:var(--mut);word-break:break-all}
 
+/* USDT auto-detect payment card */
+.pay-head{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:800;color:var(--em2);margin:12px 0 2px}
+.live-dot{width:7px;height:7px;border-radius:50%;background:var(--em2);animation:pulse 1.6s infinite}
+.paybox{background:var(--card2);border:1px solid rgba(52,211,153,.35);border-radius:14px;padding:12px 14px;margin:10px 0}
+.payrow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;font-size:12px}
+.payrow span{color:var(--mut);font-weight:600;flex:none}
+.payrow b{color:var(--txt);text-align:right;word-break:break-all}
+.payrow.wrap{align-items:flex-start}
+.payrow.wrap code{font-size:11px;text-align:right;word-break:break-all;color:var(--gold2);flex:1}
+.copy{flex:none;padding:4px 10px;margin-left:8px;border-radius:8px;border:1px solid rgba(52,211,153,.4);background:rgba(52,211,153,.12);color:var(--em2);font-size:11px;font-weight:800;cursor:pointer}
+.copy:active{transform:scale(.95)}
+
 /* Quick actions */
 .qa{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
 .qa button{padding:14px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:13px;font-weight:800;cursor:pointer;text-align:left;transition:transform .12s,border-color .15s}
@@ -206,12 +218,21 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(10,12,16,.
         <input id="ref" placeholder="Transaction reference, or payout destination">
         <input id="wpw" type="password" placeholder="Password (for withdrawals)">
         <div id="auto" hidden>
-          <p class="sub" style="margin-top:12px">Or pay with USDT (checked on the blockchain)</p>
+          <div class="pay-head">USDT deposit <span class="live-dot"></span> auto-detected on-chain</div>
+          <label>Network</label>
           <select id="asset"></select>
+          <p class="sub">Amount is the UGX value above.</p>
           <button class="btn ghost" onclick="crypt()">Get payment details</button>
+          <div id="paybox" class="paybox" hidden>
+            <div class="payrow"><span>Network</span><b id="pay-net"></b></div>
+            <div class="payrow"><span>Send exactly</span><b class="mono" id="pay-amt"></b><button class="copy" onclick="copyText('pay-amt')">Copy</button></div>
+            <div class="payrow wrap"><span>To address</span><code class="mono" id="pay-addr"></code><button class="copy" onclick="copyText('pay-addr')">Copy</button></div>
+            <p class="sub">Send USDT on this network only. The exact amount ties the payment to your account — a shared TxID cannot be reused by anyone else.</p>
+          </div>
           <p id="inv"></p>
           <input id="tx" placeholder="Paste TxID after paying">
           <button class="btn em" onclick="claim()">Check my payment</button>
+          <p class="sub">Deposits are also auto-checked every minute — you can close this page and the wallet updates itself.</p>
         </div>
         <button id="manual" class="btn em" onclick="act('/deposit',{amount:+amt.value,reference:ref.value})">Submit deposit</button>
         <button class="btn ghost" onclick="act('/withdraw',{amount:+amt.value,destination:ref.value,password:wpw.value})">Request withdrawal</button>
@@ -284,8 +305,24 @@ async function sign(p){token=(await api(p,{phone:phone.value,password:password.v
 async function act(p,b){const d=await api(p,b);if(p==='/logout')return location.reload();msg.textContent='Done'+(d.id?` · match #${d.id}`:'')+(d.status?' · '+d.status:'');await refresh()}
 async function roll(pick){const d=await api('/dice',{stake:+ds.value,pick});msg.textContent=`Rolled ${d.roll}: ${d.won?'you win':'you lose'}`;refresh()}
 let intent;
-async function crypt(){const d=await api('/crypto/deposit',{amount:+amt.value,asset:asset.value});intent=d.id;inv.textContent=`Send exactly ${d.send} USDT on ${d.asset} to ${d.address}. The exact amount identifies you. Make sure the recipient gets all of it after fees.`}
-async function claim(){const d=await api('/crypto/claim',{id:intent,txHash:tx.value});msg.textContent='Payment: '+d.status;refresh()}
+const ASSET_NAMES={'USDT-BEP20':'USDT · BNB Chain (BEP20)','USDT-XLAYER':'USDT · X Layer (OKX)','USDT-SOL':'USDT · Solana'};
+function copyText(id){const t=document.getElementById(id).textContent;navigator.clipboard?.writeText(t);msg.textContent='Copied'}
+async function crypt(){
+  const d=await api('/crypto/deposit',{amount:+amt.value,asset:asset.value});
+  intent=d.id;
+  payNet.textContent=ASSET_NAMES[d.asset]||d.asset;
+  payAmt.textContent=d.send+' USDT';
+  payAddr.textContent=d.address;
+  paybox.hidden=false;
+  inv.textContent='';
+  msg.textContent='Send the exact amount on that network, then paste your TxID below';
+}
+async function claim(){
+  const d=await api('/crypto/claim',{id:intent,txHash:tx.value});
+  msg.textContent='Payment: '+d.status+(d.note?` (${d.note})`:'')+(d.status==='credited'?' — wallet updated':'');
+  if(d.status==='credited'){paybox.hidden=true;tx.value=''}
+  refresh()
+}
 async function queue(){
   const q=await api('/admin/queue'),go2=async(p,b)=>{await api(p,b);queue()};adm.textContent='';
   q.users.forEach(u=>add(adm,`Check ID: ${u.phone}, born ${u.dob}`,'Verify',()=>go2('/admin/verify',{user:u.id})));
@@ -300,7 +337,7 @@ api('/config').then(c=>{
   statTag.textContent=c.live?'licensed play':'practice money';
   banner.hidden=c.live;
   cash.hidden=!c.live;dice.hidden=c.live;auto.hidden=!c.assets.length;
-  c.assets.forEach(a=>asset.add(new Option(a)));
+  c.assets.forEach(a=>asset.add(new Option(ASSET_NAMES[a]||a,a)));
 });
 
 /* Particle ring behind the balance */
