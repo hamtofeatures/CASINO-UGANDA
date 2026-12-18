@@ -15,7 +15,12 @@
   </script>
   <style>
     [hidden] { display: none !important; }
-    body { background: radial-gradient(ellipse 100% 55% at 50% -8%, rgba(34, 197, 94, 0.2), transparent 60%), #05130c; color: #f0fdf4; font-family: 'Inter', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { background:
+        radial-gradient(ellipse 100% 55% at 50% -8%, rgba(34, 197, 94, 0.2), transparent 60%),
+        repeating-linear-gradient(45deg, rgba(245, 183, 39, 0.02) 0, rgba(245, 183, 39, 0.02) 1px, transparent 1px, transparent 14px),
+        repeating-linear-gradient(-45deg, rgba(34, 197, 94, 0.02) 0, rgba(34, 197, 94, 0.02) 1px, transparent 1px, transparent 14px),
+        #05130c;
+      color: #f0fdf4; font-family: 'Inter', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
     .gold-text { background: linear-gradient(135deg, #fde68a 0%, #f5b727 45%, #b45309 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
     .gr-crest { background: linear-gradient(145deg, #fde68a, #f5b727 55%, #b45309); color: #0a0f0a; box-shadow: 0 4px 14px rgba(245, 183, 39, 0.35); }
     .gr-card { background: linear-gradient(165deg, rgba(16, 42, 28, 0.92), rgba(7, 20, 13, 0.96)); border: 1px solid rgba(34, 197, 94, 0.22); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
@@ -28,6 +33,14 @@
     .swipe-row > * { scroll-snap-align: start; flex: 0 0 auto; }
     .banner-track { display: flex; transition: transform .45s cubic-bezier(.22, 1, .36, 1); }
     .reel-spin { animation: reelSpin .9s linear infinite; filter: blur(1.5px); }
+    /* Kampala Gold Lounge */
+    .lounge-hero { background: linear-gradient(155deg, rgba(18, 49, 32, 0.92), rgba(5, 18, 12, 0.96)); border: 1px solid rgba(245, 183, 39, 0.34); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 241, 184, 0.12); }
+    #hero3d { width: 100%; height: 100%; display: block; }
+    .range-gold { -webkit-appearance: none; appearance: none; height: 10px; border-radius: 999px; background: #0a2417; outline: none; }
+    .range-gold::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 24px; height: 24px; border-radius: 999px; background: linear-gradient(135deg, #fff1b8, #f5b727, #b45309); border: 2px solid #05130c; box-shadow: 0 2px 10px rgba(245, 183, 39, 0.55); cursor: pointer; }
+    .reel-window { background: radial-gradient(circle at 50% 30%, #103322, #04100a 75%); border: 2px solid rgba(245, 183, 39, 0.42); box-shadow: inset 0 12px 24px rgba(0, 0, 0, 0.72), inset 0 -10px 20px rgba(0, 0, 0, 0.68); }
+    @keyframes winPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+    .win-pulse { animation: winPulse .45s ease-in-out 2; }
     @keyframes reelSpin { 0% { transform: translateY(-14%); } 100% { transform: translateY(14%); } }
     .wheel { background: conic-gradient(#dc2626 0deg 9.7deg, #0a0a0a 9.7deg 19.4deg, #dc2626 19.4deg 29.2deg, #0a0a0a 29.2deg 38.9deg, #dc2626 38.9deg 48.6deg, #0a0a0a 48.6deg 58.4deg, #dc2626 58.4deg 68.1deg, #0a0a0a 68.1deg 77.8deg, #dc2626 77.8deg 87.6deg, #0a0a0a 87.6deg 97.3deg, #dc2626 97.3deg 107deg, #0a0a0a 107deg 116.8deg, #dc2626 116.8deg 126.5deg, #0a0a0a 126.5deg 136.2deg, #dc2626 136.2deg 146deg, #0a0a0a 146deg 155.7deg, #dc2626 155.7deg 165.4deg, #0a0a0a 165.4deg 175.1deg, #dc2626 175.1deg 184.9deg, #0a0a0a 184.9deg 194.6deg, #dc2626 194.6deg 204.3deg, #0a0a0a 204.3deg 214deg, #dc2626 214deg 223.8deg, #0a0a0a 223.8deg 233.5deg, #dc2626 233.5deg 243.2deg, #0a0a0a 243.2deg 253deg, #dc2626 253deg 262.7deg, #16a34a 262.7deg 272.4deg, #dc2626 272.4deg 282.2deg, #0a0a0a 282.2deg 291.9deg, #dc2626 291.9deg 301.6deg, #0a0a0a 301.6deg 311.4deg, #dc2626 311.4deg 321.1deg, #0a0a0a 321.1deg 330.8deg, #dc2626 330.8deg 340.5deg, #0a0a0a 340.5deg 350.3deg, #dc2626 350.3deg 360deg); }
     .card-face { background: linear-gradient(165deg, #fff, #e7ecf2); color: #0f172a; border-radius: 10px; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.5); }
@@ -97,25 +110,49 @@
         <button id="btnWalletPlus" class="w-10 h-10 rounded-full gr-green-btn text-xl font-black">+</button>
       </div>
 
-      <div class="overflow-hidden rounded-2xl border border-grgold/40 relative">
-        <div id="bannerTrack" class="banner-track">
-          <div class="min-w-full bg-gradient-to-r from-emerald-900 via-[#0a1f14] to-emerald-800 p-5">
-            <div class="text-2xl font-black gold-text italic" data-i18n="promo1">PLAY & WIN BIG TODAY!</div>
-            <p class="text-[11px] text-emerald-100/80 mt-1" data-i18n="promo1sub">Lotto, Keno, Slots, Crash & more — all in one room.</p>
-            <button class="mt-3 px-5 py-2 rounded-full gr-play text-xs font-black" onclick="go('games')" data-i18n="join_now">Join Now →</button>
+      <div class="lounge-hero rounded-3xl overflow-hidden grid grid-cols-1 sm:grid-cols-12">
+        <div class="sm:col-span-5 relative min-h-[190px] sm:min-h-[230px] bg-gradient-to-br from-[#0d3320] via-[#05180f] to-[#020a06]">
+          <canvas id="hero3d"></canvas>
+          <div class="pointer-events-none absolute top-3 left-3 flex items-center gap-2">
+            <span class="px-2.5 py-1 rounded-full bg-black/50 border border-amber-400/40 text-[10px] font-extrabold uppercase tracking-wider text-amber-300">Live 3D Table</span>
           </div>
-          <div class="min-w-full bg-gradient-to-r from-[#0a1f14] to-emerald-900 p-5">
-            <div class="text-lg font-black text-white">Live USDT rate</div>
-            <p id="bannerRate" class="text-sm font-black text-grgold mt-1 tabular-nums">—</p>
-            <button class="mt-3 px-5 py-2 rounded-full gr-green-btn text-xs font-black" onclick="go('wallet')" data-i18n="top_up">Top up →</button>
-          </div>
-          <div class="min-w-full bg-gradient-to-r from-emerald-800 to-[#0a1f14] p-5">
-            <div class="text-lg font-black text-white">18+ · Play responsibly</div>
-            <p class="text-[11px] text-emerald-100/80 mt-1" data-i18n="promo3sub">Set limits, take breaks, self-exclude anytime.</p>
-            <button class="mt-3 px-5 py-2 rounded-full bg-[#08150d] border border-emerald-700 text-xs font-black text-emerald-200" onclick="sheet('responsible')" data-i18n="rg_tools">Responsible-play tools</button>
+          <div class="pointer-events-none absolute bottom-3 left-3 right-3 flex items-end justify-between">
+            <div>
+              <div class="text-[10px] font-bold uppercase tracking-widest text-emerald-300/85">Signature instant game</div>
+              <div class="text-xl sm:text-2xl font-black gold-text leading-tight">Kampala Rocket</div>
+            </div>
+            <button onclick="openGame('crash')" class="pointer-events-auto px-3 py-1.5 rounded-full gr-play text-[10px] font-black">Play ▸</button>
           </div>
         </div>
-        <div class="absolute bottom-2 left-1/2 -translate-x-1/2 flex gap-1.5" id="bannerDots"></div>
+        <div class="sm:col-span-7 p-4 sm:p-5 flex flex-col justify-between gap-3">
+          <div class="space-y-1.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-[10px] font-bold text-emerald-300">18+ · Play responsibly</span>
+              <span class="px-2.5 py-0.5 rounded-full bg-amber-400/10 border border-amber-400/25 text-[10px] font-bold text-amber-300" id="bannerRate">Live USDT rate —</span>
+            </div>
+            <h1 class="text-base sm:text-lg font-black tracking-tight text-white">The Gold Lounge is open — stake, climb and cash out.</h1>
+            <p class="text-[11px] text-emerald-100/70 leading-relaxed">Crash, Dice, Slots and the weekly leagues — every round settled on the server.</p>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div class="rounded-xl bg-black/30 border border-emerald-500/15 px-3 py-2">
+              <div class="text-[9px] font-bold uppercase tracking-wider text-emerald-300/65">Played</div>
+              <div id="statRounds" class="text-base font-black tabular-nums text-white mt-0.5">0</div>
+            </div>
+            <div class="rounded-xl bg-black/30 border border-emerald-500/15 px-3 py-2">
+              <div class="text-[9px] font-bold uppercase tracking-wider text-emerald-300/65">Won</div>
+              <div id="statWins" class="text-base font-black tabular-nums text-emerald-300 mt-0.5">0</div>
+            </div>
+            <div class="rounded-xl bg-black/30 border border-amber-400/20 px-3 py-2">
+              <div class="text-[9px] font-bold uppercase tracking-wider text-amber-300/75">Best win</div>
+              <div id="statBest" class="text-base font-black tabular-nums gold-text mt-0.5">0</div>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="openGame('crash')" class="px-5 py-2.5 rounded-2xl gr-play text-xs font-black">🚀 Play Featured →</button>
+            <button onclick="go('leagues')" class="px-4 py-2.5 rounded-2xl bg-[#0a1f14] border border-emerald-700 text-xs font-bold text-emerald-200">🏆 Weekly League</button>
+            <button onclick="sheet('responsible')" class="px-4 py-2.5 rounded-2xl bg-[#0a1f14] border border-emerald-700 text-xs font-bold text-emerald-200">🛡️ Play Limits</button>
+          </div>
+        </div>
       </div>
 
       <div class="gr-card rounded-2xl px-2 py-3 grid grid-cols-5 text-center text-[10px] font-bold text-emerald-100">
@@ -358,6 +395,8 @@
     </div>
   </div>
 
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/canvas-confetti/1.9.3/confetti.browser.min.js"></script>
   <script src="/qr.js"></script>
   <script src="/app.js"></script>
   <script src="/game-bindings.js"></script>

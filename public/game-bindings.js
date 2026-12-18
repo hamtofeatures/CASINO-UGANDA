@@ -13,6 +13,7 @@ function bindGame(id) {
       $('dFace').classList.remove('reel-spin');
       if (!d) return;
       $('dFace').textContent = d.roll;
+      if (d.won) celebrate(d.payout >= s * 3);
       gsMsg(d.won, d.won ? `Rolled ${d.roll} — you won ${fmt(d.payout)} UGX!` : `Rolled ${d.roll} — no luck`);
     };
     $('dUnder').onclick = () => run('under');
@@ -22,11 +23,18 @@ function bindGame(id) {
     $('spinBtn').onclick = async () => {
       const s = stakeVal(); if (!s) return;
       $('spinBtn').disabled = true; buzz();
-      [0, 1, 2].forEach(i => $('reel' + i).classList.add('reel-spin'));
+      [0, 1, 2].forEach(i => { $('reel' + i).classList.remove('win-pulse'); $('reel' + i).classList.add('reel-spin'); });
       const d = await gsPlay('/play/slots', { stake: s });
       if (!d) { [0, 1, 2].forEach(i => $('reel' + i).classList.remove('reel-spin')); $('spinBtn').disabled = false; return; }
-      d.reels.forEach((sym, i) => setTimeout(() => { $('reel' + i).textContent = sym; $('reel' + i).classList.remove('reel-spin'); buzz(8); }, 300 * i));
-      setTimeout(() => { gsMsg(d.payout > 0, d.payout > 0 ? `${d.line} +${fmt(d.payout)} UGX!` : 'No line — spin again'); $('spinBtn').disabled = false; }, 1000);
+      d.reels.forEach((sym, i) => setTimeout(() => { $('reel' + i).textContent = sym; $('reel' + i).classList.remove('reel-spin'); buzz(8); }, 380 + i * 260));
+      setTimeout(() => {
+        if (d.payout > 0) {
+          [0, 1, 2].forEach(i => $('reel' + i).classList.add('win-pulse'));
+          celebrate(d.payout >= s * 5);
+        }
+        gsMsg(d.payout > 0, d.payout > 0 ? `${d.line} +${fmt(d.payout)} UGX!` : 'No line — spin again');
+        $('spinBtn').disabled = false;
+      }, 1220);
     };
   }
   if (id === 'roulette') {
@@ -199,6 +207,7 @@ function bindGame(id) {
       gsMsg(false, `Busted at ${cp.toFixed(2)}× — new round required`);
       $('cCash').hidden = true; $('cGo').hidden = false; $('cGo').textContent = 'LAUNCH AGAIN';
     };
+    $('cAuto').oninput = () => { $('cAutoV').textContent = (+$('cAuto').value).toFixed(2) + '×'; };
     $('cGo').onclick = async () => {
       const s = stakeVal(); if (!s) return;
       const d = await gsPlay('/play/crash', { stake: s });
@@ -207,7 +216,9 @@ function bindGame(id) {
       $('cGo').hidden = true; $('cCash').hidden = false;
       const tick = () => {
         if (!running) return;
-        $('cMult').textContent = Math.exp(growth * (Date.now() - startAt) / 1000).toFixed(2) + '×';
+        const mult = Math.exp(growth * (Date.now() - startAt) / 1000);
+        $('cMult').textContent = mult.toFixed(2) + '×';
+        if (mult >= +$('cAuto').value) { $('cCash').click(); return; } // auto cashout
         raf = requestAnimationFrame(tick);
       };
       tick();
@@ -223,6 +234,7 @@ function bindGame(id) {
       stopAll();
       $('cMult').textContent = d.mult.toFixed(2) + '×';
       sfx.cash(); buzz(30);
+      celebrate(d.mult >= 2);
       gsMsg(true, `Cashed out at ${d.mult.toFixed(2)}× — +${fmt(d.payout)} UGX!`);
       $('cCash').hidden = true; $('cGo').hidden = false; $('cGo').textContent = 'LAUNCH AGAIN';
     };
