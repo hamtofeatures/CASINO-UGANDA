@@ -14,28 +14,28 @@ async function start(t, port, env) {
 }
 const user = async (c, n) => (await c('/register', { name: `Player ${n}`, password: 'password1' })).token;
 
-test('demo: agreed match pays 90%, disputed match is resolved by admin', async t => {
-  const c = await start(t, 3601, { REAL_MONEY: '0' }), a = await user(c, 1), b = await user(c, 2);
-  for (const [id, second] of [[1, 1], [2, 2]]) {
-    await c('/match/create', { game: 'chess', stake: 2000 }, a);
-    await c('/match/join', { id }, b);
-    await c('/match/result', { id, winner: 1 }, a);
-    await c('/match/result', { id, winner: second }, b);
-  }
-  await c('/admin/resolve', { id: 2, winner: 0 });
-  assert.equal((await c('/me', null, a)).balance, 51600);
-  assert.equal((await c('/me', null, b)).balance, 48000);
-});
-
-test('live: rejected withdrawal is refunded', async t => {
-  const c = await start(t, 3602, { REAL_MONEY: '1', LICENCE_NUMBER: 'T' }), a = await user(c, 1);
-  await c('/admin/verify', { user: 1 });
-  await c('/deposit', { amount: 5000, reference: 'momo-0001' }, a);
-  await c('/admin/request', { id: 1, approve: true });
-  await c('/withdraw', { amount: 3000, destination: '+256700000001', password: 'password1' }, a);
-  assert.equal((await c('/me', null, a)).balance, 2000);
-  await c('/admin/request', { id: 2, approve: false });
-  assert.equal((await c('/me', null, a)).balance, 5000);
+test('solo: wagered rounds vs CPU settle instantly — win pays 90% of pot, draw and cancel refund', async t => {
+  const c = await start(t, 3601, { REAL_MONEY: '0' }), a = await user(c, 1);
+  const start0 = (await c('/me', null, a)).balance;
+  const r1 = await c('/solo/create', { game: 'chess', stake: 2000 }, a);
+  assert.ok(r1.id);
+  assert.equal((await c('/me', null, a)).balance, start0 - 2000); // stake taken up front
+  assert.equal((await c('/solo/result', { id: r1.id, outcome: 'win' }, a)).payout, 3600);
+  assert.equal((await c('/me', null, a)).balance, start0 - 2000 + 3600);
+  const r2 = await c('/solo/create', { game: 'omweso', stake: 2000 }, a);
+  assert.equal((await c('/solo/result', { id: r2.id, outcome: 'draw' }, a)).payout, 2000); // draw refunds
+  assert.equal((await c('/me', null, a)).balance, start0 + 1600);
+  const r3 = await c('/solo/create', { game: 'pool', stake: 2000 }, a);
+  await c('/solo/cancel', { id: r3.id }, a);
+  assert.equal((await c('/me', null, a)).balance, start0 + 1600); // cancel refunds the stake
+  assert.equal((await c('/solo/result', { id: r3.id, outcome: 'win' }, a)).error, 'Round not found');
+  assert.equal((await c('/solo/create', { game: 'chess', stake: 2000 }, a)).id, 4);
+  assert.equal((await c('/solo/result', { id: 4, outcome: 'surrender' }, a)).error, 'Invalid outcome');
+  assert.equal((await c('/match/create', { game: 'chess', stake: 2000 }, a)).error, 'Not found');
+  assert.equal((await c('/match/join', { id: 4 }, a)).error, 'Not found');
+  assert.equal((await c('/my-matches', null, a)).error, 'Not found');
+  assert.equal((await c('/deposit', { amount: 5000, reference: 'momo-0001' }, a)).error, 'Not found');
+  assert.equal((await c('/withdraw', { amount: 5000, destination: '+256700000001', password: 'password1' }, a)).error, 'Not found');
 });
 
 test('pages: deep links with query strings serve; name auth validates, dedupes case-insensitively', async t => {
@@ -49,19 +49,6 @@ test('pages: deep links with query strings serve; name auth validates, dedupes c
   assert.equal((await c('/register', { name: 'john doe', password: 'password1' })).error, 'Name already registered');
   assert.ok((await c('/login', { name: 'JOHN DOE', password: 'password1' })).token);
   assert.equal((await c('/login', { name: 'John Doe', password: 'wrongpass1' })).error, 'Wrong name or password');
-});
-
-test('matches: my-matches lists own matches with report and cancel flow', async t => {
-  const c = await start(t, 3604, { REAL_MONEY: '0' }), a = await user(c, 3), b = await user(c, 4);
-  const { id } = await c('/match/create', { game: 'chess', stake: 1000 }, a);
-  await c('/match/join', { id }, b);
-  const my = await c('/my-matches', null, b);
-  assert.equal(my.length, 1);
-  assert.equal(my[0].id, id);
-  assert.equal(my[0].status, 'playing');
-  await c('/match/result', { id, winner: 0 }, a);
-  await c('/match/result', { id, winner: 0 }, b);
-  assert.equal((await c('/my-matches', null, a))[0].status, 'settled');
 });
 
 test('casino: instant games settle on the server with correct accounting', async t => {

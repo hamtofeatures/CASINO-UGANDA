@@ -185,13 +185,6 @@
         <div id="rateLine" hidden class="text-[11px] font-bold text-grgold mt-2"></div>
       </div>
 
-      <div class="gr-card rounded-2xl p-4 space-y-3">
-        <h3 class="text-sm font-black" data-i18n="deposit">⬆️ Deposit (Mobile Money)</h3>
-        <input id="depAmt" type="number" inputmode="numeric" placeholder="Amount UGX (1,000 – 5,000,000)" class="w-full px-4 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold" />
-        <input id="depRef" type="text" placeholder="MoMo transaction reference" class="w-full px-4 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold" />
-        <button class="w-full py-3 rounded-xl gr-green-btn text-sm font-black" onclick="act('/deposit',{amount:+depAmt.value,reference:depRef.value})" data-i18n="submit_deposit">Submit deposit</button>
-      </div>
-
       <div id="cashier" class="gr-card rounded-2xl p-4 space-y-3">
         <h3 class="text-sm font-black">🪙 Deposit with Crypto</h3>
         <div id="grAssets" class="grid grid-cols-4 gap-2"></div>
@@ -263,10 +256,6 @@
         </div>
         <div id="hist" class="space-y-1.5 text-xs max-h-72 overflow-y-auto no-scrollbar"></div>
       </div>
-      <div class="gr-card rounded-2xl p-4">
-        <h3 class="text-sm font-black mb-2" data-i18n="my_matches">My tables & matches</h3>
-        <div id="mine" class="space-y-1.5 text-xs"></div>
-      </div>
     </main>
 
     <!-- ============ LIVE CHAT ============ -->
@@ -302,11 +291,6 @@
     <div class="absolute left-0 top-0 bottom-0 w-72 bg-[#061a0f] border-r border-emerald-900 p-5 space-y-3 overflow-y-auto no-scrollbar pop">
       <div class="flex items-center gap-3 mb-2"><span id="drawerAvatar" class="gr-crest w-11 h-11 rounded-2xl flex items-center justify-center text-base font-black">U</span>
         <div><div class="text-sm font-black" id="drawerName">Player</div><div class="text-[10px] text-emerald-300/70" id="drawerPhone"></div></div></div>
-      <div id="adminBox" class="space-y-2">
-        <input id="admKey" type="password" placeholder="Admin key" class="w-full px-3 py-2.5 rounded-xl bg-[#08150d] border border-emerald-900 text-xs font-semibold" />
-        <button class="w-full py-2.5 rounded-xl gr-play text-xs font-black" onclick="queue()" data-i18n="admin_panel">Open admin panel</button>
-        <div id="admOut" class="text-[10px] space-y-1 max-h-64 overflow-y-auto no-scrollbar"></div>
-      </div>
       <div class="pt-3 border-t border-emerald-900/70 text-xs space-y-2.5">
         <div class="flex justify-between"><span data-i18n="session_time">Session time</span><b id="sessionLen">0m</b></div>
         <label class="flex justify-between items-center"><span data-i18n="sound">Sound</span><input id="setSound" type="checkbox" checked class="w-4 h-4 accent-lime-500"></label>
