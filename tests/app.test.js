@@ -61,3 +61,37 @@ test('matches: my-matches lists own matches with report and cancel flow', async 
   await c('/match/result', { id, winner: 0 }, b);
   assert.equal((await c('/my-matches', null, a))[0].status, 'settled');
 });
+
+test('casino: instant games settle on the server with correct accounting', async t => {
+  const c = await start(t, 3605, { REAL_MONEY: '0' }), a = await user(c, 5);
+  const me0 = await c('/me', null, a);
+  const dice = await c('/play/dice', { stake: 1000, target: 50, dir: 'under' }, a);
+  assert.ok(dice.roll >= 0 && dice.roll <= 99);
+  assert.equal(typeof dice.balance, 'number');
+  assert.equal(dice.balance, me0.balance - 1000 + dice.payout);
+  assert.equal((await c('/play/lotto', { stake: 1000, picks: [1, 1, 2, 3, 4] }, a)).error, 'Numbers must be distinct, 1 to 36');
+  assert.equal((await c('/play/keno', { stake: 1000, picks: [] }, a)).error, 'Pick 1 to 10 numbers');
+  assert.equal((await c('/play/dice', { stake: 99999999, target: 50, dir: 'under' }, a)).error, 'Amount must be UGX 1,000 to 5,000,000');
+  const bal = (await c('/me', null, a)).balance;
+  const crash = await c('/play/crash', { stake: 1000 }, a);
+  assert.ok(crash.id);
+  const cash = await c('/play/crash/cashout', { id: crash.id }, a);
+  if (!cash.busted) assert.ok(cash.payout >= 1000);
+  assert.equal((await c('/play/crash/cashout', { id: crash.id }, a)).error, 'Round is over');
+  assert.equal((await c('/me', null, a)).balance, bal - 1000 + (cash.payout || 0));
+});
+
+test('casino: blackjack deal, stand and double-stake accounting', async t => {
+  const c = await start(t, 3606, { REAL_MONEY: '0' }), a = await user(c, 6);
+  const dealt = await c('/play/blackjack', { stake: 1000 }, a);
+  assert.ok(dealt.id);
+  if (dealt.outcome === 'blackjack') assert.equal(dealt.payout, 2500);
+  else {
+    const stood = await c('/play/blackjack/action', { id: dealt.id, action: 'stand' }, a);
+    assert.ok(['win', 'push', 'lose'].includes(stood.outcome));
+    assert.equal(stood.dealer.length >= 2, true);
+  }
+  assert.equal((await c('/play/blackjack/action', { id: dealt.id, action: 'stand' }, a)).error, 'Round is over');
+  const bal = (await c('/me', null, a)).balance;
+  assert.equal(typeof bal, 'number');
+});

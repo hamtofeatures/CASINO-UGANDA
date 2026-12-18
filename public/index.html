@@ -1,446 +1,340 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Uganda Arena</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
-<style>
-:root{--bg:#0a0c10;--card:#15171c;--card2:#1a1d23;--line:#26292f;--txt:#f2f4f7;--mut:#8b909a;--em:#10b981;--em2:#34d399;--gold:#f59e0b;--gold2:#fbbf24;--bad:#f87171}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--txt);font-family:'Inter',system-ui,sans-serif;min-height:100dvh}
-body.app-pad{padding-bottom:86px}
-.wrap{max-width:520px;margin:0 auto;padding:0 16px}
-.mono{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums}
-h1,h2,h3{margin:0}
-a{color:var(--gold2);text-decoration:none}
-button{font-family:inherit}
-[hidden]{display:none!important}
-
-/* Header */
-header{position:sticky;top:0;z-index:30;background:rgba(10,12,16,.88);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
-.hdr{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0}
-.logo{display:flex;align-items:center;gap:10px;min-width:0}
-.logo-tile{width:38px;height:38px;border-radius:11px;background:linear-gradient(145deg,#0e5c43,#064e3b);border:1px solid rgba(52,211,153,.4);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:13px;color:#a7f3d0;flex:none}
-.logo b{font-size:14px;font-weight:900;letter-spacing:.06em;display:block}
-.logo span{font-size:10px;color:var(--mut);display:block;margin-top:1px}
-.pill{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:11px;font-weight:700;white-space:nowrap}
-.pill .dot{width:6px;height:6px;border-radius:50%;background:var(--em2);animation:pulse 1.6s infinite}
-.pill.live .dot{background:var(--gold2)}
-@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.8)}}
-
-/* Practice banner */
-.banner{background:rgba(245,158,11,.08);border-bottom:1px solid rgba(245,158,11,.25);color:var(--gold2);font-size:12px;font-weight:600;text-align:center;padding:8px 12px}
-.banner a{color:var(--gold2);text-decoration:underline;cursor:pointer;margin-left:4px}
-
-/* Cards */
-.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:12px 0}
-.card h2{font-size:13px;font-weight:800;letter-spacing:.02em}
-.cnt{display:inline-block;min-width:20px;padding:1px 7px;margin-left:6px;border-radius:999px;background:rgba(245,158,11,.15);border:1px solid rgba(245,158,11,.4);color:var(--gold2);font-size:10px;font-weight:800;text-align:center}
-.sub{font-size:11px;color:var(--mut);margin-top:3px}
-.rise{animation:rise .4s both}.rise:nth-of-type(2){animation-delay:.06s}.rise:nth-of-type(3){animation-delay:.12s}
-@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
-.pop{animation:pop .3s both}
-@keyframes pop{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-
-/* Hero balance */
-.hero{position:relative;text-align:center;padding:34px 0 26px}
-#ring{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
-#bal{font-size:34px;font-weight:800;letter-spacing:-.01em;line-height:1.15;position:relative}
-.bal-label{font-size:11px;color:var(--mut);font-weight:600;margin-top:6px;position:relative;letter-spacing:.14em;text-transform:uppercase}
-.hero .pill{margin-top:12px;position:relative}
-.hero .pid{font-size:10px;color:var(--mut);margin-top:10px;position:relative}
-.fu{animation:fu .6s}.fd{animation:fd .6s}
-@keyframes fu{from{color:#34d399}}
-@keyframes fd{from{color:#f87171}}
-
-/* Stat rows */
-.stat{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin:10px 0}
-.stat .k{font-size:13px;font-weight:700}
-.stat .s{font-size:11px;color:var(--mut);margin-top:2px}
-.stat .v{font-size:13px;font-weight:800;text-align:right}
-.stat .tag{display:block;font-size:10px;color:var(--em2);font-weight:600;margin-top:2px}
-
-/* Forms */
-input,select{width:100%;padding:12px;margin:6px 0;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font-size:14px;font-family:inherit;outline:none;transition:border-color .15s}
-input:focus,select:focus{border-color:rgba(52,211,153,.55)}
-label{font-size:11px;color:var(--mut);font-weight:600;display:block;margin-top:8px}
-.btn{width:100%;padding:13px;margin:6px 0;border-radius:13px;border:0;background:linear-gradient(135deg,var(--gold2),var(--gold));color:#111;font-size:14px;font-weight:800;cursor:pointer;transition:transform .12s,filter .12s}
-.btn:active{transform:scale(.97)}
-.btn.em{background:linear-gradient(135deg,#34d399,#10b981);color:#052e22}
-.btn.ghost{background:var(--card2);border:1px solid var(--line);color:var(--txt)}
-.btn.danger{background:rgba(248,113,113,.12);border:1px solid rgba(248,113,113,.4);color:var(--bad)}
-.row{display:flex;gap:8px}.row>*{flex:1}
-#msg{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:60;display:none;max-width:90%;font-size:12px;font-weight:700;color:var(--em2);background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:8px 16px;text-align:center}
-#msg:not(:empty){display:block;animation:pop .3s both}
-#msg.err{color:var(--bad)}
-
-/* Lists */
-.item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px solid var(--line);font-size:13px}
-.item:last-child{border-bottom:0}
-.item .t{color:var(--mut);font-size:11px}
-.mini{padding:8px 14px;margin:0;border-radius:10px;font-size:12px;font-weight:800;width:auto;background:rgba(52,211,153,.14);border:1px solid rgba(52,211,153,.35);color:var(--em2);cursor:pointer}
-.mini.red{background:rgba(248,113,113,.1);border-color:rgba(248,113,113,.35);color:var(--bad)}
-#inv{font-size:12px;color:var(--mut);word-break:break-all}
-
-/* USDT auto-detect payment card */
-.pay-head{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:800;color:var(--em2);margin:12px 0 2px}
-.live-dot{width:7px;height:7px;border-radius:50%;background:var(--em2);animation:pulse 1.6s infinite}
-.paybox{background:var(--card2);border:1px solid rgba(52,211,153,.35);border-radius:14px;padding:12px 14px;margin:10px 0}
-.payrow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;font-size:12px}
-.payrow span{color:var(--mut);font-weight:600;flex:none}
-.payrow b{color:var(--txt);text-align:right;word-break:break-all}
-.payrow.wrap{align-items:flex-start}
-.payrow.wrap code{font-size:11px;text-align:right;word-break:break-all;color:var(--gold2);flex:1}
-.copy{flex:none;padding:4px 10px;margin-left:8px;border-radius:8px;border:1px solid rgba(52,211,153,.4);background:rgba(52,211,153,.12);color:var(--em2);font-size:11px;font-weight:800;cursor:pointer}
-.copy:active{transform:scale(.95)}
-
-/* Game tiles */
-.games-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:12px}
-@media(min-width:420px){.games-grid{grid-template-columns:repeat(3,1fr)}}
-.game-tile{background:var(--card2);border:1px solid var(--line);border-radius:16px;padding:12px;cursor:pointer;transition:border-color .15s,transform .12s;display:flex;flex-direction:column;gap:3px;text-align:left}
-.game-tile:hover{border-color:rgba(52,211,153,.5)}
-.game-tile:active{transform:scale(.97)}
-.game-tile .gi{font-size:22px;line-height:1}
-.game-tile b{font-size:13px;font-weight:800}
-.game-tile .gb{font-size:10px;color:var(--mut);font-weight:600}
-.game-tile a{font-size:10px;color:var(--em2);font-weight:800;margin-top:3px}
-
-/* Quick actions */
-.qa{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
-.qa button{padding:14px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--txt);font-size:13px;font-weight:800;cursor:pointer;text-align:left;transition:transform .12s,border-color .15s}
-.qa button:active{transform:scale(.97)}
-.qa .ic{font-size:18px;display:block;margin-bottom:6px}
-.qa .go{display:block;font-size:10px;color:var(--em2);font-weight:700;margin-top:3px}
-
-/* Bottom tab bar */
-nav{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(10,12,16,.92);backdrop-filter:blur(14px);border-top:1px solid var(--line)}
-.tabs{max-width:520px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);padding:10px 8px calc(10px + env(safe-area-inset-bottom));gap:4px}
-.tab{background:none;border:0;color:var(--mut);font-size:10px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;padding:6px 0;border-radius:14px;transition:color .15s}
-.tab .ico{font-size:17px;line-height:1}
-.tab.on{color:var(--em2)}
-.tab.on .halo{border-color:rgba(52,211,153,.7);box-shadow:0 0 18px rgba(16,185,129,.35),inset 0 0 10px rgba(16,185,129,.12)}
-.halo{border:1.5px solid transparent;border-radius:14px;padding:6px 18px;transition:border-color .15s,box-shadow .15s}
-
-/* Auth */
-.auth-box{max-width:400px;margin:8vh auto 0;text-align:center}
-.auth-logo{width:64px;height:64px;border-radius:20px;background:linear-gradient(145deg,#0e5c43,#064e3b);border:1px solid rgba(52,211,153,.4);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:22px;color:#a7f3d0;margin:0 auto 16px}
-.auth-box h1{font-size:22px;font-weight:900;letter-spacing:.04em}
-.auth-box .sub{margin:6px 0 18px}
-.auth-box .card{text-align:left}
-.auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:4px;margin-bottom:8px}
-.atab{border:0;background:none;color:var(--mut);font-size:13px;font-weight:800;padding:9px;border-radius:9px;cursor:pointer;transition:color .15s,background .15s}
-.atab.on{background:rgba(52,211,153,.15);color:var(--em2)}
-
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>GREENROOM — Uganda's Mobile Casino</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <meta name="theme-color" content="#05130c" />
+  <script>
+    tailwind.config = { theme: { extend: { fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+      colors: { room: '#05130c', room2: '#0a1f14', grgreen: '#16a34a', grbright: '#22c55e', grgold: '#f5b727' } } } };
+  </script>
+  <style>
+    body { background: radial-gradient(ellipse 100% 55% at 50% -8%, rgba(34, 197, 94, 0.2), transparent 60%), #05130c; color: #f0fdf4; font-family: 'Inter', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+    .gold-text { background: linear-gradient(135deg, #fde68a 0%, #f5b727 45%, #b45309 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .gr-crest { background: linear-gradient(145deg, #fde68a, #f5b727 55%, #b45309); color: #0a0f0a; box-shadow: 0 4px 14px rgba(245, 183, 39, 0.35); }
+    .gr-card { background: linear-gradient(165deg, rgba(16, 42, 28, 0.92), rgba(7, 20, 13, 0.96)); border: 1px solid rgba(34, 197, 94, 0.22); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
+    .gr-tile { background: linear-gradient(170deg, #123524 0%, #081c11 100%); border: 1px solid rgba(245, 183, 39, 0.35); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06); transition: transform .15s ease; }
+    .gr-tile:active { transform: scale(0.96); }
+    .gr-play { background: linear-gradient(135deg, #fde047, #f5b727 60%, #d97706); color: #1a1203; box-shadow: 0 6px 16px rgba(245, 183, 39, 0.35); }
+    .gr-green-btn { background: linear-gradient(135deg, #22c55e, #16a34a 65%, #15803d); color: #04170c; box-shadow: 0 6px 16px rgba(34, 197, 94, 0.3); }
+    .no-scrollbar::-webkit-scrollbar { display: none; } .no-scrollbar { scrollbar-width: none; }
+    .swipe-row { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; }
+    .swipe-row > * { scroll-snap-align: start; flex: 0 0 auto; }
+    .banner-track { display: flex; transition: transform .45s cubic-bezier(.22, 1, .36, 1); }
+    .reel-spin { animation: reelSpin .9s linear infinite; filter: blur(1.5px); }
+    @keyframes reelSpin { 0% { transform: translateY(-14%); } 100% { transform: translateY(14%); } }
+    .wheel { background: conic-gradient(#dc2626 0deg 9.7deg, #0a0a0a 9.7deg 19.4deg, #dc2626 19.4deg 29.2deg, #0a0a0a 29.2deg 38.9deg, #dc2626 38.9deg 48.6deg, #0a0a0a 48.6deg 58.4deg, #dc2626 58.4deg 68.1deg, #0a0a0a 68.1deg 77.8deg, #dc2626 77.8deg 87.6deg, #0a0a0a 87.6deg 97.3deg, #dc2626 97.3deg 107deg, #0a0a0a 107deg 116.8deg, #dc2626 116.8deg 126.5deg, #0a0a0a 126.5deg 136.2deg, #dc2626 136.2deg 146deg, #0a0a0a 146deg 155.7deg, #dc2626 155.7deg 165.4deg, #0a0a0a 165.4deg 175.1deg, #dc2626 175.1deg 184.9deg, #0a0a0a 184.9deg 194.6deg, #dc2626 194.6deg 204.3deg, #0a0a0a 204.3deg 214deg, #dc2626 214deg 223.8deg, #0a0a0a 223.8deg 233.5deg, #dc2626 233.5deg 243.2deg, #0a0a0a 243.2deg 253deg, #dc2626 253deg 262.7deg, #16a34a 262.7deg 272.4deg, #dc2626 272.4deg 282.2deg, #0a0a0a 282.2deg 291.9deg, #dc2626 291.9deg 301.6deg, #0a0a0a 301.6deg 311.4deg, #dc2626 311.4deg 321.1deg, #0a0a0a 321.1deg 330.8deg, #dc2626 330.8deg 340.5deg, #0a0a0a 340.5deg 350.3deg, #dc2626 350.3deg 360deg); }
+    .card-face { background: linear-gradient(165deg, #fff, #e7ecf2); color: #0f172a; border-radius: 10px; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.5); }
+    .card-red { color: #dc2626; }
+    .pop { animation: popIn .22s cubic-bezier(.22, 1, .36, 1) both; }
+    @keyframes popIn { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+    .rocket-glow { text-shadow: 0 0 24px rgba(245, 183, 39, 0.7), 0 0 60px rgba(245, 183, 39, 0.35); }
+    .busted { color: #f87171 !important; text-shadow: 0 0 24px rgba(248, 113, 113, 0.6) !important; }
+    @media (orientation: landscape) { .game-stage-landscape { flex-direction: row; flex-wrap: wrap; } }
+  </style>
 </head>
-<body>
+<body class="min-h-screen antialiased selection:bg-lime-400/30">
 
-<p id="msg" role="status"></p>
-
-<div id="auth" class="wrap auth-box">
-  <div class="auth-logo">UA</div>
-  <h1>UGANDA ARENA</h1>
-  <p class="sub">Skill-stakes gaming · 18+ only</p>
-  <p id="mode" class="pill" style="width:fit-content;margin:0 auto 18px"></p>
-  <div class="card">
-    <div class="auth-tabs">
-      <button id="tabLogin" class="atab on" onclick="authTab('login')">Log in</button>
-      <button id="tabReg" class="atab" onclick="authTab('reg')">Create account</button>
+  <!-- ==================== AUTH ==================== -->
+  <div id="auth" class="fixed inset-0 z-[70] bg-[#05130c]/97 backdrop-blur flex items-center justify-center p-4">
+    <div class="w-full max-w-sm gr-card rounded-3xl p-6 pop">
+      <div class="flex items-center gap-3 mb-5">
+        <span class="gr-crest w-11 h-11 rounded-2xl flex items-center justify-center text-lg">👑</span>
+        <div><div class="text-lg font-black gold-text leading-none">GREENROOM</div>
+        <div class="text-[11px] font-semibold text-emerald-300 mt-0.5">Uganda's mobile casino · 18+ only</div></div>
+      </div>
+      <div class="flex gap-1.5 mb-4 bg-[#08150d] border border-emerald-900 p-1 rounded-full">
+        <button id="tabLogin" class="flex-1 py-1.5 rounded-full text-xs font-extrabold gr-play">Log in</button>
+        <button id="tabReg" class="flex-1 py-1.5 rounded-full text-xs font-extrabold text-emerald-200/70">Create account</button>
+      </div>
+      <div class="space-y-3">
+        <input id="phone" type="tel" inputmode="tel" placeholder="+256712345678" autocomplete="tel" class="w-full px-4 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold placeholder-emerald-200/30 focus:border-grgold focus:outline-none" />
+        <input id="password" type="password" placeholder="Password (8+ characters)" autocomplete="current-password" class="w-full px-4 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold placeholder-emerald-200/30 focus:border-grgold focus:outline-none" />
+        <div id="regExtra" hidden>
+          <input id="dob" type="date" aria-label="Date of birth" class="w-full px-4 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold focus:border-grgold focus:outline-none" />
+          <p class="text-[10px] text-emerald-200/50 mt-1">You must be 18 or older. Play responsibly.</p>
+        </div>
+        <p id="authErr" class="hidden text-[11px] font-bold text-red-300"></p>
+        <button id="btnAuth" class="w-full py-3 rounded-xl gr-play text-sm font-black">Log in</button>
+      </div>
     </div>
-    <input id="phone" placeholder="+256XXXXXXXXX" autocomplete="tel">
-    <input id="password" type="password" placeholder="Password (8+)" autocomplete="current-password">
-    <div id="regExtra" hidden>
-      <label>Date of birth — you must be 18 or older
-      <input id="dob" type="date"></label>
-      <p class="sub">Deposits unlock after an admin checks your ID.</p>
-    </div>
-    <button class="btn em" id="btnAuth" onclick="authSubmit()">Log in</button>
   </div>
-  <p class="sub">Match winners are self-reported and admin-resolved on dispute. Play responsibly.</p>
-</div>
 
-<div id="app" hidden>
-  <header>
-    <div class="wrap hdr">
-      <div class="logo">
-        <div class="logo-tile">UA</div>
-        <div><b>UGANDA ARENA</b><span id="hdrSub">Skill stakes · UGX</span></div>
-      </div>
-      <span id="hdr-pill" class="pill"><span class="dot"></span><span id="hdrMode">Demo</span></span>
-    </div>
-  </header>
-  <div id="banner" class="banner" hidden>Practice mode — no real money · <a onclick="act('/logout',{})">Exit</a></div>
+  <!-- ==================== APP ==================== -->
+  <div id="app" hidden class="pb-24 max-w-md mx-auto min-h-screen">
 
-  <main class="wrap">
+    <header class="sticky top-0 z-40 bg-[#05130c]/95 backdrop-blur border-b border-emerald-900/60 px-4 h-16 flex items-center justify-between gap-2">
+      <button id="btnMenu" class="w-9 h-9 rounded-xl bg-[#0a1f14] border border-emerald-800 text-emerald-100 text-lg">☰</button>
+      <div class="flex items-center gap-2 select-none">
+        <span class="text-xl">👑</span>
+        <span class="text-lg font-black tracking-tight gold-text">GREENROOM</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btnBell" class="relative w-9 h-9 rounded-xl bg-[#0a1f14] border border-emerald-800 text-lg">🔔
+          <span id="bellBadge" class="hidden absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-[9px] font-black text-white flex items-center justify-center">0</span>
+        </button>
+        <button id="btnProfile" class="relative w-9 h-9 rounded-full gr-crest text-xs font-black flex items-center justify-center">U
+          <span id="verifiedTick" class="hidden absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-emerald-500 border-2 border-[#05130c] text-[8px] text-white flex items-center justify-center">✓</span>
+        </button>
+      </div>
+    </header>
 
-    <section id="v-home" class="view">
-      <div class="hero" id="hero">
-        <canvas id="ring" width="300" height="300"></canvas>
-        <h2 id="bal" class="mono">UGX 0</h2>
-        <p class="bal-label">Wallet cash</p>
-        <span id="mode-pill" class="pill"><span class="dot"></span><span id="mode2"></span></span>
-        <p class="pid mono" id="pid"></p>
-      </div>
-      <div class="stat rise"><div><div class="k">Available cash</div><div class="s">Connected wallet</div></div>
-        <div class="v mono"><span id="statVal">0 UGX</span><span class="tag" id="statTag">practice money</span></div></div>
-      <div class="stat rise"><div><div class="k">Open matches</div><div class="s">Stakes locked in play</div></div>
-        <div class="v mono"><span id="openNum">0</span><span class="tag" id="openTag">join a match below</span></div></div>
-      <div class="qa rise">
-        <button onclick="go('play')"><span class="ic">⚡</span>Stake a match<span class="go">All 6 games →</span></button>
-        <button onclick="go('wallet')"><span class="ic">💳</span>Cashier<span class="go">Deposit &amp; withdraw →</span></button>
-      </div>
-      <div class="card rise">
-        <h2>All games</h2>
-        <p class="sub">Tap a game to stake a 1v1 match · practice is free</p>
-        <div class="games-grid">
-          <div class="game-tile" onclick="pickGame('matatu')"><span class="gi">🃏</span><b>Matatu</b><span class="gb">+2/+3 &amp; bonus 7s</span><a href="/practice.html?game=matatu" onclick="event.stopPropagation()">Practice ↗</a></div>
-          <div class="game-tile" onclick="pickGame('omweso')"><span class="gi">⚪</span><b>Omweso</b><span class="gb">4×8 mancala</span><a href="/practice.html?game=omweso" onclick="event.stopPropagation()">Practice ↗</a></div>
-          <div class="game-tile" onclick="pickGame('drafts')"><span class="gi">👑</span><b>Drafts</b><span class="gb">8×8 jumps &amp; kings</span><a href="/practice.html?game=drafts" onclick="event.stopPropagation()">Practice ↗</a></div>
-          <div class="game-tile" onclick="pickGame('chess')"><span class="gi">♟️</span><b>Chess</b><span class="gb">Tactical 1v1</span><a href="/practice.html?game=chess" onclick="event.stopPropagation()">Practice ↗</a></div>
-          <div class="game-tile" onclick="pickGame('ludo')"><span class="gi">🎲</span><b>Quick Ludo</b><span class="gb">Roll 6 &amp; capture</span><a href="/practice.html?game=ludo" onclick="event.stopPropagation()">Practice ↗</a></div>
-          <div class="game-tile" onclick="pickGame('pool')"><span class="gi">🎱</span><b>8-Ball Pool</b><span class="gb">Cue physics</span><a href="/practice.html?game=pool" onclick="event.stopPropagation()">Practice ↗</a></div>
-        </div>
-      </div>
-      <div class="card"><h2>Recent activity</h2><div id="hist"></div></div>
-    </section>
+    <!-- ============ HOME ============ -->
+    <main id="view-home" class="px-4 pt-4 space-y-5">
+      <div id="demoBanner" hidden class="text-[11px] font-bold text-amber-200 bg-amber-400/10 border border-amber-400/40 rounded-xl px-3 py-2">Demo mode — these are non-redeemable demo credits.</div>
 
-    <section id="v-play" class="view" hidden>
-      <div class="card rise">
-        <h2>Stake a match</h2>
-        <p class="sub">Winner takes the pot minus 10%. Report honestly — disputes go to admin.</p>
-        <select id="game"><option>omweso<option>drafts<option>chess<option>ludo<option>matatu<option>pool</select>
-        <input id="stake" type="number" value="1000">
-        <button class="btn em" onclick="act('/match/create',{game:game.value,stake:+stake.value})">Create match</button>
-        <div id="list" style="margin-top:10px"></div>
-        <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px">
-          <label>My matches</label>
-          <div id="mine" style="margin:6px 0 10px"></div>
-          <label>Report by match number (if you prefer)</label>
-          <input id="mid" type="number" placeholder="Your match number">
-          <select id="res"><option value="me">I won<option value="other">I lost<option value="0">Draw</select>
-          <input id="opp" type="number" placeholder="Opponent player ID (if you lost)">
-          <button class="btn" onclick="act('/match/result',{id:+mid.value,winner:res.value==='me'?me.id:+(res.value==='other'?opp.value:0)})">Report result</button>
-          <button class="btn danger" onclick="act('/match/cancel',{id:+mid.value})">Cancel my open match</button>
-        </div>
+      <div class="gr-card rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3">
+        <button id="btnWalletGo" class="flex items-center gap-3 text-left">
+          <span class="w-10 h-10 rounded-xl gr-green-btn flex items-center justify-center text-lg">💳</span>
+          <span><span class="block text-[10px] font-bold uppercase tracking-wider text-emerald-300/80" data-i18n="my_wallet">My Wallet</span>
+          <span id="walletBalance" class="block text-xl font-black tabular-nums">— UGX</span></span>
+        </button>
+        <button id="btnWalletPlus" class="w-10 h-10 rounded-full gr-green-btn text-xl font-black">+</button>
       </div>
-      <div class="card rise">
-        <h2>More ways to play</h2>
-        <div class="row" style="margin-top:10px">
-          <a class="btn ghost" href="/practice.html" style="text-align:center">Practise 6 games</a>
-          <a class="btn ghost" href="/showcase.html" style="text-align:center">Game showcase</a>
-        </div>
-      </div>
-    </section>
 
-    <section id="v-wallet" class="view" hidden>
-      <div class="card rise" id="cash">
-        <h2>Cashier</h2>
-        <input id="amt" type="number" placeholder="Amount (UGX)">
-        <input id="ref" placeholder="Transaction reference, or payout destination">
-        <input id="wpw" type="password" placeholder="Password (for withdrawals)">
-        <div id="auto" hidden>
-          <div class="pay-head">USDT deposit <span class="live-dot"></span> auto-detected on-chain</div>
-          <p class="sub" id="rateLine" hidden></p>
-          <label>Network</label>
-          <select id="asset"></select>
-          <p class="sub">Amount is the UGX value above.</p>
-          <button class="btn ghost" onclick="crypt()">Get payment details</button>
-          <div id="paybox" class="paybox" hidden>
-            <div class="payrow"><span>Network</span><b id="payNet"></b></div>
-            <div class="payrow"><span>Send exactly</span><b class="mono" id="payAmt"></b><button class="copy" onclick="copyText('pay-amt')">Copy</button></div>
-            <div class="payrow wrap"><span>To address</span><code class="mono" id="payAddr"></code><button class="copy" onclick="copyText('pay-addr')">Copy</button></div>
-            <p class="sub">Send USDT on this network only. The exact amount ties the payment to your account — a shared TxID cannot be reused by anyone else.</p>
+      <div class="overflow-hidden rounded-2xl border border-grgold/40 relative">
+        <div id="bannerTrack" class="banner-track">
+          <div class="min-w-full bg-gradient-to-r from-emerald-900 via-[#0a1f14] to-emerald-800 p-5">
+            <div class="text-2xl font-black gold-text italic" data-i18n="promo1">PLAY & WIN BIG TODAY!</div>
+            <p class="text-[11px] text-emerald-100/80 mt-1" data-i18n="promo1sub">Lotto, Keno, Slots, Crash & more — all in one room.</p>
+            <button class="mt-3 px-5 py-2 rounded-full gr-play text-xs font-black" onclick="go('games')" data-i18n="join_now">Join Now →</button>
           </div>
-          <p id="inv"></p>
-          <input id="tx" placeholder="Paste TxID after paying">
-          <button class="btn em" onclick="claim()">Check my payment</button>
-          <p class="sub">Deposits are also auto-checked every minute — you can close this page and the wallet updates itself.</p>
+          <div class="min-w-full bg-gradient-to-r from-[#0a1f14] to-emerald-900 p-5">
+            <div class="text-lg font-black text-white">Live USDT rate</div>
+            <p id="bannerRate" class="text-sm font-black text-grgold mt-1 tabular-nums">—</p>
+            <button class="mt-3 px-5 py-2 rounded-full gr-green-btn text-xs font-black" onclick="go('wallet')" data-i18n="top_up">Top up →</button>
+          </div>
+          <div class="min-w-full bg-gradient-to-r from-emerald-800 to-[#0a1f14] p-5">
+            <div class="text-lg font-black text-white">18+ · Play responsibly</div>
+            <p class="text-[11px] text-emerald-100/80 mt-1" data-i18n="promo3sub">Set limits, take breaks, self-exclude anytime.</p>
+            <button class="mt-3 px-5 py-2 rounded-full bg-[#08150d] border border-emerald-700 text-xs font-black text-emerald-200" onclick="sheet('responsible')" data-i18n="rg_tools">Responsible-play tools</button>
+          </div>
         </div>
-        <button id="manual" class="btn em" onclick="act('/deposit',{amount:+amt.value,reference:ref.value})">Submit deposit</button>
-        <button class="btn ghost" onclick="act('/withdraw',{amount:+amt.value,destination:ref.value,password:wpw.value})">Request withdrawal</button>
+        <div class="absolute bottom-2 left-1/2 -translate-x-1/2 flex gap-1.5" id="bannerDots"></div>
       </div>
-      <div class="card rise"><h2>History</h2><div id="hist2"></div></div>
-    </section>
 
-    <section id="v-more" class="view" hidden>
-      <div class="card rise">
-        <h2>Safer play</h2>
-        <label>Daily deposit limit (UGX)</label>
-        <input id="lim" type="number" placeholder="Lower my daily deposit limit">
-        <button class="btn ghost" onclick="act('/limit',{daily:+lim.value})">Save limit</button>
-        <label>Self-exclusion</label>
-        <input id="days" type="number" placeholder="Days to self-exclude">
-        <button class="btn danger" onclick="confirmBox.hidden=false">Self-exclude</button>
-        <button class="btn danger" id="confirmBox" hidden onclick="act('/exclude',{days:+days.value});this.hidden=true">Confirm: this cannot be undone</button>
+      <div class="gr-card rounded-2xl px-2 py-3 grid grid-cols-5 text-center text-[10px] font-bold text-emerald-100">
+        <button class="flex flex-col items-center gap-1.5" onclick="sheet('bonuses')"><span class="w-11 h-11 rounded-2xl bg-[#0a1f14] border border-emerald-800 flex items-center justify-center text-xl">🎁</span><span data-i18n="bonuses">Bonuses</span></button>
+        <button class="flex flex-col items-center gap-1.5" onclick="sheet('rewards')"><span class="w-11 h-11 rounded-2xl bg-[#0a1f14] border border-emerald-800 flex items-center justify-center text-xl">🏆</span><span data-i18n="rewards">Rewards</span></button>
+        <button class="flex flex-col items-center gap-1.5" onclick="sheet('vip')"><span class="w-11 h-11 rounded-2xl bg-[#0a1f14] border border-emerald-800 flex items-center justify-center text-xl">👑</span><span>VIP Club</span></button>
+        <button class="flex flex-col items-center gap-1.5" onclick="go('chat')"><span class="w-11 h-11 rounded-2xl bg-[#0a1f14] border border-emerald-800 flex items-center justify-center text-xl">🎧</span><span data-i18n="support">Support</span></button>
+        <button class="flex flex-col items-center gap-1.5" onclick="sheet('settings')"><span class="w-11 h-11 rounded-2xl bg-[#0a1f14] border border-emerald-800 flex items-center justify-center text-xl">⚙️</span><span data-i18n="settings">Settings</span></button>
       </div>
-      <div class="card rise">
-        <h2>Admin console</h2>
-        <p class="sub">Verify IDs, approve money requests, resolve disputes</p>
-        <button class="btn em" onclick="go('admin')">Open admin console →</button>
-      </div>
-      <button class="btn danger rise" onclick="act('/logout',{})">Log out</button>
-    </section>
 
-    <section id="v-admin" class="view" hidden>
-      <div class="card rise">
-        <h2>Admin console</h2>
-        <p class="sub">Staff only — the key never leaves this device</p>
-        <input id="key" type="password" placeholder="Admin key">
-        <button class="btn em" onclick="queue()">Load queue</button>
-        <button class="btn ghost" onclick="go('more')">← Back to settings</button>
-      </div>
-      <div class="card rise"><h2>ID checks <span class="cnt" id="cntKyc"></span></h2><div id="admKyc"></div></div>
-      <div class="card rise"><h2>Money requests <span class="cnt" id="cntReq"></span></h2><div id="admReq"></div></div>
-      <div class="card rise"><h2>Match disputes <span class="cnt" id="cntDis"></span></h2><div id="admDis"></div></div>
-    </section>
-  </main>
+      <section>
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-sm font-black tracking-wide flex items-center gap-2">🇺🇬 <span class="gold-text" data-i18n="ugandan_games">UGANDAN GAMES</span></h2>
+          <button class="text-[11px] font-bold text-grgold" onclick="filterCat='ugandan';go('games')" data-i18n="see_all">See All →</button>
+        </div>
+        <div class="swipe-row no-scrollbar" id="rowUgandan"></div>
+      </section>
 
-  <nav>
-    <div class="tabs">
-      <button class="tab on" data-v="home" onclick="go('home')"><span class="halo"><span class="ico">🏠</span></span>Home</button>
-      <button class="tab" data-v="play" onclick="go('play')"><span class="halo"><span class="ico">⚡</span></span>Play</button>
-      <button class="tab" data-v="wallet" onclick="go('wallet')"><span class="halo"><span class="ico">💳</span></span>Wallet</button>
-      <button class="tab" data-v="more" onclick="go('more')"><span class="halo"><span class="ico">⚙️</span></span>More</button>
+      <section>
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-sm font-black tracking-wide flex items-center gap-2">♠ <span class="gold-text" data-i18n="casino_games">CASINO GAMES</span></h2>
+          <button class="text-[11px] font-bold text-grgold" onclick="filterCat='casino';go('games')" data-i18n="see_all">See All →</button>
+        </div>
+        <div class="swipe-row no-scrollbar" id="rowCasino"></div>
+      </section>
+
+      <section id="recentWrap" hidden>
+        <h2 class="text-sm font-black tracking-wide mb-2.5" data-i18n="recent_games">🕐 RECENT GAMES</h2>
+        <div class="swipe-row no-scrollbar" id="rowRecent"></div>
+      </section>
+
+      <section class="grid grid-cols-2 gap-3">
+        <button class="gr-tile rounded-2xl p-3.5 text-left" onclick="sheet('rewards')">
+          <span class="text-2xl">🏅</span>
+          <div class="text-sm font-black mt-1" data-i18n="daily_challenges">Daily Challenges</div>
+          <div class="text-[10px] text-emerald-200/70">Complete tasks & earn points</div>
+        </button>
+        <button class="gr-tile rounded-2xl p-3.5 text-left" onclick="sheet('bonuses')">
+          <span class="text-2xl">💎</span>
+          <div class="text-sm font-black mt-1" data-i18n="your_rewards">Your Rewards</div>
+          <div class="text-[10px] text-emerald-200/70">Claim amazing prizes</div>
+        </button>
+      </section>
+
+      <p class="text-center text-[10px] text-emerald-200/40 pb-2"><span id="footMode">18+ · Play responsibly</span> · <button class="font-bold text-emerald-300" onclick="sheet('responsible')" data-i18n="rg_tools">Responsible-play tools</button></p>
+    </main>
+
+    <!-- ============ GAMES ============ -->
+    <main id="view-games" hidden class="px-4 pt-4 space-y-4">
+      <input id="gameSearch" type="search" placeholder="Search games…" class="w-full px-4 py-3 rounded-xl bg-[#0a1f14] border border-emerald-800 text-sm font-semibold placeholder-emerald-200/30 focus:border-grgold focus:outline-none" />
+      <div class="flex gap-2 text-[11px] font-extrabold flex-wrap">
+        <button class="cat-chip px-3.5 py-1.5 rounded-full bg-grgold text-[#1a1203]" data-cat="all">All</button>
+        <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="ugandan">🇺🇬 Ugandan</button>
+        <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="casino">Casino</button>
+        <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="skill">3D Skill</button>
+        <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="fav">★ <span data-i18n="favourites">Favourites</span></button>
+      </div>
+      <div id="gamesGrid" class="grid grid-cols-2 gap-3"></div>
+    </main>
+
+    <!-- ============ WALLET ============ -->
+    <main id="view-wallet" hidden class="px-4 pt-4 space-y-4">
+      <div class="gr-card rounded-2xl p-5 text-center">
+        <div class="text-[10px] font-bold uppercase tracking-widest text-emerald-300/80" data-i18n="balance">Balance</div>
+        <div id="walletBig" class="text-3xl font-black tabular-nums mt-1">— UGX</div>
+        <div id="playerTag" class="text-[11px] text-emerald-200/60 mt-1"></div>
+        <div id="rateLine" hidden class="text-[11px] font-bold text-grgold mt-2"></div>
+      </div>
+
+      <div class="gr-card rounded-2xl p-4 space-y-3">
+        <h3 class="text-sm font-black" data-i18n="deposit">⬆️ Deposit (Mobile Money)</h3>
+        <input id="depAmt" type="number" inputmode="numeric" placeholder="Amount UGX (1,000 – 5,000,000)" class="w-full px-4 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold" />
+        <input id="depRef" type="text" placeholder="MoMo transaction reference" class="w-full px-4 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold" />
+        <button class="w-full py-3 rounded-xl gr-green-btn text-sm font-black" onclick="act('/deposit',{amount:+depAmt.value,reference:depRef.value})" data-i18n="submit_deposit">Submit deposit</button>
+      </div>
+
+      <div id="cashier" class="gr-card rounded-2xl p-4 space-y-3">
+        <h3 class="text-sm font-black">🪙 AGROtrade Crypto Deposit</h3>
+        <div class="flex gap-2">
+          <select id="asset" class="flex-1 px-3 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold"></select>
+          <input id="cryptoAmt" type="number" inputmode="decimal" placeholder="USDT" class="w-28 px-3 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold" />
+        </div>
+        <button class="w-full py-3 rounded-xl gr-green-btn text-sm font-black" onclick="crypt()" data-i18n="get_address">Get payment address</button>
+        <div id="paybox" hidden class="rounded-xl bg-[#08150d] border border-grgold/40 p-3 space-y-2 text-xs">
+          <div>Network: <b id="payNet" class="text-grgold"></b> · Send exactly <b id="payAmt" class="text-grgold"></b></div>
+          <div class="flex items-center gap-2"><code id="payAddr" class="flex-1 break-all bg-black/40 rounded-lg p-2 text-emerald-200"></code>
+          <button class="px-2.5 py-1.5 rounded-lg gr-play text-[10px] font-black" onclick="copyText('payAddr')">Copy</button></div>
+          <input id="tx" placeholder="Paste TxID after sending" class="w-full px-3 py-2.5 rounded-lg bg-black/40 border border-emerald-900 text-xs font-semibold" />
+          <button class="w-full py-2.5 rounded-lg gr-play text-xs font-black" onclick="claim()" data-i18n="claim_deposit">Claim deposit</button>
+        </div>
+      </div>
+
+      <div class="gr-card rounded-2xl p-4 space-y-3">
+        <h3 class="text-sm font-black" data-i18n="withdraw">⬇️ Withdraw</h3>
+        <input id="wdAmt" type="number" inputmode="numeric" placeholder="Amount UGX" class="w-full px-4 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold" />
+        <input id="wdDest" type="text" placeholder="Mobile money number" class="w-full px-4 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold" />
+        <input id="wdPass" type="password" placeholder="Confirm password" class="w-full px-4 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold" />
+        <button class="w-full py-3 rounded-xl gr-green-btn text-sm font-black" onclick="act('/withdraw',{amount:+wdAmt.value,destination:wdDest.value,password:wdPass.value})" data-i18n="request_withdrawal">Request withdrawal</button>
+      </div>
+
+      <div class="gr-card rounded-2xl p-4 space-y-2.5 text-xs">
+        <h3 class="text-sm font-black" data-i18n="limits">🛡️ Limits & self-exclusion</h3>
+        <div class="flex gap-2"><input id="limDaily" type="number" placeholder="New daily deposit limit UGX" class="flex-1 px-3 py-2.5 rounded-xl bg-[#08150d] border border-emerald-900 font-semibold" />
+        <button class="px-4 rounded-xl gr-play font-black" onclick="act('/limit',{daily:+limDaily.value})" data-i18n="save">Save</button></div>
+        <div class="flex gap-2"><select id="excDays" class="flex-1 px-3 py-2.5 rounded-xl bg-[#08150d] border border-emerald-900 font-semibold">
+          <option value="1">Cool-off 1 day</option><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option><option value="365">1 year</option></select>
+        <button class="px-4 rounded-xl bg-red-600/90 text-white font-black" onclick="act('/exclude',{days:+excDays.value})" data-i18n="exclude">Exclude</button></div>
+      </div>
+    </main>
+
+    <!-- ============ HISTORY ============ -->
+    <main id="view-history" hidden class="px-4 pt-4 space-y-4">
+      <div class="gr-card rounded-2xl p-4">
+        <h3 class="text-sm font-black mb-2" data-i18n="transactions">Recent transactions</h3>
+        <div id="hist" class="space-y-1.5 text-xs max-h-72 overflow-y-auto no-scrollbar"></div>
+      </div>
+      <div class="gr-card rounded-2xl p-4">
+        <h3 class="text-sm font-black mb-2" data-i18n="my_matches">My tables & matches</h3>
+        <div id="mine" class="space-y-1.5 text-xs"></div>
+      </div>
+    </main>
+
+    <!-- ============ LIVE CHAT ============ -->
+    <main id="view-chat" hidden class="px-4 pt-4 space-y-4">
+      <div class="gr-card rounded-2xl p-4 space-y-2">
+        <h3 class="text-sm font-black" data-i18n="support">🎧 Support</h3>
+        <div id="faq" class="space-y-2 text-xs"></div>
+      </div>
+      <div class="gr-card rounded-2xl p-4 space-y-2">
+        <h3 class="text-sm font-black" data-i18n="chat_with_us">Chat with us</h3>
+        <div id="chatLog" class="space-y-2 text-xs max-h-56 overflow-y-auto no-scrollbar"></div>
+        <div class="flex gap-2"><input id="chatMsg" placeholder="Type a message…" class="flex-1 px-3 py-2.5 rounded-xl bg-[#08150d] border border-emerald-900 text-xs font-semibold" />
+        <button class="px-4 rounded-xl gr-play text-xs font-black" onclick="sendChat()" data-i18n="send">Send</button></div>
+        <p class="text-[10px] text-emerald-200/50">Advisors answer in-app; urgent: help@greenroom.ug</p>
+      </div>
+    </main>
+
+    <nav class="fixed bottom-0 inset-x-0 z-40 bg-[#041009]/97 backdrop-blur border-t border-emerald-900/70">
+      <div class="max-w-md mx-auto grid grid-cols-5 text-[10px] font-bold py-1.5">
+        <button class="nav flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-emerald-200/60" data-v="home" onclick="go('home')"><span class="text-xl">🏠</span><span data-i18n="nav_home">Home</span></button>
+        <button class="nav flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-emerald-200/60" data-v="games" onclick="go('games')"><span class="text-xl">🎮</span><span data-i18n="nav_games">Games</span></button>
+        <button class="nav flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-emerald-200/60" data-v="wallet" onclick="go('wallet')"><span class="text-xl">💳</span><span data-i18n="nav_wallet">Wallet</span></button>
+        <button class="nav flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-emerald-200/60" data-v="history" onclick="go('history')"><span class="text-xl">📊</span><span data-i18n="nav_history">History</span></button>
+        <button class="nav flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-emerald-200/60" data-v="chat" onclick="go('chat')"><span class="text-xl">💬</span><span data-i18n="nav_chat">Live Chat</span></button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- ==================== OVERLAYS ==================== -->
+  <div id="toast" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-[90] max-w-[90vw] px-4 py-2 rounded-full bg-[#0a1f14] border border-grgold/60 text-xs font-bold text-grgold"></div>
+
+  <div id="drawer" hidden class="fixed inset-0 z-[80] bg-black/70" onclick="if(event.target===this)drawer.hidden=true">
+    <div class="absolute left-0 top-0 bottom-0 w-72 bg-[#061a0f] border-r border-emerald-900 p-5 space-y-3 overflow-y-auto no-scrollbar pop">
+      <div class="flex items-center gap-3 mb-2"><span id="drawerAvatar" class="gr-crest w-11 h-11 rounded-2xl flex items-center justify-center text-base font-black">U</span>
+        <div><div class="text-sm font-black" id="drawerName">Player</div><div class="text-[10px] text-emerald-300/70" id="drawerPhone"></div></div></div>
+      <div id="adminBox" class="space-y-2">
+        <input id="admKey" type="password" placeholder="Admin key" class="w-full px-3 py-2.5 rounded-xl bg-[#08150d] border border-emerald-900 text-xs font-semibold" />
+        <button class="w-full py-2.5 rounded-xl gr-play text-xs font-black" onclick="queue()" data-i18n="admin_panel">Open admin panel</button>
+        <div id="admOut" class="text-[10px] space-y-1 max-h-64 overflow-y-auto no-scrollbar"></div>
+      </div>
+      <div class="pt-3 border-t border-emerald-900/70 text-xs space-y-2.5">
+        <div class="flex justify-between"><span data-i18n="session_time">Session time</span><b id="sessionLen">0m</b></div>
+        <label class="flex justify-between items-center"><span data-i18n="sound">Sound</span><input id="setSound" type="checkbox" checked class="w-4 h-4 accent-lime-500"></label>
+        <label class="flex justify-between items-center"><span data-i18n="haptics">Haptics</span><input id="setHaptic" type="checkbox" checked class="w-4 h-4 accent-lime-500"></label>
+        <label class="flex justify-between items-center"><span data-i18n="language">Language</span><select id="setLang" class="bg-[#08150d] border border-emerald-900 rounded-lg px-2 py-1 text-xs"><option value="en">English</option><option value="lg">Luganda</option></select></label>
+      </div>
+      <div class="pt-3 border-t border-emerald-900/70 space-y-2 text-xs">
+        <button class="w-full py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 font-bold" onclick="sheet('responsible')" data-i18n="rg_tools">Responsible-play tools</button>
+        <button class="w-full py-2.5 rounded-xl bg-red-900/40 border border-red-700/60 font-bold text-red-200" onclick="act('/logout')" data-i18n="logout">Log out</button>
+      </div>
     </div>
-  </nav>
-</div>
+  </div>
 
-<script>
-let token='',me;
-async function api(path,body,method){
-  const h={Authorization:'Bearer '+token};
-  if(path.includes('/admin'))h['x-admin-key']=key.value; // the key only rides on admin routes
-  const r=await fetch(path,{method:method||(body?'POST':'GET'),headers:h,body:body&&JSON.stringify(body)});
-  const d=await r.json(); if(!r.ok){msg.textContent=d.error;msg.classList.add('err');throw d} msg.classList.remove('err'); return d;
-}
-window.addEventListener('unhandledrejection',ev=>{const m=ev.reason&&(ev.reason.message||ev.reason.error);if(m){msg.textContent=typeof m==='string'?m:'Something went wrong';msg.classList.add('err')}});
-const add=(el,text,label,fn)=>addAction(el,text,label&&[[label,fn]]);
-const addAction=(el,text,actions)=>{const p=document.createElement('div');p.className='item pop';const s=document.createElement('span');s.textContent=text;p.append(s);
-  (actions||[]).forEach(([label,fn])=>{const b=document.createElement('button');b.className='mini';b.textContent=label;b.onclick=fn;p.append(b)});el.append(p)};
-async function refresh(){
-  const old=me&&me.balance;me=await api('/me');
-  if(old!==undefined&&old!==me.balance){bal.className='mono';void bal.offsetWidth;bal.className='mono '+(me.balance>old?'fu':'fd')}
-  bal.textContent=`UGX ${me.balance.toLocaleString()}`;
-  pid.textContent=`Player ID ${me.id}`;
-  statVal.textContent=`${me.balance.toLocaleString()} UGX`;
-  hist.textContent='';hist2.textContent='';
-  me.ledger.slice(0,10).forEach(l=>{add(hist,`${l.type}: ${l.amount}`);add(hist2,`${l.type}: ${l.amount}`)});
-  if(!hist.children.length){hist.innerHTML='<p class="sub">No transactions yet</p>';hist2.innerHTML='<p class="sub">No transactions yet</p>'}
-  list.textContent='';
-  const ms=await api('/matches');
-  ms.forEach(m=>add(list,`#${m.id} ${m.game} · UGX ${m.stake.toLocaleString()}`,'Join',()=>act('/match/join',{id:m.id})));
-  if(!ms.length)list.innerHTML='<p class="sub">No open matches — create one above</p>';
-  openNum.textContent=ms.length;
-  openTag.textContent=ms.length?`${ms.length} waiting for players`:'join a match below';
-  mine.textContent='';
-  const my=await api('/my-matches');
-  my.forEach(m=>{
-    const label=`#${m.id} ${m.game} · UGX ${m.stake.toLocaleString()} · ${m.status}`;
-    if(m.status==='open'&&m.p1===me.id)add(mine,label,'Cancel',()=>act('/match/cancel',{id:m.id}));
-    else if(m.status==='playing')addAction(mine,label,[['I won',()=>act('/match/result',{id:m.id,winner:me.id})],['I lost',()=>act('/match/result',{id:m.id,winner:m.p1===me.id?m.p2:m.p1})],['Draw',()=>act('/match/result',{id:m.id,winner:0})]]);
-    else if(m.status==='disputed')add(mine,`${label} — admin reviewing`);
-    else add(mine,label);
-  });
-  if(!my.length)mine.innerHTML='<p class="sub">No matches yet — join or create one above</p>';
-}
-const GAME_NAMES={matatu:'Matatu',omweso:'Omweso',drafts:'Drafts',chess:'Chess',ludo:'Quick Ludo',pool:'8-Ball Pool'};
-function pickGame(id){game.value=id;go('play');msg.textContent=`${GAME_NAMES[id]} selected — set your stake and create the match`}
-function go(v){
-  document.querySelectorAll('.view').forEach(x=>x.hidden=x.id!=='v-'+v);
-  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.v===v));
-  window.scrollTo({top:0,behavior:'smooth'});
-}
-let authMode='login';
-function authTab(m){
-  authMode=m;
-  tabLogin.classList.toggle('on',m==='login');
-  tabReg.classList.toggle('on',m==='reg');
-  document.getElementById('regExtra').hidden=m!=='reg';
-  btnAuth.textContent=m==='login'?'Log in':'Create account';
-}
-function authSubmit(){
-  const ph=phone.value.trim().replace(/\s/g,''),pw=password.value;
-  if(!/^\+?\d{9,15}$/.test(ph))return err('Enter a valid phone number, e.g. +256712345678');
-  if(pw.length<8)return err('Password needs at least 8 characters');
-  if(authMode==='reg'){
-    if(!dob.value)return err('Date of birth is required');
-    const age=(Date.now()-new Date(dob.value).getTime())/31557600000;
-    if(age<18)return err('You must be 18 or older');
-  }
-  sign(authMode==='login'?'/login':'/register');
-}
-function err(t){msg.textContent=t;msg.classList.add('err')}
-async function sign(p){token=(await api(p,{phone:phone.value.trim().replace(/\s/g,''),password:password.value,dob:dob.value})).token;auth.hidden=true;app.hidden=false;document.body.classList.add('app-pad');msg.textContent='';msg.classList.remove('err');go('home');refresh()}
-async function act(p,b){const d=await api(p,b);if(p==='/logout')return location.reload();msg.textContent='Done'+(d.id?` · match #${d.id}`:'')+(d.status?' · '+d.status:'');await refresh()}
-let intent;
-const ASSET_NAMES={'USDT-BEP20':'USDT · BNB Chain (BEP20)','USDT-XLAYER':'USDT · X Layer (OKX)','USDT-SOL':'USDT · Solana'};
-function copyText(id){const t=document.getElementById(id).textContent;navigator.clipboard?.writeText(t);msg.textContent='Copied'}
-async function crypt(){
-  const d=await api('/crypto/deposit',{amount:+amt.value,asset:asset.value});
-  intent=d.id;
-  payNet.textContent=ASSET_NAMES[d.asset]||d.asset;
-  payAmt.textContent=d.send+' USDT';
-  payAddr.textContent=d.address;
-  paybox.hidden=false;
-  inv.textContent='';
-  msg.textContent='Send the exact amount on that network, then paste your TxID below';
-}
-async function claim(){
-  const d=await api('/crypto/claim',{id:intent,txHash:tx.value});
-  msg.textContent='Payment: '+d.status+(d.note?` (${d.note})`:'')+(d.status==='credited'?' — wallet updated':'');
-  if(d.status==='credited'){paybox.hidden=true;tx.value=''}
-  refresh()
-}
-async function queue(){
-  const q=await api('/admin/queue'),go2=async(p,b)=>{await api(p,b);queue()};
-  admKyc.textContent='';admReq.textContent='';admDis.textContent='';
-  cntKyc.textContent=q.users.length||'';cntReq.textContent=q.requests.length||'';cntDis.textContent=q.disputes.length||'';
-  q.users.forEach(u=>add(admKyc,`${u.phone} · born ${u.dob}`,'Verify',()=>go2('/admin/verify',{user:u.id})));
-  if(!q.users.length)admKyc.innerHTML='<p class="sub">No ID checks waiting</p>';
-  q.requests.forEach(r=>{
-    addAction(admReq,`${r.kind} · UGX ${Number(r.amount).toLocaleString()} · ${r.detail}`,[['Approve',()=>go2('/admin/request',{id:r.id,approve:true})],['Reject',()=>go2('/admin/request',{id:r.id,approve:false})]]);
-  });
-  if(!q.requests.length)admReq.innerHTML='<p class="sub">No deposit or withdrawal requests waiting</p>';
-  q.disputes.forEach(m=>[m.p1,m.p2,0].forEach(w=>add(admDis,`Match #${m.id} (${m.status})`,w?`Pay player ${w}`:'Refund both',()=>go2('/admin/resolve',{id:m.id,winner:w}))));
-  if(!q.disputes.length)admDis.innerHTML='<p class="sub">No disputed matches</p>';
-  msg.textContent='Queue updated';
-}
-api('/config').then(c=>{
-  mode.textContent=c.live?'Real money · Licence '+c.licence:'Demo credits · no real money';
-  mode2.textContent=c.live?'Real money':'Demo';
-  hdrMode.textContent=c.live?'Live':'Demo';
-  hdrSub.textContent=c.live?'Real money · UGX':'Demo credits · UGX';
-  statTag.textContent=c.live?'licensed play':'demo credits';
-  banner.hidden=c.live;
-  cash.hidden=!c.live;auto.hidden=!c.assets.length;
-  if(c.rate){rateLine.hidden=false;rateLine.textContent=`Live rate: 1 USDT ≈ ${c.rate.toLocaleString()} UGX · updates hourly`}
-  c.assets.forEach(a=>asset.add(new Option(ASSET_NAMES[a]||a,a)));
-});
+  <div id="bellPanel" hidden class="fixed inset-0 z-[80] bg-black/70" onclick="if(event.target===this)bellPanel.hidden=true">
+    <div class="absolute top-16 right-3 left-3 max-h-[70vh] overflow-y-auto no-scrollbar gr-card rounded-2xl p-4 space-y-2 pop">
+      <h3 class="text-sm font-black" data-i18n="notifications">🔔 Notifications</h3>
+      <div id="bellList" class="space-y-1.5 text-xs"></div>
+    </div>
+  </div>
 
-/* Particle ring behind the balance — drawn only while it is actually on screen */
-const rc=document.getElementById('ring'),rx=rc.getContext('2d');
-const S=300,C=S/2,R1=86,R2=142;
-const dots=Array.from({length:90},()=>{const a=Math.random()*Math.PI*2;return{a,r:R1+Math.random()*(R2-R1),s:.4+Math.random()*1.4,ph:Math.random()*Math.PI*2,em:Math.random()>.6}});
-const ringVisible=()=>!document.hidden&&!app.hidden&&!document.getElementById('v-home').hidden;
-let ringRunning=false;
-function drawRing(t){
-  if(!ringVisible()){ringRunning=false;return}
-  rx.clearRect(0,0,S,S);
-  for(const d of dots){
-    const tw=.25+.75*Math.abs(Math.sin(t/900+d.ph));
-    const x=C+Math.cos(d.a)*d.r,y=C+Math.sin(d.a)*d.r*.92;
-    rx.beginPath();rx.arc(x,y,d.s,0,Math.PI*2);
-    rx.fillStyle=d.em?`rgba(52,211,153,${tw})`:`rgba(196,181,253,${tw})`;
-    rx.fill();
-  }
-  requestAnimationFrame(drawRing);
-}
-setInterval(()=>{if(ringVisible()&&!ringRunning){ringRunning=true;requestAnimationFrame(drawRing)}},1000);
-document.addEventListener('visibilitychange',()=>{if(ringVisible()&&!ringRunning){ringRunning=true;requestAnimationFrame(drawRing)}});
-</script>
+  <div id="sheetBox" hidden class="fixed inset-0 z-[80] bg-black/70 flex items-end sm:items-center sm:justify-center" onclick="if(event.target===this)sheetBox.hidden=true">
+    <div class="w-full sm:max-w-md max-h-[80vh] overflow-y-auto no-scrollbar gr-card rounded-t-3xl sm:rounded-3xl p-5 space-y-3 pop">
+      <div class="flex items-center justify-between"><h3 class="text-base font-black gold-text">Details</h3>
+      <button class="w-8 h-8 rounded-full bg-[#0a1f14] border border-emerald-800" onclick="sheetBox.hidden=true">✕</button></div>
+      <div id="sheetBody" class="text-xs space-y-2.5"></div>
+    </div>
+  </div>
+
+  <div id="gameScreen" hidden class="fixed inset-0 z-[85] bg-[#05130c] flex flex-col">
+    <div class="px-4 h-14 flex items-center justify-between border-b border-emerald-900/70 shrink-0">
+      <button class="px-3 py-1.5 rounded-xl bg-[#0a1f14] border border-emerald-800 text-xs font-black" onclick="closeGame()">✕ <span data-i18n="exit">Exit</span></button>
+      <div class="text-sm font-black gold-text" id="gsTitle"></div>
+      <div class="text-xs font-black tabular-nums text-emerald-200" id="gsBalance"></div>
+    </div>
+    <div id="gsBody" class="flex-1 overflow-y-auto no-scrollbar p-4 flex flex-col items-center justify-center gap-4 game-stage-landscape"></div>
+  </div>
+
+  <div id="breakBox" hidden class="fixed inset-0 z-[95] bg-black/85 flex items-center justify-center p-4">
+    <div class="gr-card rounded-3xl p-6 max-w-sm text-center space-y-3 pop">
+      <div class="text-3xl">⏰</div>
+      <h3 class="text-base font-black" data-i18n="break_title">Time for a break?</h3>
+      <p class="text-xs text-emerald-200/70" data-i18n="break_body">You have been playing for an hour. A short break keeps the game fun.</p>
+      <div class="flex gap-2"><button class="flex-1 py-2.5 rounded-xl gr-play text-xs font-black" onclick="breakBox.hidden=true" data-i18n="continue">Continue</button>
+      <button class="flex-1 py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 text-xs font-black" onclick="closeGame();breakBox.hidden=true;go('home')" data-i18n="take_break">Take a break</button></div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+  <script src="/game-bindings.js"></script>
+  <script>
+    async function act(p, b) {
+      try {
+        const d = await api(p, b);
+        if (p === '/logout') return location.reload();
+        showToast('Done' + (d.id ? ` · table #${d.id}` : '') + (d.status ? ` · ${d.status}` : ''));
+        await refresh();
+        if (!$('view-history').hidden) refreshHistory();
+      } catch (e) { showToast(e.message); }
+    }
+  </script>
 </body>
 </html>
