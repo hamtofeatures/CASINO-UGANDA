@@ -192,6 +192,18 @@ async function loginAccount(b, ip) {
   catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
+async function changePassword(u, b) { // hashing awaits before the tx, like register/login
+  const pw = String(b.newPassword || '');
+  need(pw.length >= 8 && pw.length <= 128, 'New password needs 8 to 128 characters');
+  need(await pwOk(String(b.currentPassword || ''), u.salt, u.hash), 'Current password is wrong', 403);
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = await hashPw(pw, salt);
+  db.exec('BEGIN IMMEDIATE');
+  try { run('UPDATE users SET salt=?, hash=? WHERE id=?', salt, hash, u.id); db.exec('COMMIT'); }
+  catch (e) { db.exec('ROLLBACK'); throw e; }
+  return { ok: true };
+}
+
 const open = {
   'GET /config': () => ({ assets: LIVE && gr.enabled ? gr.assets : [], live: LIVE, licence: LIVE ? LICENCE : null, rate: LIVE && gr.enabled ? gr.rate : null }),
 };
@@ -206,6 +218,29 @@ const player = {
   },
   'GET /me': (b, u) => ({ id: u.id, name: u.phone, phone: u.phone, tier: u.tier || 1, verified: !!u.verified, balance: balance(u.id),
     ledger: all('SELECT amount,type,at FROM ledger WHERE user=? ORDER BY id DESC LIMIT 50', u.id) }),
+  'GET /profile': (b, u) => { // everything the Profile screen shows, from data already tracked
+    const winTypes = `type='win' OR type LIKE '%\\_win' ESCAPE '\\' OR type='league_prize'`;
+    const stakeTypes = `type IN ('stake','casino_stake','dice_stake','league_entry')`;
+    const lim = limits(u.id);
+    return {
+      id: u.id, name: u.phone, tier: u.tier || 1, verified: !!u.verified,
+      joined: get('SELECT MIN(at) j FROM ledger WHERE user=?', u.id).j || null,
+      rounds: get(`SELECT COUNT(*) n FROM ledger WHERE user=? AND (${stakeTypes})`, u.id).n,
+      wins: get(`SELECT COUNT(*) n FROM ledger WHERE user=? AND amount>0 AND (${winTypes})`, u.id).n,
+      biggest: get(`SELECT COALESCE(MAX(amount),0) m FROM ledger WHERE user=? AND (${winTypes})`, u.id).m,
+      dailyLimit: lim.daily,
+      excludedUntil: lim.excluded_until || 0,
+      sessions: get('SELECT COUNT(*) n FROM sessions WHERE user=? AND expires>?', u.id, Date.now()).n,
+    };
+  },
+  'POST /profile/name': (b, u) => {
+    const name = normName(b.name);
+    need(validName(name), 'Name must be 2 to 40 characters (letters, numbers, spaces, _ . -)');
+    need(!get('SELECT 1 FROM users WHERE LOWER(phone)=? AND id!=?', name, u.id), 'Name already registered');
+    run('UPDATE users SET phone=? WHERE id=?', name, u.id);
+    return { ok: true, name };
+  },
+  'POST /logout/all': (b, u) => { run('DELETE FROM sessions WHERE user=?', u.id); return { ok: true }; },
   'POST /dice': (b, u) => { // demo only: real wagering needs a certified RNG
     need(!LIVE, 'Dice is demo only', 403);
     canPlay(u.id);
@@ -407,6 +442,14 @@ const server = http.createServer((req, res) => {
       if (route === 'POST /register' || route === 'POST /login') throttle(`auth:${ip}`, 30);
       if (route === 'POST /register' || route === 'POST /login') { // hashing awaits run before any transaction opens
         out = route === 'POST /register' ? await registerAccount(body) : await loginAccount(body, ip);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify(out));
+      }
+      if (route === 'POST /profile/password') {
+        const u = get('SELECT u.* FROM users u JOIN sessions s ON s.user=u.id WHERE s.hash=? AND s.expires>?', sha((req.headers.authorization || '').replace('Bearer ', '')), Date.now());
+        need(u, 'Log in first', 401);
+        throttle(`auth:${ip}`, 30);
+        out = await changePassword(u, body);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify(out));
       }
