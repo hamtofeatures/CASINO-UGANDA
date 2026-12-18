@@ -92,7 +92,7 @@ function paintBalances() {
   $('playerTag').textContent = `${me.name || me.phone}${me.verified ? ' · ID ✓' : ' · ID pending'}`;
   $('verifiedTick').classList.toggle('hidden', !me.verified);
   const init = avatarGlyph(me.avatar, String(me.id).slice(-2));
-  $('drawerAvatar').textContent = init; $('btnProfile').textContent = init;
+  $('drawerAvatar').textContent = init; $('profileInitial').textContent = init;
   $('drawerName').textContent = me.name || me.phone; $('drawerPhone').textContent = `ID #${me.id}`;
   $('setAvatar').textContent = init; $('setName').textContent = me.name || me.phone;
   $('setId').textContent = `ID #${me.id}${me.verified ? ' · ID ✓' : ' · ID verification pending'}`;
