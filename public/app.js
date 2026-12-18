@@ -169,7 +169,7 @@ function pickCat(cat) {
   if (grid && !$('view-home').hidden) grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 /* Gold Lounge hero: 3D coin emblem, paused whenever Home is hidden or the tab is not visible. */
-let heroRaf = null;
+let heroRaf = null, heroResize = null, heroRenderer = null, heroScene = null;
 function initHero3D() {
   const canvas = $('hero3d');
   if (!canvas || typeof THREE === 'undefined') return;
@@ -199,12 +199,14 @@ function initHero3D() {
     const g = new THREE.Mesh(gemGeo, i % 2 === 0 ? goldMat : emeraldMat);
     scene.add(g); return { mesh: g, angle: (i * Math.PI) / 2 };
   });
+  heroScene = scene;
   const resize = () => {
     const w = parent.clientWidth || 300, h = parent.clientHeight || 200;
     renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
   };
   resize();
-  window.addEventListener('resize', resize, { once: false });
+  heroResize = resize;
+  window.addEventListener('resize', heroResize);
   const animate = t => {
     if (document.hidden) { heroRaf = requestAnimationFrame(animate); return; }
     const s = t * 0.001;
@@ -224,6 +226,15 @@ function initHero3D() {
 }
 function stopHero3D() {
   if (heroRaf) { cancelAnimationFrame(heroRaf); heroRaf = null; }
+  if (heroResize) { window.removeEventListener('resize', heroResize); heroResize = null; }
+  if (heroScene) {
+    heroScene.traverse(o => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); }
+    });
+    heroScene = null;
+  }
+  if (heroRenderer) { heroRenderer.dispose(); heroRenderer = null; }
 }
 function celebrate(big) {
   if (typeof confetti !== 'function' || document.hidden) return;
@@ -303,6 +314,7 @@ function pickAsset(a) {
     const on = b.dataset.ga === a;
     b.className = `gra px-2 py-2.5 rounded-xl border text-[11px] font-black ${on ? 'border-grgold bg-amber-500/15 text-grgold' : 'border-emerald-900 bg-[#08150d] text-emerald-200/80'}`;
   });
+  if ($('grNet').value !== a) { $('grNet').value = a; $('grPay').hidden = true; }
   $('grConf').textContent = `${GR_CONFIRMATIONS[a] || 15} blocks`;
 }
 async function grDeposit() {
@@ -504,6 +516,7 @@ const GAMES_UI = {
     <div class="w-full max-w-xs space-y-2">
       <div class="flex justify-between text-xs font-bold"><span>Target</span><b id="dTargetV">50</b></div>
       <input id="dTarget" type="range" min="2" max="98" value="50" class="w-full range-gold">
+      <div class="text-center text-[11px] font-bold text-emerald-200/70">Pays <b id="dMultU" class="text-grgold tabular-nums">1.98×</b> under · <b id="dMultO" class="text-grgold tabular-nums">2.02×</b> over</div>
       <div class="grid grid-cols-2 gap-2">
         <button id="dUnder" class="py-3 rounded-xl gr-green-btn text-xs font-black">Roll Under (<b id="dCU">50%</b>)</button>
         <button id="dOver" class="py-3 rounded-xl gr-play text-xs font-black">Roll Over (<b id="dCO">49%</b>)</button>
@@ -593,6 +606,7 @@ const GAMES_UI = {
   crash: () => wrap(`
     <div class="text-7xl" id="cRocket">🚀</div>
     <div class="text-6xl font-black rocket-glow tabular-nums" id="cMult">1.00×</div>
+    <canvas id="cChart" width="320" height="140" class="w-full max-w-xs rounded-2xl bg-[#08150d] border border-emerald-900"></canvas>
     <div class="w-full max-w-xs space-y-1.5">
       <div class="flex justify-between text-[11px] font-bold"><span class="text-emerald-200/70">Auto cashout</span><b id="cAutoV" class="text-grgold tabular-nums">2.00×</b></div>
       <input id="cAuto" type="range" min="1.2" max="10" step="0.1" value="2" class="w-full range-gold">
@@ -635,4 +649,9 @@ async function gsPlay(path, body) {
     if (typeof d.balance === 'number') { me.balance = d.balance; paintBalances(); }
     return d;
   } catch (e) { gsMsg(false, e.message); return null; }
+}
+
+/* ============================ PWA ============================ */
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
 }

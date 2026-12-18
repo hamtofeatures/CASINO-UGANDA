@@ -14,6 +14,13 @@ const db = new DatabaseSync(`${DATA}/${LIVE ? 'arena-live.db' : 'arena-demo.db'}
 const fs = require('node:fs');
 const pages = { '/': 'index.html', '/practice.html': 'practice.html', '/showcase.html': 'showcase.html' };
 const JS = { '/app.js': 'app.js', '/game-bindings.js': 'game-bindings.js', '/qr.js': 'qr.js' };
+const PWA = {
+  '/manifest.json': ['manifest.json', 'application/manifest+json; charset=utf-8'],
+  '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'],
+  '/icon.svg': ['icon.svg', 'image/svg+xml'],
+  '/icon-192.png': ['icon-192.png', 'image/png'],
+  '/icon-512.png': ['icon-512.png', 'image/png'],
+};
 const tries = new Map();
 const LICENCE = process.env.LICENCE_NUMBER;
 if (LIVE && !LICENCE) throw new Error('Real-money mode (the default) needs LICENCE_NUMBER. Set it, or set REAL_MONEY=0 for demo credits');
@@ -321,9 +328,9 @@ const server = http.createServer((req, res) => {
   const ip = LIVE
     ? (req.headers['cf-connecting-ip'] || (fwd ? fwd.split(',')[0].trim() : '') || req.socket.remoteAddress)
     : req.socket.remoteAddress;
-  if (req.method === 'GET' && (pages[path] || JS[path])) {
-    const file = pages[path] || JS[path];
-    res.writeHead(200, { 'Content-Type': pages[path] ? 'text/html; charset=utf-8' : 'text/javascript; charset=utf-8' });
+  if (req.method === 'GET' && (pages[path] || JS[path] || PWA[path])) {
+    const [file, type] = PWA[path] || [pages[path] || JS[path], pages[path] ? 'text/html; charset=utf-8' : 'text/javascript; charset=utf-8'];
+    res.writeHead(200, { 'Content-Type': type });
     return res.end(fs.readFileSync(`${__dirname}/../public/${file}`));
   }
   const chunks = [];

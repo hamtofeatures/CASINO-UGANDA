@@ -9,6 +9,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
   <meta name="theme-color" content="#05130c" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <script>
     tailwind.config = { theme: { extend: { fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
       colors: { room: '#05130c', room2: '#0a1f14', grgreen: '#16a34a', grbright: '#22c55e', grgold: '#f5b727' } } } };
@@ -50,6 +56,7 @@
     .rocket-glow { text-shadow: 0 0 24px rgba(245, 183, 39, 0.7), 0 0 60px rgba(245, 183, 39, 0.35); }
     .busted { color: #f87171 !important; text-shadow: 0 0 24px rgba(248, 113, 113, 0.6) !important; }
     @media (orientation: landscape) { .game-stage-landscape { flex-direction: row; flex-wrap: wrap; } }
+    #app > nav { padding-bottom: env(safe-area-inset-bottom, 0px); }
   </style>
 </head>
 <body class="min-h-screen antialiased selection:bg-lime-400/30">
@@ -292,6 +299,7 @@
           <button data-f="deposit" class="hfb px-3 py-1 rounded-full text-[10px] font-black text-emerald-200/70" onclick="setHistFilter('deposit')">Deposits</button>
           <button data-f="withdraw" class="hfb px-3 py-1 rounded-full text-[10px] font-black text-emerald-200/70" onclick="setHistFilter('withdraw')">Withdrawals</button>
           <button data-f="game" class="hfb px-3 py-1 rounded-full text-[10px] font-black text-emerald-200/70" onclick="setHistFilter('game')">Games</button>
+          <button data-f="other" class="hfb px-3 py-1 rounded-full text-[10px] font-black text-emerald-200/70" onclick="setHistFilter('other')">Other</button>
         </div>
         <div id="hist" class="space-y-1.5 text-xs max-h-72 overflow-y-auto no-scrollbar"></div>
       </div>

@@ -227,6 +227,7 @@ module.exports = ({ db, post, need, money, balance, canPlay }) => {
     'POST /play/crash': (b, u) => { // multiplier grows e^(0.25·t); house edge via the 1% instant bust
       const swept = sweep(u);
       need(!swept, `Previous rocket busted at ${swept ? swept.cp : ''}x — new round required`, 409);
+      need(!get("SELECT id FROM casino_rounds WHERE user=? AND game='crash' AND status='live'", u.id), 'A rocket is already in flight — cash out first', 409);
       const stake = bet(u, b.stake);
       const r = crypto.randomInt(1, 10001) / 10000; // (0,1)
       const cp = Math.min(10000, Math.max(1, Math.floor(0.99 / r * 100) / 100));
@@ -234,12 +235,16 @@ module.exports = ({ db, post, need, money, balance, canPlay }) => {
       const id = round(u, 'crash', stake, { cp, start, deadline: start + Math.log(cp) / 0.25 * 1000 });
       return { id, start, growth: 0.25, ...win(u, 'crash', 0) };
     },
-    'POST /play/crash/status': (b, u) => {
-      const r = load(u, b.id, 'crash');
-      if (r.status !== 'live') return { busted: r.status === 'busted', cp: r.state.cp, settled: true };
+    'POST /play/crash/status': (b, u) => { // with no id, returns the player's live round so a reload can reconnect
+      const r = b.id ? load(u, b.id, 'crash')
+        : get("SELECT * FROM casino_rounds WHERE user=? AND game='crash' AND status='live'", u.id);
+      if (!r) return { busted: false, live: false };
+      const state = typeof r.state === 'string' ? JSON.parse(r.state) : r.state;
+      const row = { ...r, state };
+      if (row.status !== 'live') return { busted: row.status === 'busted', cp: state.cp, settled: true };
       const now = Date.now();
-      if (now >= r.state.deadline) { settle({ ...r, state: { ...r.state, busted: true } }, 'busted'); return { busted: true, cp: r.state.cp, settled: true }; }
-      return { busted: false, mult: Math.exp(0.25 * (now - r.state.start) / 1000) };
+      if (now >= state.deadline) { settle({ ...row, state: { ...state, busted: true } }, 'busted'); return { busted: true, cp: state.cp, settled: true }; }
+      return { busted: false, live: true, id: row.id, start: state.start, growth: 0.25, mult: Math.exp(0.25 * (now - state.start) / 1000) };
     },
     'POST /play/crash/cashout': (b, u) => {
       const r = load(u, b.id, 'crash');
