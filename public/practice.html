@@ -378,15 +378,11 @@
         <button type="button" id="auth-tab-reg" class="flex-1 py-1.5 rounded-full text-xs font-extrabold text-slate-400 hover:text-white cursor-pointer">Create account</button>
       </div>
       <div class="space-y-3">
-        <input id="auth-phone" type="tel" inputmode="tel" placeholder="+256712345678" autocomplete="tel"
+        <input id="auth-phone" type="text" placeholder="Your name (e.g. John Doe)" autocomplete="name" maxlength="40"
           class="w-full px-3.5 py-2.5 rounded-xl bg-[#11161f] border border-slate-700 text-sm font-semibold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none" />
         <input id="auth-pass" type="password" placeholder="Password (8+ characters)" autocomplete="current-password"
           class="w-full px-3.5 py-2.5 rounded-xl bg-[#11161f] border border-slate-700 text-sm font-semibold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none" />
-        <div id="auth-dob-wrap" class="hidden">
-          <input id="auth-dob" type="date" aria-label="Date of birth"
-            class="w-full px-3.5 py-2.5 rounded-xl bg-[#11161f] border border-slate-700 text-sm font-semibold text-white focus:border-amber-400 focus:outline-none" />
-          <p class="text-[10px] text-slate-500 mt-1">You must be 18 or older to play.</p>
-        </div>
+        <p id="auth-dob-wrap" class="hidden text-[10px] text-slate-500 mt-1">Pick a name you will remember — you log in with it.</p>
         <p id="auth-err" class="hidden text-[11px] font-bold text-red-300"></p>
         <button type="button" id="auth-submit" class="gold-cta w-full py-3 rounded-2xl text-sm font-black cursor-pointer">Log in</button>
       </div>
@@ -1958,7 +1954,7 @@
       authMode = m;
       document.getElementById('auth-tab-login').className = `flex-1 py-1.5 rounded-full text-xs font-extrabold cursor-pointer ${m === 'login' ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-white'}`;
       document.getElementById('auth-tab-reg').className = `flex-1 py-1.5 rounded-full text-xs font-extrabold cursor-pointer ${m === 'reg' ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-white'}`;
-      document.getElementById('auth-dob-wrap').classList.toggle('hidden', m !== 'reg');
+      document.getElementById('auth-dob-wrap').classList.add('hidden');
       document.getElementById('auth-submit').textContent = m === 'login' ? 'Log in' : 'Create account';
       document.getElementById('auth-err').classList.add('hidden');
     }
@@ -1967,17 +1963,11 @@
     document.getElementById('auth-submit').addEventListener('click', async () => {
       const errEl = document.getElementById('auth-err');
       const show = t => { errEl.textContent = t; errEl.classList.remove('hidden'); };
-      const phone = document.getElementById('auth-phone').value.trim().replace(/\s/g, '');
+      const name = document.getElementById('auth-phone').value.replace(/[^\w .\-]/g, '').trim().replace(/\s+/g, ' ').toLowerCase();
       const pw = document.getElementById('auth-pass').value;
-      const dg = phone.replace(/\D/g, '');
-      const norm = dg.startsWith('256') ? `+${dg}` : `+256${dg.replace(/^0+/, '')}`;
-      if (!/^\+256\d{9}$/.test(norm)) return show('Enter a Uganda number, e.g. 0712345678 or +256712345678');
+      if (name.length < 2 || name.length > 40) return show('Name must be 2 to 40 characters');
       if (pw.length < 8) return show('Password needs at least 8 characters');
-      const body = { phone: norm, password: pw };
-      if (authMode === 'reg') {
-        body.dob = document.getElementById('auth-dob').value;
-        if (!body.dob) return show('Date of birth is required');
-      }
+      const body = { name, password: pw };
       try {
         const d = await api(authMode === 'login' ? '/login' : '/register', body);
         token = d.token;

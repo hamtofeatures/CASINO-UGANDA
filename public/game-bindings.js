@@ -256,20 +256,10 @@ $('tabLogin').onclick = () => authTab('login');
 $('tabReg').onclick = () => authTab('reg');
 $('btnAuth').onclick = async () => {
   const err = t2 => { $('authErr').textContent = t2; $('authErr').classList.remove('hidden'); };
-  const ph = $('phone').value.trim().replace(/\s/g, ''), pw = $('password').value;
-  const dg = ph.replace(/\D/g, '');
-  const norm = dg.startsWith('256') ? `+${dg}` : `+256${dg.replace(/^0+/, '')}`;
-  if (!/^\+256\d{9}$/.test(norm)) return err('Enter a Uganda number, e.g. 0712345678 or +256712345678');
+  const name = $('phone').value.replace(/[^\w .\-]/g, '').trim().replace(/\s+/g, ' ').toLowerCase(), pw = $('password').value;
+  if (name.length < 2 || name.length > 40) return err('Name must be 2 to 40 characters');
   if (pw.length < 8) return err('Password needs at least 8 characters');
-  const body = { phone: norm, password: pw };
-  if (authMode === 'reg') {
-    body.dob = $('dob').value;
-    if (!body.dob) return err('Date of birth is required');
-    const d = new Date(body.dob + 'T00:00:00Z');
-    const cut = new Date();
-    cut.setUTCFullYear(cut.getUTCFullYear() - 18);
-    if (Number.isNaN(d.getTime()) || d > cut) return err('You must be 18 or older');
-  }
+  const body = { name, password: pw };
   try {
     const d = await api(authMode === 'login' ? '/login' : '/register', body);
     token = d.token;
@@ -277,7 +267,7 @@ $('btnAuth').onclick = async () => {
     resetSessionTimer();
     $('auth').hidden = true; $('app').hidden = false;
     await refresh();
-    showToast(`Karibu GREENROOM, player #${me.id}!`);
+    showToast(`Karibu GREENROOM, ${me.name || 'player #' + me.id}!`);
   } catch (e) { err(e.message); }
 };
 

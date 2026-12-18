@@ -90,11 +90,11 @@ async function loadMe() { me = await api('/me'); paintBalances(); }
 function paintBalances() {
   const b = `${fmt(me.balance)} UGX`;
   $('walletBalance').textContent = b; $('walletBig').textContent = b; $('gsBalance').textContent = b;
-  $('playerTag').textContent = `Player #${me.id} · ${me.phone}${me.verified ? ' · ID ✓' : ' · ID pending'}`;
+  $('playerTag').textContent = `${me.name || me.phone}${me.verified ? ' · ID ✓' : ' · ID pending'}`;
   $('verifiedTick').classList.toggle('hidden', !me.verified);
   const init = String(me.id).slice(-2);
   $('drawerAvatar').textContent = init; $('btnProfile').textContent = init;
-  $('drawerName').textContent = `Player ${me.id}`; $('drawerPhone').textContent = me.phone;
+  $('drawerName').textContent = me.name || me.phone; $('drawerPhone').textContent = `ID #${me.id}`;
 }
 
 /* ============================ CATALOG & TILES ============================ */
@@ -322,7 +322,7 @@ async function queue() {
     const mk = (label, btns) => `<div class="rounded-lg bg-[#08150d] px-2 py-1.5 flex items-center gap-2 flex-wrap"><span class="flex-1">${label}</span>${btns}</div>`;
     const ab = (txt, p, b, cls) => `<button class="${cls} px-2.5 py-1 rounded-lg text-[10px] font-black" data-admin="1">${txt}</button>`;
     const rows = [
-      ...q.users.map(u => mk(`${u.phone} · born ${u.dob}`, ab('Verify', '/admin/verify', { user: u.id }, 'gr-play'))),
+      ...q.users.map(u => mk(`${u.phone} · ID #${u.id}`, ab('Verify', '/admin/verify', { user: u.id }, 'gr-play'))),
       ...q.requests.map(r => mk(`${r.kind} · ${fmt(r.amount)} UGX`, ab('✓', '/admin/request', { id: r.id, approve: true }, 'gr-green-btn') + ab('✕', '/admin/request', { id: r.id, approve: false }, 'bg-red-600/80'))),
       ...q.disputes.map(m => mk(`#${m.id} ${m.game} (${m.status})`, ab('P1', '/admin/resolve', { id: m.id, winner: m.p1 }, 'gr-play') + ab('P2', '/admin/resolve', { id: m.id, winner: m.p2 }, 'gr-play') + ab('Refund', '/admin/resolve', { id: m.id, winner: 0 }, 'bg-[#0a1f14] border border-emerald-800'))),
     ];
