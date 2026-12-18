@@ -56,10 +56,21 @@ test('leagues: entry debit, score from solo rounds, top-3 prize split and promot
   assert.equal(settled.tier, 2); // winner promoted from Bronze to Silver
   assert.equal((await c('/me', null, a)).tier, 2);
   assert.equal((await c('/me', null, b)).tier, 1); // bottom stays at the floor
-  assert.equal((await c('/me', null, a)).balance, 50000 - 2000 - 1000 + 1800 + 1620); // win + 45% of the 4000 pot
-  assert.equal((await c('/me', null, b)).balance, 50000 - 2000 - 1000 + 972); // runner-up takes 27%
-  await c('/league/create', { size: 4 }, a); // now Silver — entry 5000
-  assert.equal((await c('/me', null, a)).balance, 50420 - 5000);
+  assert.equal((await c('/me', null, a)).balance, 50000 - 2000 - 1000 + 1800 + 2520); // win + 70% of the post-rake pot
+  assert.equal((await c('/me', null, b)).balance, 50000 - 2000 - 1000 + 1080); // runner-up takes 30%
+  const l2 = await c('/league/create', { size: 4 }, a); // now Silver — entry 5000
+  assert.equal((await c('/me', null, a)).balance, 51320 - 5000);
+  assert.equal((await c('/league/create', { size: 4 }, a)).error, 'You are already in an active league');
+  assert.equal((await c('/league/cancel', { id: l2.id }, b)).error, 'Only the creator can cancel an unfilled league');
+  await c('/league/cancel', { id: l2.id }, a);
+  assert.equal((await c('/me', null, a)).balance, 51320); // every entry refunded
+});
+
+test('live: wagered solo rounds and league entry are gated until outcome verification', async t => {
+  const c = await start(t, 3604, { REAL_MONEY: '1', LICENCE_NUMBER: 'T' }), a = await user(c, 1);
+  assert.equal((await c('/solo/create', { game: 'chess', stake: 1000 }, a)).error, 'Wagered rounds are paused while outcomes are verified — free practice stays open');
+  assert.equal((await c('/league/create', { size: 4 }, a)).error, 'Leagues are paused in real-money mode until round outcomes are verified');
+  assert.equal((await c('/league/join', { id: 1 }, a)).error, 'Leagues are paused in real-money mode until round outcomes are verified');
 });
 
 test('pages: deep links with query strings serve; name auth validates, dedupes case-insensitively', async t => {
@@ -125,7 +136,7 @@ test('greenroom payments: deposits credit once, underpayment reviews, withdrawal
   process.env.UGX_PER_USD = '3700';
   delete require.cache[require.resolve('../src/payments/greenroom')];
   const gr = require('../src/payments/greenroom')(
-    { db, post, need, money, balance, canPlay: () => {}, live: true },
+    { db, post, need, money, balance, canPlay: () => {}, live: true, limits: () => ({ daily: 150000 }) },
     async ({ txHash }) => ({ ok: true, confirmed: true, amountUsd: txHash[2] === 'b' ? 9.5 : result.amountUsd }));
 
   const dep = gr.createDeposit(1, 'USDT-BEP20', 37000);
@@ -134,6 +145,7 @@ test('greenroom payments: deposits credit once, underpayment reviews, withdrawal
   const claimed = await gr.claimDeposit(1, dep.id, '0x' + 'a'.repeat(64));
   assert.equal(claimed.status, 'credited');
   assert.equal(balance(1), 137000);
+  await assert.rejects(async () => gr.createDeposit(1, 'USDT-BEP20', 120000), /Daily deposit limit reached/); // 37k credited + 120k > 150k
   await assert.rejects(() => gr.claimDeposit(1, dep.id, '0x' + 'a'.repeat(64)), /not found or expired/);
   assert.equal(balance(1), 137000); // credited exactly once
 

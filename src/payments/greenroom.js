@@ -37,7 +37,7 @@ const TAX_PCT = Math.min(50, Math.max(0, Number(process.env.GR_WITHHOLD_TAX_PCT 
 const MAX_OPEN_INTENTS = 5;
 const MAX_WITHDRAWALS_24H = 5;
 
-module.exports = ({ db, post, need, money, balance, canPlay, live }, verify = chain.verifyCryptoDeposit) => {
+module.exports = ({ db, post, need, money, balance, canPlay, live, limits }, verify = chain.verifyCryptoDeposit) => {
   const assets = Object.keys(ADDRESS_ENV)
     .map(a => ({ key: a, address: String(process.env[ADDRESS_ENV[a]] || '').trim() }))
     .filter(a => a.address && chain.isValidAddress(a.key, a.address));
@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS gr_withdrawals(id INTEGER PRIMARY KEY, user INT, ugx 
   const fail = (m, code = 400) => need(false, m, code);
 
   const netWinnings = u => Number(q(`SELECT COALESCE(SUM(amount),0) s FROM ledger WHERE user=? AND
-    (type='win' OR type LIKE '%\\_win' ESCAPE '\\' OR type IN ('stake','casino_stake','dice_stake'))`).get(u).s);
+    (type='win' OR type LIKE '%\\_win' ESCAPE '\\' OR type IN ('stake','casino_stake','dice_stake','refund','gr_wrefund'))`).get(u).s);
   const taxedBase = u => Number(q("SELECT COALESCE(SUM(taxable),0) s FROM gr_withdrawals WHERE user=? AND status!='rejected'").get(u).s);
   const taxFor = (u, amount) => {
     if (!TAX_PCT) return { tax: 0, taxable: 0 };
@@ -72,6 +72,10 @@ CREATE TABLE IF NOT EXISTS gr_withdrawals(id INTEGER PRIMARY KEY, user INT, ugx 
     need(has(asset), 'Network not available');
     need(Number.isSafeInteger(ugx) && ugx >= 1000, 'Amount must be UGX 1,000 or more');
     need(rate > 0, 'Exchange rate not ready, try again shortly', 503);
+    if (limits) { // one shared daily deposit allowance across every cashier path
+      const today = Number(q("SELECT COALESCE(SUM(amount),0) s FROM ledger WHERE user=? AND type='deposit' AND at>=datetime('now','-1 day')").get(user).s);
+      need(today + ugx <= limits(user).daily, 'Daily deposit limit reached');
+    }
     const open = q("SELECT COUNT(*) n FROM gr_deposits WHERE user=? AND status='waiting' AND tx IS NULL AND at>?")
       .get(user, Date.now() - 3600000).n;
     need(open < MAX_OPEN_INTENTS, 'You have too many open deposits. Complete or wait for them to expire.');
@@ -179,7 +183,7 @@ CREATE TABLE IF NOT EXISTS gr_withdrawals(id INTEGER PRIMARY KEY, user INT, ugx 
     need(w, 'Withdrawal not pending');
     if (approve) {
       need(typeof tx === 'string' && chain.isValidTxHash(w.asset, tx.trim()), 'Broadcast transaction hash required to mark as paid');
-      const t = tx.trim().toLowerCase();
+      const t = w.asset === 'USDT-SOL' ? tx.trim() : tx.trim().toLowerCase(); // Base58 is case-sensitive
       try { q("UPDATE gr_withdrawals SET status='paid', tx=?, note='' WHERE id=?").run(t, id); } catch { fail('That tx hash is already recorded'); }
       if (w.tax > 0) post(w.user, 0, 'gr_tax', `grtax:${w.id}:${w.tax}`); // 15% winnings withholding record
       return { status: 'paid' };

@@ -118,8 +118,7 @@
         <div class="absolute bottom-2 left-1/2 -translate-x-1/2 flex gap-1.5" id="bannerDots"></div>
       </div>
 
-      <div class="gr-card rounded-2xl px-2 py-3 grid grid-cols-6 text-center text-[10px] font-bold text-emerald-100">
-        <button class="flex flex-col items-center gap-1.5" onclick="go('leagues')"><span class="w-11 h-11 rounded-2xl bg-[#0a1f14] border border-emerald-800 flex items-center justify-center text-xl">🏆</span><span data-i18n="nav_leagues">Leagues</span></button>
+      <div class="gr-card rounded-2xl px-2 py-3 grid grid-cols-5 text-center text-[10px] font-bold text-emerald-100">
         <button class="flex flex-col items-center gap-1.5" onclick="sheet('bonuses')"><span class="w-11 h-11 rounded-2xl bg-[#0a1f14] border border-emerald-800 flex items-center justify-center text-xl">🎁</span><span data-i18n="bonuses">Bonuses</span></button>
         <button class="flex flex-col items-center gap-1.5" onclick="sheet('rewards')"><span class="w-11 h-11 rounded-2xl bg-[#0a1f14] border border-emerald-800 flex items-center justify-center text-xl">🏆</span><span data-i18n="rewards">Rewards</span></button>
         <button class="flex flex-col items-center gap-1.5" onclick="sheet('vip')"><span class="w-11 h-11 rounded-2xl bg-[#0a1f14] border border-emerald-800 flex items-center justify-center text-xl">👑</span><span>VIP Club</span></button>
@@ -264,7 +263,7 @@
       <div id="leagueMine" class="gr-card rounded-2xl p-4 space-y-3"></div>
       <div class="gr-card rounded-2xl p-4 space-y-3">
         <h3 class="text-sm font-black">🏆 Start a league</h3>
-        <p class="text-[11px] text-emerald-200/60">Choose a size and pay the preset entry fee for your tier. The season starts the moment the league fills, runs for <b class="text-grgold">7 days</b>, then the top 3 split the pot (50% / 30% / 20% after a 10% rake). Top finishers move up a tier, the bottom finishers move down.</p>
+        <p class="text-[11px] text-emerald-200/60">Choose a size and pay the preset entry fee for your tier. The season starts the moment the league fills, runs for <b class="text-grgold">7 days</b>, then the top 3 split the pot 50% / 30% / 20% after a 10% rake (2-player leagues pay 70/30). Unfilled leagues expire after 48h with a full refund. Top finishers move up a tier, the bottom finishers move down.</p>
         <div id="leagueSizes" class="grid grid-cols-4 gap-2"></div>
         <button class="w-full py-3 rounded-xl gr-green-btn text-sm font-black" onclick="leagueCreate()">Create & pay entry</button>
       </div>

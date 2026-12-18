@@ -303,7 +303,7 @@ function setHistFilter(f) {
   });
   refreshHistory();
 }
-const HIST_KIND = t => t === 'deposit' ? 'deposit' : (t === 'withdraw' || t.startsWith('gr_w') || t === 'gr_tax') ? 'withdraw' : (t === 'refund' || t === 'demo_credit') ? 'other' : 'game';
+const HIST_KIND = t => t === 'deposit' ? 'deposit' : (t === 'withdraw' || t.startsWith('gr_w') || t === 'gr_tax') ? 'withdraw' : (t === 'refund' || t === 'demo_credit' || t === 'league_entry') ? 'other' : 'game';
 async function refreshHistory() {
   await loadMe();
   const rows = me.ledger.filter(l => histFilter === 'all' || HIST_KIND(l.type) === histFilter);
@@ -333,6 +333,7 @@ async function refreshLeagues() {
         <div class="flex justify-between items-center"><h3 class="text-sm font-black">🏆 Your league</h3>
           <span class="px-2 py-0.5 rounded-full text-[9px] font-black ${live ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${live ? 'LIVE' : 'FILLING'}</span></div>
         <div class="text-[11px] text-emerald-200/60">${(d.tiers[m.tier] || tier).name} tier · ${m.size} players · entry ${fmt(m.entry)} UGX${ends ? ` · ends ${ends}` : ' · starts when full'}</div>
+        ${!live && m.creator === me.id ? `<button class="px-3 py-1.5 rounded-lg bg-[#0a1f14] border border-emerald-800 text-[10px] font-black text-emerald-200" onclick="leagueCancel(${m.id})">Cancel & refund everyone</button>` : ''}
         ${leagueTable(d.standings)}`;
     } else {
       $('leagueMine').innerHTML = `<h3 class="text-sm font-black">🏆 No league yet</h3>
@@ -355,6 +356,13 @@ async function leagueJoin(id) {
   try {
     const d = await api('/league/join', { id });
     showToast(d.status === 'running' ? 'League is full — the 7-day season has started!' : `Joined — ${d.filled} player(s) in so far`);
+    await refresh(); refreshLeagues();
+  } catch (e) { showToast(e.message); }
+}
+async function leagueCancel(id) {
+  try {
+    await api('/league/cancel', { id });
+    showToast('League cancelled — every entry has been refunded');
     await refresh(); refreshLeagues();
   } catch (e) { showToast(e.message); }
 }
