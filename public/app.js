@@ -119,7 +119,7 @@ async function loadGameFlags() {
   try {
     const r = await fetch('/games/status');
     const d = await r.json();
-    if (d && d.flags) { GAME_FLAGS = d.flags; renderTiles(); }
+    if (d && d.flags) { GAME_FLAGS = d.flags; renderTiles(); if ($('deckViewport') && $('deckViewport').dataset.ready) { buildDeckCards(); deckRelayout(); } }
   } catch {}
 }
 const isGameClosed = id => GAME_FLAGS[id] && GAME_FLAGS[id].enabled === false;
@@ -132,7 +132,7 @@ const duelCard = g => {
   return `
   <div class="duel-card${closed ? ' is-closed' : ''}" data-tile="${g.id}">
     <div class="absolute top-3 right-3">${badge}</div>
-    <div class="text-6xl drop-shadow-lg">${g.icon}</div>
+    <div class="deck-icon-stage">${g.icon}</div>
     <div class="text-center px-2">
       <div class="text-lg font-black text-white leading-tight">${g.name}</div>
       <div class="text-[11px] text-emerald-100/70 leading-snug mt-1">${closed && GAME_FLAGS[g.id].note ? GAME_FLAGS[g.id].note : g.blurb}</div>
@@ -856,26 +856,35 @@ const DECK_CARDS = [
   { id: 'lotto', title: 'Uganda Lotto', badge: 'UGANDAN CLASSIC', icon: '🎱', sub: 'Pick 5 of 36 · Quick Pick', theme: 'sapphire' },
   { id: 'blackjack', title: 'Blackjack', badge: 'PAYS 3:2', icon: '🂡', sub: 'Beat the dealer to 21', theme: 'emerald' },
 ];
-let deckIdx = 0, deckLaunching = false;
+let deckIdx = 0, deckLaunching = false, deckRelayout = () => {};
+function buildDeckCards() {
+  const vp = $('deckViewport');
+  if (!vp) return;
+  vp.innerHTML = DECK_CARDS.map((c, i) => {
+    const closed = isGameClosed(c.id);
+    return `
+    <div class="deck-card${closed ? ' is-closed' : ''}" data-di="${i}" data-theme="${c.theme}">
+      <span class="px-2 py-1 rounded-full ${closed ? 'bg-red-950/90 border border-red-700/70 text-red-300' : 'bg-amber-400/15 border border-amber-300/40 text-amber-200'} text-[9px] font-black tracking-[0.08em] uppercase">${closed ? 'Closed' : c.badge}</span>
+      <div class="deck-icon-stage">${c.icon}</div>
+      <div class="text-center px-1">
+        <div class="text-base font-black text-white leading-tight">${c.title}</div>
+        <div class="text-[10px] text-emerald-100/75 mt-1 leading-snug">${closed && GAME_FLAGS[c.id] && GAME_FLAGS[c.id].note ? GAME_FLAGS[c.id].note : c.sub}</div>
+      </div>
+      <div class="w-full py-2 rounded-xl ${closed ? 'bg-slate-800 text-slate-400' : 'gr-play'} text-xs font-black text-center">${closed ? 'Closed' : t('play') + ' ▸'}</div>
+    </div>`;
+  }).join('');
+}
 function initDeck() {
   const vp = $('deckViewport'), dots = $('deckDots'), drop = $('deckDrop'), dropTxt = $('deckDropText');
   if (!vp || vp.dataset.ready) return;
   vp.dataset.ready = '1';
-  vp.innerHTML = DECK_CARDS.map((c, i) => `
-    <div class="deck-card" data-di="${i}" data-theme="${c.theme}">
-      <span class="px-2 py-0.5 rounded-full bg-black/40 border border-amber-300/30 text-[8px] font-black tracking-widest text-amber-200">${c.badge}</span>
-      <div class="text-5xl drop-shadow">${c.icon}</div>
-      <div class="text-center">
-        <div class="text-sm font-black text-white leading-tight">${c.title}</div>
-        <div class="text-[9px] text-emerald-100/75 mt-0.5">${c.sub}</div>
-      </div>
-      <div class="w-full py-1.5 rounded-xl gr-play text-[10px] font-black text-center">Play ▸</div>
-    </div>`).join('');
+  buildDeckCards();
   dots.innerHTML = DECK_CARDS.map((_, i) => `<button type="button" aria-label="Show card ${i + 1}" class="h-1.5 rounded-full transition-all" data-dot="${i}"></button>`).join('');
   dots.querySelectorAll('[data-dot]').forEach(b => b.onclick = () => { if (!deckLaunching) { deckIdx = +b.dataset.dot; buzz(6); sfx.tap(); layoutDeck(); } });
+  drop.onclick = () => { if (!deckLaunching) launchDeckCard(deckIdx); };
 
-  const cards = [...vp.querySelectorAll('.deck-card')];
   function layoutDeck(dx = 0, dy = 0, dragging = false) {
+    const cards = [...vp.querySelectorAll('.deck-card')];
     const n = DECK_CARDS.length;
     cards.forEach((el, i) => {
       let off = i - deckIdx;
@@ -891,7 +900,7 @@ function initDeck() {
         return;
       }
       el.style.pointerEvents = isCenter ? 'auto' : 'none';
-      const shiftX = isCenter ? dx * 0.85 : off * 108 + dx * 0.28;
+      const shiftX = isCenter ? dx * 0.85 : off * 116 + dx * 0.28;
       const shiftY = isCenter ? Math.max(-18, Math.min(110, dy)) : Math.abs(off) * 14;
       const rotY = isCenter ? Math.max(-22, Math.min(22, -dx * 0.14)) : off * -22;
       const rotZ = isCenter ? Math.max(-8, Math.min(8, dx * 0.04)) : off * 8;
@@ -942,7 +951,7 @@ function initDeck() {
       if (nowArmed !== armed) {
         armed = nowArmed;
         drop.classList.toggle('is-armed', armed);
-        dropTxt.textContent = armed ? 'Release to launch!' : '↓ Drag card down to play · or tap center card';
+        dropTxt.textContent = armed ? 'Release to launch!' : 'Drag the card down to play · or tap to launch';
         if (armed) buzz(10);
       }
     } else if (axis === 'x') {
@@ -954,7 +963,7 @@ function initDeck() {
     active = false;
     const dx = e.clientX - sx, dy = e.clientY - sy;
     drop.classList.remove('is-armed');
-    dropTxt.textContent = '↓ Drag card down to play · or tap center card';
+    dropTxt.textContent = 'Drag the card down to play · or tap to launch';
     if (axis === 'y' && dy >= 62) { launchDeckCard(deckIdx); return; }
     if (axis === 'x' && Math.abs(dx) > 42) {
       deckIdx = (deckIdx + (dx < 0 ? 1 : DECK_CARDS.length - 1)) % DECK_CARDS.length;
@@ -966,9 +975,10 @@ function initDeck() {
     if (!moved || (Math.abs(dx) < 12 && Math.abs(dy) < 12)) launchDeckCard(deckIdx);
   };
   vp.addEventListener('pointerup', endDrag);
-  vp.addEventListener('pointercancel', () => { active = false; drop.classList.remove('is-armed'); dropTxt.textContent = '↓ Drag card down to play · or tap center card'; layoutDeck(); });
+  vp.addEventListener('pointercancel', () => { active = false; drop.classList.remove('is-armed'); dropTxt.textContent = 'Drag the card down to play · or tap to launch'; layoutDeck(); });
 
   layoutDeck();
+  deckRelayout = layoutDeck;
 }
 document.addEventListener('DOMContentLoaded', initDeck);
 if (document.readyState !== 'loading') initDeck();
