@@ -69,18 +69,10 @@ function login(u) {
 
 const limits = u => get('SELECT * FROM limits WHERE user=?', u) || { excluded_until: 0, daily: 500000 };
 const canPlay = u => need(limits(u).excluded_until < Date.now(), 'You are self-excluded or suspended', 403);
-// One shared daily deposit allowance across manual and crypto deposits.
-const manualDepositsToday = u => get("SELECT COALESCE(SUM(r.amount),0) s FROM requests r JOIN audit a ON a.action='deposit' AND a.detail=r.detail WHERE r.user=? AND r.status!='rejected' AND a.at>=datetime('now','-1 day')", u).s;
 const exclude = (u, days) => {
   need(Number.isInteger(days) && days >= 1 && days <= 3650, 'Days must be 1 to 3650');
   run('INSERT INTO limits(user,excluded_until) VALUES(?,?) ON CONFLICT(user) DO UPDATE SET excluded_until=MAX(excluded_until,excluded.excluded_until)', u, Date.now() + days * 86400000);
 };
-
-function settle(m, winner) { // winner: user id, or 0 to refund both
-  if (winner) post(winner, Math.floor(m.stake * 2 * 0.9), 'win', `win:${m.id}`);
-  else for (const p of [m.p1, m.p2]) post(p, m.stake, 'refund', `refund:${m.id}:${p}`);
-  run("UPDATE matches SET status='settled' WHERE id=?", m.id);
-}
 
 // GREENROOM's own crypto cashier: deposits, withdrawals, compliance and tax.
 const gr = require('./payments/greenroom')({ db, post, need, money, balance, canPlay, live: LIVE });
@@ -118,7 +110,6 @@ const player = {
   },
   'GET /me': (b, u) => ({ id: u.id, name: u.phone, phone: u.phone, verified: !!u.verified, balance: balance(u.id),
     ledger: all('SELECT amount,type,at FROM ledger WHERE user=? ORDER BY id DESC LIMIT 50', u.id) }),
-  // Deposit: the player submits a transaction reference; money is credited only after verification.
   'POST /dice': (b, u) => { // demo only: real wagering needs a certified RNG
     need(!LIVE, 'Dice is demo only', 403);
     canPlay(u.id);
@@ -130,71 +121,33 @@ const player = {
     if (won) post(u.id, Math.floor(stake * 1.9), 'dice_win', crypto.randomUUID());
     return { roll, won };
   },
-  'POST /deposit': (b, u) => {
-    need(LIVE, 'Deposits are off in demo mode', 403);
-    canPlay(u.id);
-    need(u.verified, 'ID verification required', 403);
-    need(manualDepositsToday(u.id) + money(b.amount) <= limits(u.id).daily, 'Daily deposit limit reached');
-    need(typeof b.reference === 'string' && b.reference.trim().length >= 6, 'Transaction reference required');
-    const ref = b.reference.trim().toLowerCase();
-    need(!get("SELECT 1 FROM requests WHERE kind='deposit' AND detail=?", ref), 'Reference already used');
-    run("INSERT INTO requests(user,kind,amount,detail) VALUES(?,'deposit',?,?)", u.id, money(b.amount), ref);
-    run("INSERT INTO audit(action,detail) VALUES('deposit',?)", ref);
-    return { status: 'pending' };
-  },
-  'POST /withdraw': (b, u) => {
-    need(LIVE, 'Withdrawals are off in demo mode', 403);
-    need(u.verified, 'ID verification required', 403);
-    need(pwOk(String(b.password), u.salt, u.hash), 'Password is wrong', 403);
-    const amount = money(b.amount);
-    need(typeof b.destination === 'string' && b.destination.length >= 10, 'Destination required');
-    need(balance(u.id) >= amount, 'Insufficient balance');
-    const id = run("INSERT INTO requests(user,kind,amount,detail) VALUES(?,'withdraw',?,?)", u.id, amount, `${b.destination} #${crypto.randomUUID()}`).lastInsertRowid;
-    post(u.id, -amount, 'withdraw', `withdraw:${id}`);
-    return { status: 'pending' };
-  },
-  'GET /matches': () => all("SELECT id,game,stake FROM matches WHERE status='open'"),
-  'GET /my-matches': (b, u) => all('SELECT id,game,stake,p1,p2,r1,r2,status FROM matches WHERE p1=? OR p2=? ORDER BY id DESC LIMIT 20', u.id, u.id),
-  'POST /match/create': (b, u) => {
+  // Wagered games are solo rounds against the built-in CPU. The stake is taken
+  // up front; a win pays 90% of the pot, a draw refunds, a loss keeps the stake.
+  'POST /solo/create': (b, u) => {
     canPlay(u.id);
     need(u.verified, 'ID verification required', 403);
     need(GAMES.includes(b.game), 'Unknown game');
     const stake = money(b.stake);
     need(balance(u.id) >= stake, 'Insufficient balance');
-    const id = run('INSERT INTO matches(game,stake,p1) VALUES(?,?,?)', b.game, stake, u.id).lastInsertRowid;
+    const id = run("INSERT INTO matches(game,stake,p1,p2,status) VALUES(?,?,?,0,'playing')", b.game, stake, u.id).lastInsertRowid;
     post(u.id, -stake, 'stake', `stake:${id}:${u.id}`);
     return { id };
   },
-  'POST /match/join': (b, u) => {
-    canPlay(u.id);
-    need(u.verified, 'ID verification required', 403);
-    const m = get("SELECT * FROM matches WHERE id=? AND status='open'", b.id);
-    need(m && m.p1 !== u.id, 'Match not available');
-    need(balance(u.id) >= m.stake, 'Insufficient balance');
-    post(u.id, -m.stake, 'stake', `stake:${m.id}:${u.id}`);
-    run("UPDATE matches SET p2=?, status='playing' WHERE id=?", u.id, m.id);
-    return { id: m.id };
+  'POST /solo/result': (b, u) => {
+    const m = get("SELECT * FROM matches WHERE id=? AND p1=? AND p2=0 AND status='playing'", b.id, u.id);
+    need(m, 'Round not found');
+    need(['win', 'loss', 'draw'].includes(b.outcome), 'Invalid outcome');
+    const payout = b.outcome === 'win' ? Math.floor(m.stake * 2 * 0.9) : b.outcome === 'draw' ? m.stake : 0;
+    if (payout) post(u.id, payout, b.outcome === 'win' ? 'win' : 'refund', `${b.outcome}:${m.id}`);
+    run("UPDATE matches SET status='settled' WHERE id=?", m.id);
+    return { status: 'settled', payout };
   },
-  'POST /match/cancel': (b, u) => {
-    const m = get("SELECT * FROM matches WHERE id=? AND p1=? AND status='open'", b.id, u.id);
+  'POST /solo/cancel': (b, u) => {
+    const m = get("SELECT * FROM matches WHERE id=? AND p1=? AND p2=0 AND status='playing'", b.id, u.id);
     need(m, 'Cannot cancel');
     post(u.id, m.stake, 'refund', `refund:${m.id}:${u.id}`);
     run("UPDATE matches SET status='cancelled' WHERE id=?", m.id);
     return { ok: true };
-  },
-  // Interim: both report the winner. Agreement pays out; disagreement goes to admin.
-  'POST /match/result': (b, u) => {
-    const m = get("SELECT * FROM matches WHERE id=? AND status='playing'", b.id);
-    need(m && [m.p1, m.p2].includes(u.id), 'Not your match');
-    need([0, m.p1, m.p2].includes(b.winner), 'Invalid winner');
-    const col = u.id === m.p1 ? 'r1' : 'r2';
-    need(m[col] === null, 'Already reported');
-    run(`UPDATE matches SET ${col}=? WHERE id=?`, b.winner, m.id);
-    const n = get('SELECT * FROM matches WHERE id=?', m.id);
-    if (n.r1 === null || n.r2 === null) return { status: 'waiting' };
-    if (n.r1 === n.r2) { settle(n, n.r1); return { status: 'settled' }; }
-    run("UPDATE matches SET status='disputed' WHERE id=?", m.id);
-    return { status: 'disputed' };
   },
 };
 
@@ -212,7 +165,6 @@ const admin = {
   'GET /admin/queue': () => ({
     users: all('SELECT id,phone,dob FROM users WHERE verified=0'),
     requests: all("SELECT * FROM requests WHERE status='pending'"),
-    disputes: all("SELECT * FROM matches WHERE status IN ('disputed','playing')"),
   }),
   'GET /admin/gr': () => gr.adminQueue(),
   'POST /admin/gr/deposit': b => gr.resolveDeposit(b.id, b.approve === true),
@@ -224,12 +176,6 @@ const admin = {
     if (r.kind === 'deposit' && b.approve) post(r.user, r.amount, 'deposit', `deposit:${r.id}`);
     if (r.kind === 'withdraw' && !b.approve) post(r.user, r.amount, 'refund', `withdraw-refund:${r.id}`);
     run('UPDATE requests SET status=? WHERE id=?', b.approve ? 'approved' : 'rejected', r.id);
-    return { ok: true };
-  },
-  'POST /admin/resolve': b => {
-    const m = get("SELECT * FROM matches WHERE id=? AND status IN ('disputed','playing')", b.id);
-    need(m && [0, m.p1, m.p2].includes(b.winner), 'Invalid');
-    settle(m, b.winner);
     return { ok: true };
   },
 };

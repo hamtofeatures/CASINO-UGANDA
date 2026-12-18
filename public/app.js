@@ -41,27 +41,27 @@ const I18N = {
   en: { nav_home: 'Home', nav_games: 'Games', nav_wallet: 'Wallet', nav_history: 'History', nav_chat: 'Live Chat',
     my_wallet: 'My Wallet', ugandan_games: 'UGANDAN GAMES', casino_games: 'CASINO GAMES', see_all: 'See All →',
     recent_games: '🕐 RECENT GAMES', daily_challenges: 'Daily Challenges', your_rewards: 'Your Rewards',
-    join_now: 'Join Now →', top_up: 'Top up →', play: 'Play', deposit: '⬆️ Deposit (Mobile Money)',
+    join_now: 'Join Now →', top_up: 'Top up →', play: 'Play', deposit: '⬆️ Deposit',
     withdraw: '⬇️ Withdraw', balance: 'Balance', favourites: 'Favourites', support: 'Support', settings: 'Settings',
     bonuses: 'Bonuses', rewards: 'Rewards', send: 'Send', exit: 'Exit', logout: 'Log out', save: 'Save', exclude: 'Exclude',
-    notifications: '🔔 Notifications', my_matches: 'My tables & matches', transactions: 'Recent transactions',
-    admin_panel: 'Open admin panel', session_time: 'Session time', sound: 'Sound', haptics: 'Haptics', language: 'Language',
+    notifications: '🔔 Notifications', transactions: 'Recent transactions',
+    session_time: 'Session time', sound: 'Sound', haptics: 'Haptics', language: 'Language',
     rg_tools: 'Responsible-play tools', break_title: 'Time for a break?', break_body: 'You have been playing for an hour. A short break keeps the game fun.',
     continue: 'Continue', take_break: 'Take a break', promo1: 'PLAY & WIN BIG TODAY!', promo1sub: 'Lotto, Keno, Slots, Crash & more — all in one room.',
     promo3sub: 'Set limits, take breaks, self-exclude anytime.', chat_with_us: 'Chat with us', limits: '🛡️ Limits & self-exclusion',
-    get_address: 'Get payment address', claim_deposit: 'Claim deposit', submit_deposit: 'Submit deposit', request_withdrawal: 'Request withdrawal' },
+    get_address: 'Get payment address', claim_deposit: 'Claim deposit', request_withdrawal: 'Request withdrawal' },
   lg: { nav_home: 'Maka', nav_games: 'Emizannyo', nav_wallet: 'Akabaati', nav_history: 'Ebyakolebwa', nav_chat: 'Okuwulizagana',
     my_wallet: 'Akabaati kyange', ugandan_games: 'EMIZANNYO GY\'UGANDA', casino_games: 'EMIZANNYO EYA CASINO', see_all: 'Laba byonna →',
     recent_games: '🕐 EBIZANNYE KATI', daily_challenges: 'Emipinga y\'olunaku', your_rewards: 'Engule zo',
     join_now: 'Nyiga wano →', top_up: 'Ssaamu ensimbi →', play: 'Ozannya', deposit: '⬆️ Ssaamu ensimbi',
     withdraw: '⬇️ Kkebula ensimbi', balance: 'Ensimbi', favourites: 'By\'okwagala', support: 'Obuyambi', settings: 'Enteekateeka',
     bonuses: 'Bonasi', rewards: 'Engule', send: 'Wooma', exit: 'SOOKA', logout: 'SOOKA mu', save: 'Teeka', exclude: 'Eewaale',
-    notifications: '🔔 Empapyo', my_matches: 'Emizannyo gyange', transactions: 'By\'osoosemu okola',
-    admin_panel: 'Ggulawo admin', session_time: 'Akaseera', sound: 'Edoboozi', haptics: 'Okunyumizibwa', language: 'Olulimi',
+    notifications: '🔔 Empapyo', transactions: 'By\'osoosemu okola',
+    session_time: 'Akaseera', sound: 'Edoboozi', haptics: 'Okunyumizibwa', language: 'Olulimi',
     rg_tools: 'By\'okwerinda', break_title: 'Weesunga akaseera?', break_body: 'Ozannye sawa emu. Weesungamu kaseera.',
     continue: 'Komezza wo', take_break: 'Weesunge', promo1: 'OZANNYA & PETTA ENSIMBI!', promo1sub: 'Lotto, Keno, Slots, Crash n\'ebirala — mu kisenge kimu.',
     promo3sub: 'Teeka emidaala, weesunge, osobola okwewaala wonna wona.', chat_with_us: 'Wulirizana naffe', limits: '🛡️ Emidaala & okwewaala',
-    get_address: 'Funa endagiriro', claim_deposit: 'Kiriza ekyosiisidwa', submit_deposit: 'Wooma eky\'okusiisa', request_withdrawal: 'Saba okukkebula' }
+    get_address: 'Funa endagiriro', claim_deposit: 'Kiriza ekyosiisidwa', request_withdrawal: 'Saba okukkebula' }
 };
 const t = k => (I18N[lang] && I18N[lang][k]) || I18N.en[k] || k;
 function applyLang() {
@@ -73,7 +73,6 @@ function applyLang() {
 /* ============================ API & SESSION ============================ */
 async function api(path, body, method) {
   const h = { Authorization: 'Bearer ' + token };
-  if (path.includes('/admin')) h['x-admin-key'] = $('admKey').value; // the key only rides on admin routes
   const r = await fetch(path, { method: method || (body ? 'POST' : 'GET'), headers: h, body: body && JSON.stringify(body) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) { if (r.status === 401 && path !== '/login' && path !== '/register') signOut(); throw Object.assign(new Error(d.error || 'Request failed'), { status: r.status }); }
@@ -294,7 +293,7 @@ async function paintGr() {
       || '<p class="text-emerald-200/50">No withdrawals yet</p>';
   } catch {}
 }
-let myMatches = [], histFilter = 'all';
+let histFilter = 'all';
 function setHistFilter(f) {
   histFilter = f;
   document.querySelectorAll('#histFilters .hfb').forEach(b => {
@@ -311,30 +310,15 @@ async function refreshHistory() {
     <span class="${l.amount < 0 ? 'text-red-300' : 'text-emerald-300'} font-bold">${l.type}</span>
     <span class="tabular-nums font-black">${l.amount < 0 ? '' : '+'}${fmt(l.amount)}</span></div>`).join('')
     || '<p class="text-emerald-200/50">No transactions yet</p>';
-  myMatches = await api('/my-matches');
-  $('mine').innerHTML = myMatches.map((m, i) => {
-    const label = `#${m.id} ${m.game} · ${fmt(m.stake)} UGX · ${m.status}`;
-    const btn = (txt, kind) => `<button data-mi="${i}" data-act="${txt}" class="px-3 py-1.5 rounded-lg ${kind === 'gold' ? 'gr-play' : 'bg-[#0a1f14] border border-emerald-800'} text-[10px] font-black">${txt}</button>`;
-    if (m.status === 'open' && m.p1 === me.id) return `<div class="rounded-lg bg-[#08150d] px-3 py-2 flex items-center gap-2 flex-wrap"><span class="flex-1">${label}</span>${btn('Cancel', 'gold')}</div>`;
-    if (m.status === 'playing') return `<div class="rounded-lg bg-[#08150d] px-3 py-2 flex items-center gap-2 flex-wrap"><span class="flex-1">${label}</span>${btn('I won', 'gold')}${btn('I lost')}${btn('Draw')}</div>`;
-    if (m.status === 'disputed') return `<div class="rounded-lg bg-[#08150d] px-3 py-2">${label} — admin reviewing</div>`;
-    return `<div class="rounded-lg bg-[#08150d] px-3 py-2">${label}</div>`;
-  }).join('') || '<p class="text-emerald-200/50">No matches yet</p>';
 }
-$('mine').addEventListener('click', e => {
-  const b = e.target.closest('[data-act]'); if (!b) return;
-  const m = myMatches[Number(b.dataset.mi)]; if (!m) return;
-  const winner = { 'Cancel': null, 'I won': me.id, 'I lost': m.p1 === me.id ? m.p2 : m.p1, 'Draw': 0 }[b.dataset.act];
-  act(b.dataset.act === 'Cancel' ? '/match/cancel' : '/match/result', b.dataset.act === 'Cancel' ? { id: m.id } : { id: m.id, winner });
-});
 
 /* ============================ CHAT ============================ */
 const FAQ = [
-  ['How do I deposit?', 'Wallet → Mobile Money: send to the merchant number, then submit the transaction reference. Crypto (AGROtrade): get an address, send USDT, claim with the TxID.'],
-  ['How long do withdrawals take?', 'Approved withdrawals are paid to your mobile money number, usually within minutes during business hours.'],
+  ['How do I deposit?', 'Wallet → Deposit with Crypto: pick an asset (e.g. USDT-BEP20), send the exact amount shown, then claim it with the transaction hash.'],
+  ['How long do withdrawals take?', 'Withdrawals are paid to your crypto wallet after verification and approval, usually within minutes during business hours.'],
   ['Is my money safe?', 'Balances are held in the licensed operator account; every transaction is recorded in an auditable ledger.'],
   ['How do I set limits?', 'Wallet → Limits. You can lower your daily limit anytime and self-exclude from 1 day to a year.'],
-  ['I forgot my password', 'Contact support via live chat with your registered number — ID verification is required before reset.'],
+  ['I forgot my password', 'Contact support via live chat with your registered name — ID verification is required before reset.'],
 ];
 function renderFaq() {
   $('faq').innerHTML = FAQ.map(([q, a]) => `
@@ -359,13 +343,9 @@ function sendChat() {
 }
 
 /* ============================ NOTIFICATIONS / REWARDS / VIP ============================ */
-async function refreshBell() {
-  const my = await api('/my-matches');
-  const actionable = my.filter(m => m.status === 'playing' || m.status === 'disputed' || (m.status === 'open' && m.p1 === me.id));
-  $('bellBadge').textContent = actionable.length;
-  $('bellBadge').classList.toggle('hidden', !actionable.length);
-  $('bellList').innerHTML = actionable.map(m => `<div class="rounded-lg bg-[#08150d] px-3 py-2">#${m.id} ${m.game} · ${fmt(m.stake)} UGX · <b class="text-grgold">${m.status}</b>${m.status === 'playing' ? ` — report in <button class="text-grgold font-bold" onclick="bellPanel.hidden=true;go('history')">History</button>` : ''}</div>`).join('')
-    || '<p class="text-emerald-200/50">Nothing new — check the promo banner for the latest events.</p>';
+function refreshBell() {
+  $('bellBadge').classList.add('hidden');
+  $('bellList').innerHTML = '<p class="text-emerald-200/50">Nothing new — check the promo banner for the latest events.</p>';
 }
 function computeStats() {
   const ledger = me.ledger || [];
@@ -387,46 +367,6 @@ function paintRewardsAndVip() {
     <div class="flex justify-between"><span>Earn 5 VIP points</span><b>${s.staked >= 5000 ? '✅' : `${fmt(s.staked)}/5,000`}</b></div>`;
   const vn = $('vipNow');
   if (vn) vn.innerHTML = `You are <b class="text-grgold">${tier}</b> · recent volume ${fmt(s.staked)} UGX`;
-}
-
-/* ============================ ADMIN ============================ */
-async function queue() {
-  try {
-    const q = await api('/admin/queue');
-    const call = (p, b) => () => api(p, b).then(queue).catch(e => showToast(e.message));
-    const mk = (label, btns) => `<div class="rounded-lg bg-[#08150d] px-2 py-1.5 flex items-center gap-2 flex-wrap"><span class="flex-1">${label}</span>${btns}</div>`;
-    const ab = (txt, p, b, cls) => `<button class="${cls} px-2.5 py-1 rounded-lg text-[10px] font-black" data-admin="1">${txt}</button>`;
-    window._grActs = [];
-    const gab = (txt, fn, cls) => { window._grActs.push(fn); return `<button class="${cls} px-2.5 py-1 rounded-lg text-[10px] font-black" data-gr="${window._grActs.length - 1}">${txt}</button>`; };
-    let grRows = '';
-    try {
-      const g = await api('/admin/gr');
-      grRows = `<div class="text-[10px] font-black uppercase tracking-widest text-grgold pt-1">GREENROOM payments</div>`
-        + g.deposits.map(d => mk(`GR deposit #${d.id} · player ${d.user} · ${fmt(d.ugx)} UGX (${d.status}${d.tx ? ' · tx' : ''})`,
-          d.status === 'review'
-            ? gab('Credit', () => call('/admin/gr/deposit', { id: d.id, approve: true })(), 'gr-green-btn') + gab('Reject', () => call('/admin/gr/deposit', { id: d.id, approve: false })(), 'bg-red-600/80')
-            : '')).join('')
-        + g.withdrawals.map(w => mk(`GR withdraw #${w.id} · player ${w.user} · ${fmt(w.ugx)} UGX → <code class="text-[9px]">${String(w.dest).slice(0, 14)}…</code>${w.tax ? ` · tax ${fmt(w.tax)}` : ''}${w.note ? ` · <span class="text-amber-300">${w.note}</span>` : ''}`,
-          `<input id="grTx${w.id}" placeholder="broadcast tx hash" class="w-32 px-2 py-1 rounded-lg bg-black/40 border border-emerald-900 text-[9px]" />`
-          + gab('Paid', () => call('/admin/gr/withdraw', { id: w.id, approve: true, tx: document.getElementById('grTx' + w.id).value })(), 'gr-green-btn')
-          + gab('Reject', () => call('/admin/gr/withdraw', { id: w.id, approve: false })(), 'bg-red-600/80'))).join('');
-    } catch {}
-    const rows = [
-      ...q.users.map(u => mk(`${u.phone} · ID #${u.id}`, ab('Verify', '/admin/verify', { user: u.id }, 'gr-play'))),
-      ...q.requests.map(r => mk(`${r.kind} · ${fmt(r.amount)} UGX`, ab('✓', '/admin/request', { id: r.id, approve: true }, 'gr-green-btn') + ab('✕', '/admin/request', { id: r.id, approve: false }, 'bg-red-600/80'))),
-      ...q.disputes.map(m => mk(`#${m.id} ${m.game} (${m.status})`, ab('P1', '/admin/resolve', { id: m.id, winner: m.p1 }, 'gr-play') + ab('P2', '/admin/resolve', { id: m.id, winner: m.p2 }, 'gr-play') + ab('Refund', '/admin/resolve', { id: m.id, winner: 0 }, 'bg-[#0a1f14] border border-emerald-800'))),
-      grRows,
-    ];
-    $('admOut').innerHTML = rows.join('') || '<p class="text-emerald-200/50">Queue is empty</p>';
-    $('admOut').querySelectorAll('[data-gr]').forEach(b => { b.onclick = window._grActs[Number(b.dataset.gr)]; });
-    const flat = [
-      ...q.users.map(u => ['/admin/verify', { user: u.id }]),
-      ...q.requests.flatMap(r => [['/admin/request', { id: r.id, approve: true }], ['/admin/request', { id: r.id, approve: false }]]),
-      ...q.disputes.flatMap(m => [['/admin/resolve', { id: m.id, winner: m.p1 }], ['/admin/resolve', { id: m.id, winner: m.p2 }], ['/admin/resolve', { id: m.id, winner: 0 }]]),
-    ];
-    $('admOut').querySelectorAll('[data-admin]').forEach((b, i) => { const [p, body] = flat[i]; b.onclick = call(p, body); });
-    showToast('Queue updated');
-  } catch (e) { showToast(e.message); }
 }
 
 /* ============================ FULL-SCREEN GAMES ============================ */

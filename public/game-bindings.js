@@ -273,10 +273,7 @@ $('btnAuth').onclick = async () => {
 
 async function refresh() {
   await loadMe();
-  const my = await api('/my-matches');
-  const actionable = my.filter(m => m.status === 'playing' || m.status === 'disputed' || (m.status === 'open' && m.p1 === me.id));
-  $('bellBadge').textContent = actionable.length;
-  $('bellBadge').classList.toggle('hidden', !actionable.length);
+  $('bellBadge').classList.add('hidden');
   paintRewardsAndVip();
 }
 

@@ -443,7 +443,7 @@
           <!-- Simple Stake Picker -->
           <div class="space-y-1.5">
             <div class="flex items-center justify-between text-[11px] font-bold">
-              <span class="uppercase tracking-wider text-slate-400">Table Stake (Demo)</span>
+              <span class="uppercase tracking-wider text-slate-400">Round Stake (vs CPU)</span>
               <span id="stake-payout-text" class="text-emerald-400 tabular-nums">Win: 1,800 UGX</span>
             </div>
             <div class="grid grid-cols-4 gap-2" id="stake-pills">
@@ -1148,11 +1148,11 @@
         try {
           await loadMe();
           if (selectedStake > me.balance) { showToast('Insufficient balance — top up from your wallet.'); return; }
-          const d = await api('/match/create', { game: id, stake: selectedStake });
+          const d = await api('/solo/create', { game: id, stake: selectedStake });
           activeMatchId = d.id;
           me.balance -= selectedStake;
         } catch (e) {
-          showToast(e.status === 403 ? e.message : 'Could not open the table: ' + e.message);
+          showToast(e.status === 403 ? e.message : 'Could not start the round: ' + e.message);
           return;
         }
       } else {
@@ -1171,7 +1171,7 @@
       const winAmt = activeStake === 0 ? 0 : Math.floor(activeStake * 2 * 0.9);
       document.getElementById('m-sub').textContent =
         activeStake === 0 ? 'Free Practice Round'
-          : `Table #${activeMatchId} · Stake ${fmt(activeStake)} · Win ${fmt(winAmt)} UGX`;
+          : `Solo vs CPU · Stake ${fmt(activeStake)} · Win ${fmt(winAmt)} UGX`;
       document.getElementById('m-result-bar').classList.add('hidden');
       document.getElementById('game-modal').classList.remove('hidden');
 
@@ -1180,17 +1180,12 @@
 
     async function reportResult(outcome) { // 'win' | 'loss' | 'draw'
       try {
-        const mine = await api('/my-matches');
-        const m = mine.find(x => x.id === activeMatchId);
-        if (!m) return showToast('Table not found');
-        if (m.status !== 'playing') return showToast('Waiting for an opponent to join this table first');
-        const winner = outcome === 'draw' ? 0 : outcome === 'win' ? me.id : (m.p1 === me.id ? m.p2 : m.p1);
-        const d = await api('/match/result', { id: activeMatchId, winner });
-        if (d.status === 'waiting') showToast('Reported — waiting for the other player to confirm');
-        else if (d.status === 'settled') { showToast('Settled — check your balance'); loadMe().catch(() => {}); }
-        else if (d.status === 'disputed') showToast('Reports differ — an admin will review this table');
+        const d = await api('/solo/result', { id: activeMatchId, outcome });
+        if (d.payout > 0) showToast(`Settled — ${fmt(d.payout)} UGX added to your balance`);
+        else showToast('Settled — check your balance');
+        loadMe().catch(() => {});
       } catch (e) {
-        showToast('Report failed: ' + e.message);
+        showToast('Settlement failed: ' + e.message);
       }
     }
 
@@ -1201,7 +1196,7 @@
       if (won) {
         winsCount += 1;
         sfx.win();
-        showToast(activeStake > 0 ? `You won the table — payout ${fmt(Math.floor(activeStake * 2 * 0.9))} UGX on confirmation` : 'Victory!');
+        showToast(activeStake > 0 ? `You beat the CPU — payout ${fmt(Math.floor(activeStake * 2 * 0.9))} UGX settled instantly` : 'Victory!');
       } else {
         sfx.lose();
       }
@@ -1209,19 +1204,13 @@
       setStatus(message);
       const bar = document.getElementById('m-result-bar');
       if (activeStake > 0 && activeMatchId) {
+        reportResult(won ? 'win' : 'loss');
         bar.innerHTML = `
-          <span class="text-[11px] font-bold text-slate-400 mr-1">Confirm result:</span>
-          <button type="button" id="btn-rpt-win" class="emerald-cta px-4 py-2.5 rounded-xl text-xs font-black cursor-pointer">I won</button>
-          <button type="button" id="btn-rpt-loss" class="px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-black text-slate-200 cursor-pointer">I lost</button>
-          <button type="button" id="btn-rpt-draw" class="px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-black text-slate-200 cursor-pointer">Draw</button>
-          <button type="button" id="btn-play-again" class="gold-cta px-4 py-2.5 rounded-xl text-xs font-black cursor-pointer">New Table</button>
-          <button type="button" id="btn-back-lobby" class="px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-white cursor-pointer">Exit</button>
-          <span class="w-full text-center text-[10px] font-semibold text-slate-500 mt-1">Payout lands when both players confirm · different reports go to admin review</span>`;
+          <button type="button" id="btn-play-again" class="gold-cta px-6 py-2.5 rounded-xl text-sm font-black cursor-pointer">Play Again</button>
+          <button type="button" id="btn-back-lobby" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-bold text-white cursor-pointer">Exit</button>
+          <span class="w-full text-center text-[10px] font-semibold text-slate-500 mt-1">Settled instantly — you played the house CPU for a 90% pot payout</span>`;
         bar.classList.remove('hidden');
         bar.classList.add('flex-wrap');
-        document.getElementById('btn-rpt-win').onclick = () => reportResult('win');
-        document.getElementById('btn-rpt-loss').onclick = () => reportResult('loss');
-        document.getElementById('btn-rpt-draw').onclick = () => reportResult('draw');
         document.getElementById('btn-play-again').onclick = () => openGame(activeGameId);
         document.getElementById('btn-back-lobby').onclick = closeGame;
       } else {
@@ -1239,15 +1228,13 @@
       if (activeStake > 0 && activeMatchId) {
         try {
           if (!roundFinished) {
-            await api('/match/cancel', { id: activeMatchId });
-            showToast('Table cancelled — stake refunded');
-          } else {
-            showToast('Stake stays on the table until both players confirm (or cancel it from your matches)');
+            await api('/solo/cancel', { id: activeMatchId });
+            showToast('Round cancelled — stake refunded');
           }
+          loadMe().catch(() => {});
         } catch (e) {
-          showToast('Stake stays locked — settle or cancel this table from your matches');
+          showToast('Stake stays settled — check your balance');
         }
-        loadMe().catch(() => {});
       }
       activeGameId = null;
       activeMatchId = null;
