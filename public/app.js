@@ -435,9 +435,13 @@ async function grWithdraw() {
     if (d.status === 'verification_required') {
       box.className = 'text-[11px] font-bold text-red-300';
       box.textContent = d.note;
-    } else {
+    } else if (d.status === 'paid') {
       box.className = 'text-[11px] font-bold text-emerald-300';
-      box.textContent = `Queued — payout ${fmt(d.payout)} UGX after ${d.tax ? fmt(d.tax) + ' UGX winnings tax' : 'no tax'} · admin approval then broadcast`;
+      box.textContent = `Paid — ${fmt(d.payout)} UGX sent to your wallet${d.tax ? ` (${fmt(d.tax)} UGX winnings tax withheld)` : ''}`;
+      $('wdAmt').value = ''; $('wdPass').value = '';
+    } else {
+      box.className = 'text-[11px] font-bold text-amber-300';
+      box.textContent = `Queued — payout ${fmt(d.payout)} UGX after ${d.tax ? fmt(d.tax) + ' UGX winnings tax' : 'no tax'} · operator broadcast${d.note && d.note.startsWith('auto-broadcast failed') ? ' (retrying shortly)' : ''}`;
       $('wdAmt').value = ''; $('wdPass').value = '';
     }
     paintGr();
@@ -466,7 +470,7 @@ function setHistFilter(f) {
   });
   refreshHistory();
 }
-const HIST_KIND = t => t === 'deposit' ? 'deposit' : (t === 'withdraw' || t.startsWith('gr_w') || t === 'gr_tax') ? 'withdraw' : (t === 'refund' || t === 'demo_credit' || t === 'league_entry') ? 'other' : 'game';
+const HIST_KIND = t => t === 'deposit' || t === 'bonus' ? 'deposit' : (t === 'withdraw' || t.startsWith('gr_w') || t === 'gr_tax') ? 'withdraw' : (t === 'refund' || t === 'demo_credit' || t === 'league_entry') ? 'other' : 'game';
 async function refreshHistory() {
   await loadMe();
   const rows = me.ledger.filter(l => histFilter === 'all' || HIST_KIND(l.type) === histFilter);
@@ -541,7 +545,7 @@ async function leagueLeave(id) {
 /* ============================ CHAT ============================ */
 const FAQ = [
   ['How do I deposit?', 'Wallet → Deposit with Crypto: pick an asset (e.g. USDT-BEP20), send the exact amount shown, then claim it with the transaction hash.'],
-  ['How long do withdrawals take?', 'Withdrawals are paid to your crypto wallet after verification and approval, usually within minutes during business hours.'],
+  ['How long do withdrawals take?', 'Withdrawals of 5,000 UGX or more are paid to your crypto wallet automatically once compliance checks pass — usually within minutes. Larger payouts may need a quick identity check first.'],
   ['Is my money safe?', 'Balances are held in the licensed operator account; every transaction is recorded in an auditable ledger.'],
   ['How do I set limits?', 'Wallet → Limits. You can lower your daily limit anytime and self-exclude from 1 day to a year.'],
   ['I forgot my password', 'Contact support via live chat with your registered name — ID verification is required before reset.'],
