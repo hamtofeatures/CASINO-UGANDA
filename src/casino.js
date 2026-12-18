@@ -167,7 +167,8 @@ module.exports = ({ db, post, need, money, balance, canPlay }) => {
       need(r.status === 'live', 'Round already drawn');
       const hold = Array.isArray(b.hold) ? [...new Set(b.hold.filter(i => Number.isInteger(i) && i >= 0 && i < 5))] : [];
       const kept = r.state.cards.filter((_, i) => hold.includes(i));
-      const fresh = r.state.deck.splice(-(5 - kept.length)).map(card52);
+      // splice(-0) removes the whole deck: never draw when all five are held.
+      const fresh = kept.length < 5 ? r.state.deck.splice(-(5 - kept.length)).map(card52) : [];
       const cards = [...kept, ...fresh];
       const mult = pokerMult(cards);
       const payout = Math.min(Math.floor(r.stake * mult), CAP);
