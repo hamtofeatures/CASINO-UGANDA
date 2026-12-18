@@ -130,6 +130,18 @@ test('casino: blackjack deal, stand and double-stake accounting', async t => {
   assert.equal(typeof bal, 'number');
 });
 
+test('casino: poker hold-all-five keeps the dealt hand instead of splicing in the whole deck', async t => {
+  const c = await start(t, 3607, { REAL_MONEY: '0' }), a = await user(c, 7);
+  const deal = await c('/play/poker', { stake: 1000 }, a);
+  assert.ok(deal.id);
+  const draw = await c('/play/poker/draw', { id: deal.id, hold: [0, 1, 2, 3, 4] }, a);
+  assert.equal(draw.cards.length, 5, 'hand must stay five cards');
+  const dealt = new Set(deal.cards);
+  for (const card of draw.cards) assert.ok(dealt.has(card), 'drawn hand must be exactly the dealt cards');
+  assert.equal(typeof draw.payout, 'number');
+  assert.equal((await c('/play/poker/draw', { id: deal.id, hold: [] }, a)).error, 'Round already drawn');
+});
+
 test('greenroom payments: deposits credit once, underpayment reviews, withdrawals hold + 100k verification + tax', async t => {
   const { DatabaseSync } = require('node:sqlite');
   const db = new DatabaseSync(':memory:');
