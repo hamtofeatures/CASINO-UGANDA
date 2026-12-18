@@ -82,6 +82,11 @@
     <section id="tab-cashier" hidden class="px-4 pt-4 space-y-4">
       <div id="treasuryBox" class="gr-card rounded-2xl p-4 text-xs space-y-1"></div>
       <div class="gr-card rounded-2xl p-4 space-y-2">
+        <h2 class="text-sm font-black">Deposit Networks (Open / Close)</h2>
+        <p class="text-[11px] text-emerald-200/70">Every configured network is OPEN by default. Closing one blocks its deposits and withdrawals instantly; players see it greyed out with your note.</p>
+        <div id="netList" class="space-y-2 pt-1"></div>
+      </div>
+      <div class="gr-card rounded-2xl p-4 space-y-2">
         <h2 class="text-sm font-black">Pending Deposits</h2>
         <div id="depQueue" class="space-y-2 text-xs"></div>
       </div>
@@ -214,12 +219,36 @@ async function toggleGame(game, enabled) {
   } catch (e) { toast(e.message); }
 }
 
+async function toggleNetwork(asset, enabled) {
+  try {
+    const note = ($('nn-' + asset)?.value || '').trim();
+    await adm('/admin/gr/network', { asset, enabled, note });
+    toast(`${asset} deposits are now ${enabled ? 'OPEN' : 'CLOSED'}`);
+    loadCashier();
+  } catch (e) { toast(e.message); }
+}
+
 async function loadCashier() {
   const d = await adm('/admin/gr');
   const tr = d.treasury || {};
   $('treasuryBox').innerHTML = `
     <div class="flex justify-between"><span class="text-emerald-200/70">Treasury wallet</span><b class="text-grgold truncate max-w-[200px]">${esc(tr.address || 'Not set')}</b></div>
     <div class="flex justify-between"><span class="text-emerald-200/70">Tax owed to treasury</span><b>${fmt(tr.sweepOwedUgx)} UGX (${tr.taxEvents || 0} events)</b></div>`;
+  $('netList').innerHTML = (d.networks || []).map(n => {
+    const on = !!n.enabled;
+    return `<div class="rounded-xl bg-[#041009] border border-emerald-900 p-2.5 flex flex-col sm:flex-row sm:items-center gap-2">
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-black">${esc(n.asset)}</span>
+          <span class="px-2 py-0.5 rounded-full text-[9px] font-black ${on ? 'bg-emerald-500/20 text-emerald-300' : 'bg-red-500/20 text-red-300'}">${on ? 'OPEN' : 'CLOSED'}</span>
+        </div>
+        <input id="nn-${esc(n.asset)}" value="${esc(n.note || '')}" placeholder="Optional note (e.g. Maintenance)" class="mt-1.5 w-full px-2.5 py-1.5 rounded-lg bg-[#041009] border border-emerald-900 text-[11px]" />
+      </div>
+      <button onclick="toggleNetwork('${esc(n.asset)}', ${!on})" class="px-3.5 py-2 rounded-xl text-[11px] font-black shrink-0 ${on ? 'bg-red-700/90 text-white' : 'gr-green'}">
+        ${on ? 'Close' : 'Open'}
+      </button>
+    </div>`;
+  }).join('') || '<p class="text-emerald-200/50">No networks.</p>';
   $('depQueue').innerHTML = (d.deposits || []).length
     ? d.deposits.map(x => `<div class="rounded-xl bg-[#041009] border border-emerald-900 p-3 flex flex-wrap items-center justify-between gap-2">
         <div>

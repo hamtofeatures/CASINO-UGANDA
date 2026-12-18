@@ -537,6 +537,7 @@ const admin = {
   'GET /admin/gr': () => gr.adminQueue(),
   'POST /admin/gr/deposit': b => gr.resolveDeposit(b.id, b.approve === true),
   'POST /admin/gr/withdraw': b => gr.resolveWithdrawal(b.id, b.approve === true, b.tx),
+  'POST /admin/gr/network': b => gr.setNetwork(b.asset, b.enabled === true, b.note),
   'POST /admin/verify': b => { run('UPDATE users SET verified=1 WHERE id=?', b.user); return { ok: true }; },
   'POST /admin/request': b => {
     const r = get("SELECT * FROM requests WHERE id=? AND status='pending'", b.id);

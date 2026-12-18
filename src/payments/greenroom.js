@@ -94,12 +94,25 @@ CREATE TABLE IF NOT EXISTS gr_deposits(id INTEGER PRIMARY KEY, user INT, asset T
 CREATE TABLE IF NOT EXISTS gr_withdrawals(id INTEGER PRIMARY KEY, user INT, ugx INT, asset TEXT, dest TEXT,
   tax INT DEFAULT 0, taxable INT DEFAULT 0, status TEXT DEFAULT 'review', note TEXT, tx TEXT, at INT);
 CREATE TABLE IF NOT EXISTS gr_scan(asset TEXT PRIMARY KEY, block INT);
-CREATE TABLE IF NOT EXISTS gr_treasury(id INTEGER PRIMARY KEY CHECK(id=1), ugx INT DEFAULT 0, n INT DEFAULT 0)`);
+CREATE TABLE IF NOT EXISTS gr_treasury(id INTEGER PRIMARY KEY CHECK(id=1), ugx INT DEFAULT 0, n INT DEFAULT 0);
+CREATE TABLE IF NOT EXISTS deposit_flags(asset TEXT PRIMARY KEY, enabled INT DEFAULT 1, note TEXT DEFAULT '', updated_at INT DEFAULT 0)`);
   try { db.exec('ALTER TABLE gr_deposits ADD COLUMN addr TEXT'); } catch {} // pre-personal installs
 
   const q = s => db.prepare(s);
   const all = (s, ...a) => db.prepare(s).all(...a);
   const fail = (m, code = 400) => need(false, m, code);
+
+  for (const a of Object.keys(ADDRESS_ENV)) // every network starts OPEN
+    q('INSERT OR IGNORE INTO deposit_flags(asset,enabled,note,updated_at) VALUES(?,1,?,?)').run(a, '', Date.now());
+  const isOpen = a => {
+    const r = q('SELECT enabled FROM deposit_flags WHERE asset=?').get(String(a || ''));
+    return !r || r.enabled !== 0;
+  };
+  const needOpen = a => {
+    if (isOpen(a)) return;
+    const r = q('SELECT note FROM deposit_flags WHERE asset=?').get(String(a || ''));
+    fail(`${a} deposits are temporarily closed${r && r.note ? ': ' + r.note : ''}`, 403);
+  };
 
   const netWinnings = u => Number(q(`SELECT COALESCE(SUM(amount),0) s FROM ledger WHERE user=? AND
     (type='win' OR type LIKE '%\\_win' ESCAPE '\\' OR type IN ('stake','casino_stake','dice_stake','refund','gr_wrefund','league_entry','league_prize'))`).get(u).s);
@@ -116,6 +129,7 @@ CREATE TABLE IF NOT EXISTS gr_treasury(id INTEGER PRIMARY KEY CHECK(id=1), ugx I
     need(live, 'Crypto deposits are off in demo mode', 403);
     canPlay(user);
     need(has(asset), 'Network not available');
+    needOpen(asset);
     // EVM assets prefer the player's own derived address; Solana and shared
     // wallets (xpub unset) fall back to the operator's pinned address.
     const personal = PERSONAL && isEvmAsset(asset) ? userAddr(user) : '';
@@ -306,6 +320,7 @@ CREATE TABLE IF NOT EXISTS gr_treasury(id INTEGER PRIMARY KEY CHECK(id=1), ugx I
     canPlay(user);
     const amount = money(b.amount);
     need(amount >= MIN_WITHDRAWAL_UGX, `Minimum withdrawal is ${MIN_WITHDRAWAL_UGX.toLocaleString()} UGX`);
+    needOpen(b.asset);
     // Withdrawals unlock only after real activity: the account must have
     // funded itself at least once and played at least one wagered round.
     need(q("SELECT 1 FROM ledger WHERE user=? AND type='deposit' AND amount>0 LIMIT 1").get(user), 'Make your first deposit before withdrawing');
@@ -395,6 +410,7 @@ CREATE TABLE IF NOT EXISTS gr_treasury(id INTEGER PRIMARY KEY CHECK(id=1), ugx I
   const adminQueue = () => ({
     deposits: all("SELECT id,user,asset,usd,ugx,status,tx,addr,at FROM gr_deposits WHERE status IN ('waiting','review') ORDER BY id DESC LIMIT 50"),
     withdrawals: all("SELECT id,user,ugx,asset,dest,tax,taxable,status,note,at FROM gr_withdrawals WHERE status='review' ORDER BY id DESC LIMIT 50"),
+    networks: all('SELECT asset, enabled, note, updated_at FROM deposit_flags ORDER BY asset'),
     treasury: {
       address: TREASURY || '',
       sweepOwedUgx: Number(q('SELECT COALESCE(ugx,0) s FROM gr_treasury WHERE id=1').get()?.s || 0),
@@ -439,11 +455,20 @@ CREATE TABLE IF NOT EXISTS gr_treasury(id INTEGER PRIMARY KEY CHECK(id=1), ugx I
     withdrawals: all('SELECT id,asset,ugx,dest,tax,status,tx,at FROM gr_withdrawals WHERE user=? ORDER BY id DESC LIMIT 20', u),
   });
 
+  function setNetwork(asset, enabled, note) {
+    need(ADDRESS_ENV[String(asset || '')], 'Unknown network');
+    q(`INSERT INTO deposit_flags(asset,enabled,note,updated_at) VALUES(?,?,?,?)
+       ON CONFLICT(asset) DO UPDATE SET enabled=excluded.enabled, note=excluded.note, updated_at=excluded.updated_at`)
+      .run(String(asset), enabled ? 1 : 0, String(note || '').trim().slice(0, 140), Date.now());
+    return { ok: true, asset, enabled: !!enabled };
+  }
+
   return {
     get enabled() { return rate > 0 && assets.length > 0; },
     get rate() { return Math.round(rate * 10) / 10; },
     assets: assets.map(a => a.key),
-    config: { minDepositUsd: MIN_DEPOSIT_USD, minWithdrawalUgx: MIN_WITHDRAWAL_UGX, verifyThreshold: VERIFY_THRESHOLD, taxPct: TAX_PCT, autoDetect: AUTO_DETECT, autoWithdrawals: !!HOT_KEY && !!HOT_ADDR, personalAddresses: !!PERSONAL, treasuryAddress: TREASURY || '' },
-    createDeposit, claimDeposit, requestWithdrawal, settleWithdrawal, adminQueue, resolveDeposit, resolveWithdrawal, mine, autoDetect, userAddr,
+    get config() { return { minDepositUsd: MIN_DEPOSIT_USD, minWithdrawalUgx: MIN_WITHDRAWAL_UGX, verifyThreshold: VERIFY_THRESHOLD, taxPct: TAX_PCT, autoDetect: AUTO_DETECT, autoWithdrawals: !!HOT_KEY && !!HOT_ADDR, personalAddresses: !!PERSONAL, treasuryAddress: TREASURY || '',
+      flags: Object.fromEntries(all('SELECT asset, enabled, note FROM deposit_flags').map(r => [r.asset, { enabled: !!r.enabled, note: r.note || '' }])) }; },
+    createDeposit, claimDeposit, requestWithdrawal, settleWithdrawal, adminQueue, resolveDeposit, resolveWithdrawal, mine, autoDetect, userAddr, setNetwork,
   };
 };
