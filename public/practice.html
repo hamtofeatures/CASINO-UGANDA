@@ -2,9 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Uganda Arena — AgroTrade HUD Casino &amp; 6-Game Hub</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Uganda Arena — 3D Casino Games Lobby</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
@@ -14,1327 +15,1992 @@
         extend: {
           fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
           colors: {
-            obsidian: '#0a0c10',
-            charcoal: '#0f1218',
-            cardDark: '#15171c',
-            emeraldHud: '#10b981',
-            goldHud: '#f59e0b',
-            violetHud: '#8b5cf6'
+            obsidian: '#07090d',
+            felt: '#063d2c',
+            gold: '#f5b727',
+            emeraldHud: '#10b981'
           }
         }
       }
     };
   </script>
   <style>
+    :root {
+      --bg: #07090d;
+      --surface: #10141c;
+      --surface-2: #161c26;
+      --line: rgba(148, 163, 184, 0.14);
+      --gold: #fbbf24;
+      --gold-deep: #d97706;
+      --em: #10b981;
+      --em-bright: #34d399;
+    }
+
     * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
     body {
-      background:
-        radial-gradient(circle at 50% 10%, rgba(16, 185, 129, 0.09), transparent 45%),
-        radial-gradient(circle at 85% 28%, rgba(245, 158, 11, 0.08), transparent 42%),
-        #0a0c10;
-      color: #f8fafc;
       font-family: 'Inter', system-ui, sans-serif;
-      -webkit-tap-highlight-color: transparent;
-      margin: 0;
-    }
-
-    /* Desktop mobile-first phone frame */
-    .phone-shell {
-      width: 100%;
+      background:
+        radial-gradient(ellipse 90% 55% at 50% -10%, rgba(16, 185, 129, 0.16), transparent 65%),
+        radial-gradient(ellipse 60% 45% at 85% 20%, rgba(245, 183, 39, 0.11), transparent 60%),
+        var(--bg);
+      color: #f8fafc;
       min-height: 100vh;
-      background: #0a0c10;
-      position: relative;
-      display: flex;
-      flex-direction: column;
-    }
-    @media (min-width: 640px) {
-      .desktop-stage {
-        min-height: 100vh;
-        padding: 18px 16px;
-        display: flex;
-        align-items: flex-start;
-        justify-content: center;
-      }
-      .phone-shell {
-        max-width: 430px;
-        min-height: 850px;
-        border-radius: 36px;
-        border: 1px solid rgba(148, 163, 184, 0.18);
-        box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(16, 185, 129, 0.12);
-        overflow: hidden;
-      }
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
     }
 
-    .hud-card {
-      background: linear-gradient(165deg, rgba(24, 28, 38, 0.94) 0%, rgba(18, 21, 28, 0.98) 100%);
-      border: 1px solid rgba(148, 163, 184, 0.14);
+    .gold-crest {
+      background: linear-gradient(145deg, #fde68a 0%, #f59e0b 55%, #b45309 100%);
+      color: #090b10;
+      box-shadow: 0 6px 20px rgba(245, 158, 11, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.55);
     }
 
-    .warm-glow-card {
-      background:
-        radial-gradient(circle at 50% 100%, rgba(245, 158, 11, 0.24), transparent 72%),
-        linear-gradient(165deg, rgba(28, 24, 19, 0.96) 0%, rgba(18, 21, 28, 0.98) 100%);
-      border: 1px solid rgba(245, 158, 11, 0.28);
-    }
-
-    .emerald-glow-card {
-      background:
-        radial-gradient(circle at 50% 100%, rgba(16, 185, 129, 0.24), transparent 72%),
-        linear-gradient(165deg, rgba(16, 30, 26, 0.96) 0%, rgba(18, 21, 28, 0.98) 100%);
-      border: 1px solid rgba(16, 185, 129, 0.28);
-    }
-
-    .gold-btn {
-      background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 65%, #d97706 100%);
+    .gold-cta {
+      background: linear-gradient(135deg, #fde047 0%, #f59e0b 65%, #d97706 100%);
       color: #0a0c10;
-      transition: transform 0.14s ease, filter 0.14s ease;
+      box-shadow: 0 8px 24px rgba(245, 158, 11, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+      transition: transform 0.16s ease, filter 0.16s ease;
     }
-    .gold-btn:active { transform: scale(0.97); }
+    .gold-cta:hover { filter: brightness(1.06); transform: translateY(-1px); }
+    .gold-cta:active { transform: scale(0.97); }
 
-    .emerald-btn {
-      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-      color: #05130d;
-      transition: transform 0.14s ease, filter 0.14s ease;
+    .emerald-cta {
+      background: linear-gradient(135deg, #34d399 0%, #10b981 65%, #047857 100%);
+      color: #041d15;
+      box-shadow: 0 8px 24px rgba(16, 185, 129, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+      transition: transform 0.16s ease, filter 0.16s ease;
     }
-    .emerald-btn:active { transform: scale(0.97); }
+    .emerald-cta:hover { filter: brightness(1.06); transform: translateY(-1px); }
+    .emerald-cta:active { transform: scale(0.97); }
 
-    .nav-item.active .nav-pill-bg {
-      background: rgba(16, 185, 129, 0.16);
-      border: 1px solid rgba(52, 211, 153, 0.7);
-      color: #34d399;
-      box-shadow: 0 0 18px rgba(16, 185, 129, 0.35), inset 0 0 10px rgba(16, 185, 129, 0.12);
+    .stage-shell {
+      position: relative;
+      background:
+        radial-gradient(circle at 50% 42%, rgba(16, 185, 129, 0.18), rgba(7, 9, 13, 0.92) 72%),
+        linear-gradient(180deg, #0d131c 0%, #090c12 100%);
+      border: 1px solid rgba(251, 191, 36, 0.22);
+      box-shadow: 0 28px 64px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
     }
-    .nav-item.active span.nav-label {
-      color: #34d399;
-      font-weight: 800;
+
+    #hero-canvas-wrap canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+      cursor: grab;
+      touch-action: none;
+    }
+    #hero-canvas-wrap canvas:active { cursor: grabbing; }
+
+    /* Tactile 3D-tilting game cards */
+    .game-card {
+      position: relative;
+      background:
+        linear-gradient(160deg, rgba(22, 28, 38, 0.96) 0%, rgba(12, 16, 23, 0.98) 100%);
+      border: 1px solid var(--line);
+      transform-style: preserve-3d;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .game-card:hover {
+      border-color: rgba(251, 191, 36, 0.55);
+      box-shadow: 0 18px 38px rgba(0, 0, 0, 0.55), 0 0 24px rgba(245, 183, 39, 0.12);
+    }
+    .game-card.selected {
+      border-color: #fbbf24;
+      background:
+        radial-gradient(circle at 85% 15%, rgba(245, 183, 39, 0.14), transparent 55%),
+        linear-gradient(160deg, rgba(20, 36, 32, 0.96) 0%, rgba(12, 16, 23, 0.98) 100%);
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(251, 191, 36, 0.35), 0 0 28px rgba(16, 185, 129, 0.16);
+    }
+
+    .card-badge-3d {
+      box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.18);
     }
 
     .playing-card {
-      background: linear-gradient(160deg, #ffffff 0%, #f1f5f9 100%);
+      background: linear-gradient(165deg, #ffffff 0%, #eef2f6 100%);
       color: #0f172a;
-      transition: transform 0.14s ease;
+      box-shadow: 0 8px 18px rgba(0, 0, 0, 0.45);
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
     }
-    .playing-card.red-suit { color: #dc2626; }
+    .playing-card.red { color: #dc2626; }
     .playing-card.playable {
       border: 2px solid #fbbf24;
-      box-shadow: 0 6px 16px rgba(245, 158, 11, 0.35);
+      box-shadow: 0 8px 20px rgba(245, 158, 11, 0.35);
       cursor: pointer;
     }
-    .playing-card.playable:hover { transform: translateY(-4px); }
+    .playing-card.playable:hover {
+      transform: translateY(-6px) scale(1.03);
+    }
+
+    .felt-surface {
+      background:
+        radial-gradient(circle at 50% 30%, rgba(16, 185, 129, 0.28), rgba(4, 47, 34, 0.92) 70%),
+        #052e22;
+      border: 1px solid rgba(251, 191, 36, 0.28);
+      box-shadow: inset 0 4px 24px rgba(0, 0, 0, 0.55);
+    }
+
+    .wood-board {
+      background: linear-gradient(155deg, #3b2314 0%, #24140a 55%, #160c06 100%);
+      border: 2px solid rgba(251, 191, 36, 0.42);
+      box-shadow: inset 0 2px 16px rgba(0, 0, 0, 0.72), 0 16px 36px rgba(0, 0, 0, 0.55);
+    }
 
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: translateY(10px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .pop-in { animation: popIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .pop-in, .game-card, .gold-cta, .emerald-cta { animation: none !important; transition: none !important; }
+    }
+  
+    /* === UPGRADED FULL 3D CASINO GAME TABLES === */
+    .arena-table {
+      background:
+        radial-gradient(ellipse 80% 60% at 50% 42%, rgba(16, 185, 129, 0.24), rgba(4, 34, 24, 0.96) 72%),
+        linear-gradient(180deg, #062a1e 0%, #031912 100%);
+      border: 2px solid rgba(251, 191, 36, 0.34);
+      box-shadow: inset 0 6px 36px rgba(0, 0, 0, 0.72), 0 20px 50px rgba(0, 0, 0, 0.65);
+    }
+    .seat-pill {
+      background: linear-gradient(160deg, rgba(20, 26, 36, 0.96), rgba(10, 14, 20, 0.96));
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+    }
+    .seat-pill.active-turn {
+      border-color: #fbbf24;
+      box-shadow: 0 0 18px rgba(245, 183, 39, 0.25), 0 6px 16px rgba(0, 0, 0, 0.4);
+    }
+    .pot-chip {
+      background: linear-gradient(145deg, rgba(251, 191, 36, 0.2), rgba(180, 83, 9, 0.25));
+      border: 1px solid rgba(251, 191, 36, 0.55);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    }
+
+    /* 3D Matatu Fan & Stacked Deck */
+    .deck-stack {
+      background:
+        repeating-linear-gradient(45deg, rgba(251, 191, 36, 0.16) 0 4px, transparent 4px 9px),
+        linear-gradient(145deg, #0b3b2c 0%, #051f17 100%);
+      border: 2px solid rgba(251, 191, 36, 0.68);
+      box-shadow:
+        -3px 4px 0 #1e293b,
+        -6px 8px 0 #064e3b,
+        -9px 12px 0 #0f172a,
+        0 18px 28px rgba(0, 0, 0, 0.6);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .deck-stack:hover { transform: translateY(-3px); }
+    .deck-stack:active { transform: translateY(1px); }
+
+    .mat-fan {
+      perspective: 900px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-end;
+      padding: 14px 8px 4px;
+      min-height: 132px;
+      overflow-x: auto;
+    }
+    .mat-card-3d {
+      transform-origin: 50% 115%;
+      margin-left: -14px;
+      box-shadow: -4px 8px 18px rgba(0, 0, 0, 0.52);
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, border-color 0.18s ease;
+    }
+    .mat-card-3d:first-child { margin-left: 0; }
+    .mat-card-3d.playable:hover {
+      transform: translateY(-18px) rotate(0deg) scale(1.09) !important;
+      z-index: 40 !important;
+      box-shadow: 0 18px 28px rgba(245, 183, 39, 0.38);
+    }
+
+    /* 3D Omweso carved pits & spherical seeds */
+    .omw-pit-3d {
+      background: radial-gradient(circle at 32% 28%, #4d2e1b 0%, #1d1008 70%, #090503 100%);
+      box-shadow:
+        inset 0 6px 12px rgba(0, 0, 0, 0.88),
+        inset 0 -2px 4px rgba(251, 191, 36, 0.12),
+        0 1px 0 rgba(255, 255, 255, 0.08);
+      transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .omw-pit-3d.clickable:hover {
+      transform: scale(1.06);
+      border-color: #fbbf24;
+      box-shadow: inset 0 5px 10px rgba(0, 0, 0, 0.8), 0 0 14px rgba(251, 191, 36, 0.45);
+    }
+    .omw-pit-3d.captured-flash {
+      border-color: #34d399;
+      box-shadow: inset 0 4px 10px rgba(0, 0, 0, 0.7), 0 0 18px rgba(16, 185, 129, 0.8);
+    }
+    .omw-seed-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 9999px;
+      box-shadow: inset -1.5px -1.5px 2px rgba(0, 0, 0, 0.55), 0 1px 2px rgba(0, 0, 0, 0.7);
+    }
+    .omw-seed-gold {
+      background: radial-gradient(circle at 30% 30%, #fef08a 0%, #f59e0b 55%, #78350f 100%);
+    }
+    .omw-seed-em {
+      background: radial-gradient(circle at 30% 30%, #a7f3d0 0%, #10b981 55%, #064e3b 100%);
+    }
+
+    /* 3D Drafts glossy discs */
+    .disc-3d {
+      width: 76%;
+      height: 76%;
+      border-radius: 9999px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow:
+        0 5px 0 rgba(0, 0, 0, 0.55),
+        0 8px 12px rgba(0, 0, 0, 0.55),
+        inset 0 2px 3px rgba(255, 255, 255, 0.42),
+        inset 0 -3px 5px rgba(0, 0, 0, 0.35);
+      transition: transform 0.14s ease;
+    }
+    .disc-em { background: radial-gradient(circle at 32% 28%, #6ee7b7 0%, #10b981 55%, #047857 100%); border: 2px solid #d1fae5; }
+    .disc-red { background: radial-gradient(circle at 32% 28%, #fca5a5 0%, #ef4444 55%, #991b1b 100%); border: 2px solid #fee2e2; }
+    .disc-king { border-color: #fde047 !important; box-shadow: 0 5px 0 #b45309, 0 9px 16px rgba(245, 158, 11, 0.45), inset 0 2px 4px rgba(255, 255, 255, 0.55); }
+
+    /* 3D Board tilt */
+    .board-3d-frame {
+      background: linear-gradient(155deg, #4b2b18 0%, #2b170b 55%, #160b04 100%);
+      border: 3px solid rgba(251, 191, 36, 0.48);
+      box-shadow:
+        0 18px 34px rgba(0, 0, 0, 0.72),
+        inset 0 2px 0 rgba(255, 255, 255, 0.12),
+        inset 0 -4px 12px rgba(0, 0, 0, 0.7);
+      transform: perspective(900px) rotateX(8deg);
+    }
+
+    /* 3D CSS Ludo Cube */
+    .die-scene { perspective: 500px; width: 68px; height: 68px; }
+    .die-cube {
+      width: 100%; height: 100%;
+      position: relative;
+      transform-style: preserve-3d;
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .die-face {
+      position: absolute;
+      inset: 0;
+      border-radius: 14px;
+      background: linear-gradient(145deg, #fffdf5 0%, #f3e8c8 100%);
+      border: 2px solid #d97706;
+      box-shadow: inset 0 0 12px rgba(180, 83, 9, 0.18);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      padding: 9px;
+      gap: 2px;
+      backface-visibility: hidden;
+    }
+    .die-pip {
+      width: 11px; height: 11px;
+      border-radius: 9999px;
+      margin: auto;
+      background: radial-gradient(circle at 30% 30%, #334155, #090b10);
+      box-shadow: inset 0 1px 2px rgba(0,0,0,0.6);
+    }
+    .die-pip.em { background: radial-gradient(circle at 30% 30%, #34d399, #065f46); }
+    .df-1 { transform: translateZ(34px); }
+    .df-6 { transform: rotateY(180deg) translateZ(34px); }
+    .df-2 { transform: rotateY(90deg) translateZ(34px); }
+    .df-5 { transform: rotateY(-90deg) translateZ(34px); }
+    .df-3 { transform: rotateX(90deg) translateZ(34px); }
+    .df-4 { transform: rotateX(-90deg) translateZ(34px); }
+
+    .token-3d {
+      width: 14px; height: 14px;
+      border-radius: 9999px;
+      box-shadow: 0 3px 0 rgba(0,0,0,0.55), 0 5px 8px rgba(0,0,0,0.5), inset 0 2px 3px rgba(255,255,255,0.6);
+    }
+    .token-em { background: radial-gradient(circle at 30% 30%, #a7f3d0, #059669); border: 1.5px solid #ecfdf5; }
+    .token-red { background: radial-gradient(circle at 30% 30%, #fecaca, #dc2626); border: 1.5px solid #fef2f2; }
+  
   </style>
 </head>
-<body>
-  <div class="desktop-stage">
-    <div class="phone-shell">
+<body class="antialiased selection:bg-amber-400/30 selection:text-amber-100">
 
-      <!-- Toast Notification -->
-      <div id="hud-toast" class="hidden fixed sm:absolute top-16 left-1/2 -translate-x-1/2 z-50 w-[90%] max-w-[360px] rounded-2xl bg-[#15171c]/95 border border-amber-400/50 px-3.5 py-2.5 text-xs font-bold text-amber-300 text-center shadow-2xl"></div>
+  <!-- Toast -->
+  <div id="toast" role="status" aria-live="polite"
+    class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-[60] max-w-[90vw] px-4 py-2 rounded-full bg-[#121720] border border-amber-400/55 text-xs font-bold text-amber-200 shadow-2xl whitespace-nowrap"></div>
 
-      <!-- ==================== 1. TOP STATUS STRIP & MODE HEADER ==================== -->
-      <div id="mode-banner" class="w-full bg-gradient-to-r from-emerald-950/90 via-[#15171c] to-amber-950/90 border-b border-slate-800 px-3.5 py-1.5 flex items-center justify-between text-[11px] font-bold text-emerald-300 shrink-0">
-        <span id="mode-banner-text" class="truncate">Casino Practice HUD &bull; 10% Rake / 90% Payout</span>
-        <button type="button" onclick="toggleModeBanner()" class="ml-2 px-2 py-0.5 rounded bg-slate-800/90 text-amber-300 hover:text-white cursor-pointer shrink-0">
-          Mode
+  <!-- Minimal Casino Header -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-[#07090d]/92">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <button type="button" id="btn-logo" class="flex items-center gap-3 text-left shrink-0 cursor-pointer">
+        <span class="gold-crest w-9 h-9 rounded-xl flex items-center justify-center font-black text-sm tracking-tight">UA</span>
+        <span class="leading-tight">
+          <span class="block text-sm sm:text-base font-black tracking-wide text-white">UGANDA ARENA</span>
+          <span class="block text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-400">3D Games Lobby</span>
+        </span>
+      </button>
+
+      <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        <div class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-[#11161f] border border-slate-700/80">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span id="header-credits" class="text-xs sm:text-sm font-extrabold text-white tabular-nums">— UGX</span>
+        </div>
+        <a href="/" class="px-2.5 py-1.5 rounded-full bg-[#11161f] hover:bg-slate-800 border border-slate-700/80 text-xs font-bold text-amber-300 cursor-pointer transition">
+          Wallet &amp; Matches
+        </a>
+        <button type="button" id="btn-sound" aria-label="Toggle sound"
+          class="px-2.5 py-1.5 rounded-full bg-[#11161f] hover:bg-slate-800 border border-slate-700/80 text-xs font-bold text-slate-200 cursor-pointer transition">
+          Sound: On
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Auth Gate (real account required before playing) -->
+  <div id="auth-gate" class="hidden fixed inset-0 z-[55] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-3xl bg-[#0b0f16] border border-amber-400/40 shadow-2xl p-6 pop-in">
+      <div class="flex items-center gap-3 mb-4">
+        <span class="gold-crest w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm">UA</span>
+        <div>
+          <div class="text-base font-black text-white leading-tight">Sign in to play</div>
+          <div id="auth-mode-note" class="text-[11px] font-semibold text-emerald-400">Real UGX balance · 18+ only</div>
+        </div>
+      </div>
+      <div class="flex gap-1.5 mb-4 bg-[#0e131b] border border-slate-800 p-1 rounded-full">
+        <button type="button" id="auth-tab-login" class="flex-1 py-1.5 rounded-full text-xs font-extrabold bg-amber-400 text-slate-950 cursor-pointer">Log in</button>
+        <button type="button" id="auth-tab-reg" class="flex-1 py-1.5 rounded-full text-xs font-extrabold text-slate-400 hover:text-white cursor-pointer">Create account</button>
+      </div>
+      <div class="space-y-3">
+        <input id="auth-phone" type="tel" inputmode="tel" placeholder="+256712345678" autocomplete="tel"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-[#11161f] border border-slate-700 text-sm font-semibold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none" />
+        <input id="auth-pass" type="password" placeholder="Password (8+ characters)" autocomplete="current-password"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-[#11161f] border border-slate-700 text-sm font-semibold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none" />
+        <div id="auth-dob-wrap" class="hidden">
+          <input id="auth-dob" type="date" aria-label="Date of birth"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-[#11161f] border border-slate-700 text-sm font-semibold text-white focus:border-amber-400 focus:outline-none" />
+          <p class="text-[10px] text-slate-500 mt-1">You must be 18 or older to play.</p>
+        </div>
+        <p id="auth-err" class="hidden text-[11px] font-bold text-red-300"></p>
+        <button type="button" id="auth-submit" class="gold-cta w-full py-3 rounded-2xl text-sm font-black cursor-pointer">Log in</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Games Dashboard -->
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-7 space-y-6">
+
+    <!-- 3D Featured Game Stage -->
+    <section class="stage-shell rounded-3xl overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+      <!-- 3D Viewport -->
+      <div class="lg:col-span-7 relative min-h-[260px] sm:min-h-[340px] lg:min-h-[380px]">
+        <div id="hero-canvas-wrap" class="absolute inset-0"></div>
+        <!-- Fallback label if WebGL disabled -->
+        <div id="webgl-fallback" class="hidden absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
+          <div id="fallback-icon" class="text-6xl mb-3">🃏</div>
+          <div id="fallback-label" class="text-lg font-black text-amber-300">Matatu 3D Table</div>
+        </div>
+        <!-- Top-left floating pill -->
+        <div class="absolute top-4 left-4 flex items-center gap-2 pointer-events-none">
+          <span class="px-2.5 py-1 rounded-full bg-black/55 border border-emerald-400/40 text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
+            Interactive 3D
+          </span>
+          <span class="hidden sm:inline-block px-2.5 py-1 rounded-full bg-black/45 border border-white/10 text-[10px] font-semibold text-slate-300">
+            Drag to rotate
+          </span>
+        </div>
+        <!-- Camera reset -->
+        <button type="button" id="btn-reset-view"
+          class="absolute bottom-4 right-4 px-3 py-1.5 rounded-full bg-black/55 hover:bg-black/75 border border-white/15 text-[11px] font-bold text-slate-200 cursor-pointer transition">
+          Reset View
         </button>
       </div>
 
-      <header class="px-3.5 pt-2.5 pb-2 bg-[#0a0c10] border-b border-slate-800/80 space-y-2 shrink-0">
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2 min-w-0">
-            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#0e5c43] to-[#064e3b] border border-emerald-400/40 flex items-center justify-center font-black text-sm text-[#a7f3d0] shrink-0">
-              UA
-            </div>
-            <div class="min-w-0">
-              <div class="flex items-center gap-1.5">
-                <span class="text-sm font-black tracking-tight text-white truncate">UGANDA ARENA</span>
-                <span class="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-[9px] font-black text-amber-300 shrink-0">18+</span>
-                <span id="header-kyc-badge" class="px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-500/40 text-[9px] font-extrabold text-amber-300 shrink-0">KYC Pending</span>
-              </div>
-              <div id="header-bal-pnl" class="text-[11px] font-bold text-emerald-400 tabular-nums truncate">
-                1,000,000 UGX &bull; +0 PnL
-              </div>
+      <!-- Selected Game Launch Panel -->
+      <div class="lg:col-span-5 p-5 sm:p-7 flex flex-col justify-between gap-5 border-t lg:border-t-0 lg:border-l border-slate-800/80 bg-[#0b0f16]/85">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span id="feat-cat" class="px-2.5 py-1 rounded-full bg-amber-400/15 border border-amber-400/40 text-[10px] font-extrabold uppercase tracking-widest text-amber-300">
+              Card Game
+            </span>
+            <span id="feat-pace" class="text-[11px] font-bold text-slate-400">Fast · ~2 min</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <span id="feat-icon" class="w-12 h-12 rounded-2xl bg-[#151c27] border border-amber-400/30 flex items-center justify-center text-2xl shrink-0 card-badge-3d">🃏</span>
+            <div>
+              <h1 id="feat-title" class="text-2xl sm:text-3xl font-black tracking-tight text-white">Matatu</h1>
+              <p id="feat-sub" class="text-xs sm:text-sm font-medium text-emerald-400">Match suit or rank · First to empty hand wins</p>
             </div>
           </div>
-
-          <!-- Quick Triggers: Wallet & More -->
-          <div class="flex items-center gap-1.5 shrink-0">
-            <a href="/" class="px-2.5 py-1.5 rounded-xl bg-[#15171c] hover:bg-slate-800 border border-slate-700 text-[10px] font-extrabold text-slate-300 cursor-pointer">
-              &larr; App
-            </a>
-            <button type="button" onclick="switchHudTab('wallet')" class="px-2.5 py-1.5 rounded-xl bg-[#15171c] hover:bg-slate-800 border border-amber-400/40 text-[10px] font-extrabold text-amber-300 cursor-pointer">
-              Cashier
-            </button>
-            <button type="button" onclick="switchHudTab('more')" class="px-2.5 py-1.5 rounded-xl bg-[#15171c] hover:bg-slate-800 border border-emerald-500/40 text-[10px] font-extrabold text-emerald-300 cursor-pointer">
-              RG &amp; Terms
-            </button>
-          </div>
+          <p id="feat-desc" class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+            Uganda’s favourite fast card duel. Stack +2 and +3 cards, play 7 for a bonus turn, and drop an Ace to switch suits.
+          </p>
         </div>
-      </header>
 
-      <!-- ==================== SCROLLABLE VIEWPORT ==================== -->
-      <main id="hud-main" class="flex-1 overflow-y-auto no-scrollbar px-3.5 pb-24 pt-3 space-y-4">
-
-        <!-- ==================== TAB 1: HOME ==================== -->
-        <section id="view-home" class="space-y-4">
-          <div class="relative flex flex-col items-center justify-center py-2">
-            <canvas id="ring-canvas" width="320" height="205" class="w-[300px] h-[192px] block"></canvas>
-            <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-4 text-center">
-              <div class="flex items-center gap-1.5 pointer-events-auto">
-                <span id="home-balance-val" class="text-2xl font-black tracking-tight text-white tabular-nums">
-                  1,000,000 UGX
-                </span>
-                <button type="button" onclick="quickTopUp(25000)" title="Quick +25,000 UGX" class="w-6 h-6 rounded-full gold-btn font-black text-sm flex items-center justify-center shadow-lg cursor-pointer leading-none">
-                  +
-                </button>
-              </div>
-              <div class="text-[11px] font-semibold text-slate-400 mt-0.5">UGX Casino Wallet</div>
-              <div id="home-pnl-pill" class="mt-1.5 px-3 py-0.5 rounded-full bg-[#15171c] border border-emerald-500/40 text-[11px] font-extrabold text-emerald-400 tabular-nums">
-                +0 UGX PnL
-              </div>
+        <div class="space-y-3.5">
+          <!-- Simple Stake Picker -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-[11px] font-bold">
+              <span class="uppercase tracking-wider text-slate-400">Table Stake (Demo)</span>
+              <span id="stake-payout-text" class="text-emerald-400 tabular-nums">Win: 1,800 UGX</span>
+            </div>
+            <div class="grid grid-cols-4 gap-2" id="stake-pills">
+              <button type="button" data-stake="0" class="stake-pill py-2 rounded-xl border border-slate-700 bg-[#121720] text-xs font-extrabold text-slate-300 cursor-pointer transition">Free</button>
+              <button type="button" data-stake="1000" class="stake-pill py-2 rounded-xl border border-amber-400 bg-amber-400/20 text-xs font-extrabold text-amber-200 cursor-pointer transition">1,000</button>
+              <button type="button" data-stake="2000" class="stake-pill py-2 rounded-xl border border-slate-700 bg-[#121720] text-xs font-extrabold text-slate-300 cursor-pointer transition">2,000</button>
+              <button type="button" data-stake="5000" class="stake-pill py-2 rounded-xl border border-slate-700 bg-[#121720] text-xs font-extrabold text-slate-300 cursor-pointer transition">5,000</button>
             </div>
           </div>
 
-          <div class="flex gap-3 overflow-x-auto no-scrollbar pb-1">
-            <button type="button" onclick="switchHudTab('games')" class="warm-glow-card w-[188px] shrink-0 rounded-2xl p-3.5 text-left cursor-pointer">
-              <div class="flex items-center justify-between text-[11px] font-extrabold tracking-wider text-amber-300 uppercase">
-                <span>MATATU &amp; OMWESO</span>
-                <span>&#9824;</span>
-              </div>
-              <div class="text-lg font-black text-amber-200 tabular-nums mt-2">90% Pot</div>
-              <div class="text-[11px] text-slate-400 mt-1">10% rake &bull; 1v1 duels</div>
-            </button>
+          <button type="button" id="btn-launch-featured" class="gold-cta w-full py-3.5 rounded-2xl text-sm sm:text-base font-black tracking-wide cursor-pointer flex items-center justify-center gap-2">
+            <span>Play Matatu</span>
+            <span aria-hidden="true">→</span>
+          </button>
+        </div>
+      </div>
+    </section>
 
-            <button type="button" onclick="switchHudTab('wallet')" class="emerald-glow-card w-[188px] shrink-0 rounded-2xl p-3.5 text-left cursor-pointer">
-              <div class="flex items-center justify-between text-[11px] font-extrabold tracking-wider text-emerald-300 uppercase">
-                <span>CRYPTO CREDITED</span>
-                <span>&#9670;</span>
-              </div>
-              <div id="home-crypto-card-val" class="text-lg font-black text-white tabular-nums mt-2">0 UGX</div>
-              <div class="text-[11px] text-slate-400 mt-1">AgroTrade Rail</div>
-            </button>
-          </div>
-
-          <div class="space-y-2.5">
-            <div class="hud-card rounded-2xl px-4 py-3 flex items-center justify-between">
-              <div>
-                <div class="text-sm font-extrabold text-white">Available cash</div>
-                <div class="text-xs text-slate-400">Instant UGX &amp; crypto settlement</div>
-              </div>
-              <div class="text-right">
-                <div id="home-avail-cash" class="text-sm font-black text-emerald-400 tabular-nums">1,000,000 UGX</div>
-                <div id="home-kyc-sub" class="text-[11px] font-bold text-amber-300">KYC Pending</div>
-              </div>
-            </div>
-
-            <div class="hud-card rounded-2xl px-4 py-3 flex items-center justify-between">
-              <div>
-                <div class="text-sm font-extrabold text-white">In active stakes</div>
-                <div id="home-active-stakes-sub" class="text-xs text-slate-400">0 active rounds</div>
-              </div>
-              <div id="home-active-stakes-val" class="text-sm font-black text-amber-300 tabular-nums">0 UGX</div>
-            </div>
-          </div>
-
-          <!-- Quick Stake & Launch Bar -->
-          <div class="hud-card rounded-2xl p-3.5 space-y-2.5 border border-amber-500/30">
-            <div class="flex items-center justify-between text-[11px] font-extrabold text-slate-300">
-              <span>QUICK STAKE TIER</span>
-              <span id="home-stake-rule" class="text-emerald-400 tabular-nums">Pot 2,000 &bull; Rake 200 &bull; Win 1,800</span>
-            </div>
-            <div class="grid grid-cols-4 gap-1.5">
-              <button type="button" onclick="setStakeTier(0)" data-stake-pill="0" class="stake-pill py-1.5 rounded-xl border border-slate-700 bg-[#0a0c10] text-[11px] font-extrabold text-slate-300 cursor-pointer">Free</button>
-              <button type="button" onclick="setStakeTier(1000)" data-stake-pill="1000" class="stake-pill py-1.5 rounded-xl border border-amber-400 bg-amber-500/20 text-[11px] font-extrabold text-amber-300 cursor-pointer">1,000</button>
-              <button type="button" onclick="setStakeTier(2000)" data-stake-pill="2000" class="stake-pill py-1.5 rounded-xl border border-slate-700 bg-[#0a0c10] text-[11px] font-extrabold text-slate-300 cursor-pointer">2,000</button>
-              <button type="button" onclick="setStakeTier(5000)" data-stake-pill="5000" class="stake-pill py-1.5 rounded-xl border border-slate-700 bg-[#0a0c10] text-[11px] font-extrabold text-slate-300 cursor-pointer">5,000</button>
-            </div>
-            <div class="grid grid-cols-3 gap-2 pt-1">
-              <button type="button" onclick="openMatchModal('matatu')" class="py-2 rounded-xl gold-btn text-xs font-black cursor-pointer">Matatu</button>
-              <button type="button" onclick="openMatchModal('omweso')" class="py-2 rounded-xl emerald-btn text-xs font-black cursor-pointer">Omweso</button>
-              <button type="button" onclick="switchHudTab('games')" class="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-extrabold text-white cursor-pointer">All 6 &rarr;</button>
-            </div>
-          </div>
-        </section>
-
-        <!-- ==================== TAB 2: TRADE / PLAY (6 GAMES + CRASH) ==================== -->
-        <section id="view-games" class="hidden space-y-4">
-          <!-- Interactive Crash Multiplier & Cash-Out -->
-          <div class="hud-card rounded-2xl p-3.5 border border-emerald-500/35 space-y-2.5">
-            <div class="flex items-center justify-between">
-              <div>
-                <span class="text-[10px] font-black uppercase tracking-widest text-amber-400">Live Crash Round</span>
-                <div class="text-sm font-black text-white">Kampala Crash (10% Rake / 90% Payout)</div>
-              </div>
-              <div id="crash-multiplier-readout" class="text-2xl font-black text-emerald-400 tabular-nums">1.00x</div>
-            </div>
-
-            <div class="flex items-center gap-2">
-              <label for="crash-bet-input" class="text-xs font-bold text-slate-400 shrink-0">Stake:</label>
-              <input id="crash-bet-input" type="number" step="1000" min="1000" value="5000" class="w-full rounded-xl bg-[#0a0c10] border border-slate-700 px-3 py-1.5 text-xs font-extrabold text-white tabular-nums focus:outline-none focus:border-emerald-400" />
-            </div>
-
-            <div class="grid grid-cols-2 gap-2">
-              <button type="button" id="btn-crash-start" onclick="startCrashRound()" class="py-2 rounded-xl emerald-btn text-xs font-black cursor-pointer">
-                Launch Bet
-              </button>
-              <button type="button" id="btn-crash-cashout" onclick="cashOutCrash()" disabled class="py-2 rounded-xl gold-btn text-xs font-black cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
-                Cash Out (90%)
-              </button>
-            </div>
-            <p id="crash-status-msg" class="text-[11px] text-slate-400">Launch to climb multiplier; cash out before crash.</p>
-          </div>
-
-          <!-- Stake Tier Selector -->
-          <div class="hud-card rounded-2xl p-3">
-            <div class="flex items-center justify-between text-[11px] font-bold text-slate-400 mb-2">
-              <span>1V1 STAKE (10% RAKE / 90% WIN)</span>
-              <span id="games-stake-payout-preview" class="text-emerald-400 tabular-nums">Win: +1,800 UGX</span>
-            </div>
-            <div class="grid grid-cols-4 gap-1.5">
-              <button type="button" onclick="setStakeTier(0)" data-stake-pill="0" class="stake-pill py-1.5 rounded-xl border border-slate-700 bg-[#0a0c10] text-[11px] font-extrabold text-slate-300 cursor-pointer">Free</button>
-              <button type="button" onclick="setStakeTier(1000)" data-stake-pill="1000" class="stake-pill py-1.5 rounded-xl border border-amber-400 bg-amber-500/20 text-[11px] font-extrabold text-amber-300 cursor-pointer">1,000</button>
-              <button type="button" onclick="setStakeTier(2000)" data-stake-pill="2000" class="stake-pill py-1.5 rounded-xl border border-slate-700 bg-[#0a0c10] text-[11px] font-extrabold text-slate-300 cursor-pointer">2,000</button>
-              <button type="button" onclick="setStakeTier(5000)" data-stake-pill="5000" class="stake-pill py-1.5 rounded-xl border border-slate-700 bg-[#0a0c10] text-[11px] font-extrabold text-slate-300 cursor-pointer">5,000</button>
-            </div>
-          </div>
-
-          <!-- All 6 Playable Games Grid -->
-          <div id="games-grid" class="grid grid-cols-2 gap-3"></div>
-        </section>
-
-        <!-- ==================== TAB 3: WALLET (AGROTRADE CRYPTO CASHIER + LEDGER) ==================== -->
-        <section id="view-wallet" class="hidden space-y-4">
-          <div class="hud-card rounded-2xl p-4 border border-amber-500/30">
-            <div class="flex items-center justify-between">
-              <div>
-                <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">AgroTrade Crypto Cashier</div>
-                <div id="wallet-tab-balance" class="text-xl font-black text-white tabular-nums mt-0.5">1,000,000 UGX</div>
-              </div>
-              <span class="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-[10px] font-extrabold text-emerald-300">
-                Ledger Active
-              </span>
-            </div>
-
-            <div class="grid grid-cols-2 gap-2 mt-3.5">
-              <button type="button" id="wtab-deposit" onclick="setWalletSubTab('deposit')" class="py-2 rounded-xl gold-btn text-xs font-black cursor-pointer">
-                Deposit Invoice
-              </button>
-              <button type="button" id="wtab-withdraw" onclick="setWalletSubTab('withdraw')" class="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-extrabold text-white cursor-pointer">
-                Withdraw Hold
-              </button>
-            </div>
-          </div>
-
-          <!-- Deposit Box -->
-          <div id="wallet-deposit-box" class="hud-card rounded-2xl p-4 space-y-3">
-            <div class="flex items-center justify-between">
-              <label for="crypto-asset-select" class="text-xs font-extrabold text-white">Asset &amp; Network</label>
-              <span id="crypto-rate-hint" class="text-[11px] font-bold text-emerald-400 tabular-nums">1 USDT = 3,720 UGX</span>
-            </div>
-            <select id="crypto-asset-select" onchange="updateCryptoCalc()" class="w-full rounded-xl bg-[#0a0c10] border border-slate-700 px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-amber-400">
-              <option value="USDT-BEP20">USDT (BNB Chain BEP-20)</option>
-              <option value="USDT-XLAYER">USDT (X Layer)</option>
-              <option value="USDT-SOL">USDT (Solana)</option>
-            </select>
-
-            <div>
-              <div class="flex items-center justify-between text-xs mb-1">
-                <span class="font-bold text-slate-300">Amount</span>
-                <span id="crypto-est-ugx" class="font-extrabold text-amber-300 tabular-nums">&approx; 93,000 UGX</span>
-              </div>
-              <input id="crypto-dep-amount" type="number" step="any" min="0.0001" value="25" oninput="updateCryptoCalc()" class="w-full rounded-xl bg-[#0a0c10] border border-slate-700 px-3 py-2 text-sm font-extrabold text-white tabular-nums focus:outline-none focus:border-amber-400" />
-            </div>
-
-            <button type="button" onclick="simulateCryptoDeposit()" class="w-full py-2.5 rounded-xl emerald-btn text-xs font-black cursor-pointer">
-              Generate Invoice &amp; Credit Balance
-            </button>
-
-            <div id="crypto-invoice-box" class="hidden rounded-xl bg-[#0a0c10] border border-amber-500/35 p-3 space-y-1.5 text-xs">
-              <div class="flex items-center justify-between">
-                <span id="crypto-inv-status" class="font-extrabold text-amber-300">Confirming...</span>
-                <button type="button" onclick="copyInvoiceAddr()" class="px-2 py-0.5 rounded bg-slate-800 text-[10px] font-bold text-white cursor-pointer">Copy</button>
-              </div>
-              <code id="crypto-inv-addr" class="block text-[11px] text-emerald-300 truncate"></code>
-            </div>
-          </div>
-
-          <!-- Withdraw Box -->
-          <div id="wallet-withdraw-box" class="hidden hud-card rounded-2xl p-4 space-y-3">
-            <div class="text-xs font-extrabold text-white">Crypto Withdrawal (1,500 UGX Network Fee)</div>
-            <input id="crypto-wd-addr" type="text" placeholder="Destination wallet address..." class="w-full rounded-xl bg-[#0a0c10] border border-slate-700 px-3 py-2 text-xs font-semibold text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
-            <input id="crypto-wd-ugx" type="number" step="5000" min="5000" value="20000" class="w-full rounded-xl bg-[#0a0c10] border border-slate-700 px-3 py-2 text-sm font-extrabold text-white tabular-nums focus:outline-none focus:border-amber-400" />
-            <button type="button" onclick="simulateCryptoWithdraw()" class="w-full py-2.5 rounded-xl gold-btn text-xs font-black cursor-pointer">
-              Place Withdrawal Hold
-            </button>
-          </div>
-
-          <!-- Append-Only Ledger -->
-          <div class="hud-card rounded-2xl p-4 space-y-2.5">
-            <div class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Append-Only Ledger</div>
-            <div id="wallet-ledger-list" class="space-y-2 max-h-56 overflow-y-auto no-scrollbar"></div>
-          </div>
-        </section>
-
-        <!-- ==================== TAB 4: MORE (18+, KYC, RG LIMITS, COOL-OFF & TERMS) ==================== -->
-        <section id="view-more" class="hidden space-y-4">
-          <div class="hud-card rounded-2xl p-4 space-y-3 border border-emerald-500/30">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-black uppercase tracking-wider text-emerald-400">18+ Age Gate &amp; KYC</span>
-              <span id="more-kyc-badge" class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-[10px] font-extrabold text-amber-300">KYC Pending</span>
-            </div>
-
-            <label class="flex items-center gap-2.5 text-xs text-slate-200 cursor-pointer">
-              <input id="more-age-25" type="checkbox" onchange="age25Verified = this.checked; showToast(this.checked ? '18+ verified' : '18+ unchecked');" class="w-4 h-4 rounded accent-amber-400 cursor-pointer" />
-              <span>I confirm I am <strong>18+ years old</strong>.</span>
-            </label>
-
-            <button type="button" onclick="toggleKycVerified()" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-extrabold text-emerald-300 cursor-pointer">
-              Verify KYC Identity Now
-            </button>
-          </div>
-
-          <div class="hud-card rounded-2xl p-4 space-y-3 border border-amber-500/30">
-            <div class="text-xs font-black uppercase tracking-wider text-amber-400">Responsible Gaming &amp; Limits</div>
-
-            <div class="grid grid-cols-2 gap-2">
-              <div>
-                <label for="rg-deposit-limit" class="block text-[10px] font-bold text-slate-400 mb-1">Daily Deposit Limit</label>
-                <input id="rg-deposit-limit" type="number" step="50000" value="500000" class="w-full rounded-xl bg-[#0a0c10] border border-slate-700 px-2.5 py-1.5 text-xs font-bold text-white tabular-nums" />
-              </div>
-              <div>
-                <label for="rg-loss-limit" class="block text-[10px] font-bold text-slate-400 mb-1">Daily Loss Limit</label>
-                <input id="rg-loss-limit" type="number" step="10000" value="100000" class="w-full rounded-xl bg-[#0a0c10] border border-slate-700 px-2.5 py-1.5 text-xs font-bold text-white tabular-nums" />
-              </div>
-            </div>
-
-            <div class="flex items-center justify-between gap-2 pt-1">
-              <button type="button" onclick="activateCoolOff24h()" class="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-extrabold text-amber-300 cursor-pointer">
-                24h Cool-Off
-              </button>
-              <button type="button" id="btn-self-exclude" onclick="toggleSelfExclude()" class="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-extrabold text-red-300 cursor-pointer">
-                Self-Exclude: Off
-              </button>
-            </div>
-          </div>
-
-          <div class="hud-card rounded-2xl p-4 space-y-2 border border-slate-700">
-            <div class="text-xs font-black uppercase tracking-wider text-amber-400">Terms &amp; Conditions</div>
-            <div class="text-xs text-slate-300 space-y-2 max-h-52 overflow-y-auto pr-1 leading-relaxed">
-              <p><strong class="text-white">1. 18+ Eligibility:</strong> Players must be 18+ with one account per user.</p>
-              <p><strong class="text-white">2. Rake &amp; Settlement:</strong> P2P and crash rounds settle with a 10% platform rake and 90% winning pot share in sandbox mode.</p>
-              <p><strong class="text-white">3. Crypto Deposits &amp; Withdrawals:</strong> You are solely responsible for selecting the exact supported asset, blockchain network, and destination wallet address. Transfers sent on the wrong network, to an invalid address, or below minimums risk permanent loss; confirmed blockchain transfers are irreversible.</p>
-              <p><strong class="text-white">4. Fair Play &amp; Responsible Gaming:</strong> No bots, collusion, or exploits. Use limits, 24h cool-off, or self-exclusion anytime.</p>
-            </div>
-          </div>
-        </section>
-
-      </main>
-
-      <!-- ==================== 4-TAB BOTTOM NAVIGATION BAR ==================== -->
-      <nav aria-label="Bottom Navigation" class="fixed sm:absolute bottom-0 inset-x-0 z-30 bg-[#0a0c10]/95 backdrop-blur-md border-t border-slate-800 px-2 py-2 flex items-center justify-around shrink-0">
-        <button type="button" data-tab="home" onclick="switchHudTab('home')" class="nav-item active flex flex-col items-center gap-1 px-3 py-1 cursor-pointer focus:outline-none">
-          <div class="nav-pill-bg w-11 h-7 rounded-2xl flex items-center justify-center text-sm transition">&#8962;</div>
-          <span class="nav-label text-[11px] font-bold text-slate-400">Home</span>
-        </button>
-
-        <button type="button" data-tab="games" onclick="switchHudTab('games')" class="nav-item flex flex-col items-center gap-1 px-3 py-1 cursor-pointer focus:outline-none">
-          <div class="nav-pill-bg w-11 h-7 rounded-2xl flex items-center justify-center text-sm text-slate-300 transition">&#9889;</div>
-          <span class="nav-label text-[11px] font-bold text-slate-400">Trade/Play</span>
-        </button>
-
-        <button type="button" data-tab="wallet" onclick="switchHudTab('wallet')" class="nav-item flex flex-col items-center gap-1 px-3 py-1 cursor-pointer focus:outline-none">
-          <div class="nav-pill-bg w-11 h-7 rounded-2xl flex items-center justify-center text-sm text-slate-300 transition">&#9635;</div>
-          <span class="nav-label text-[11px] font-bold text-slate-400">Wallet</span>
-        </button>
-
-        <button type="button" data-tab="more" onclick="switchHudTab('more')" class="nav-item flex flex-col items-center gap-1 px-3 py-1 cursor-pointer focus:outline-none">
-          <div class="nav-pill-bg w-11 h-7 rounded-2xl flex items-center justify-center text-sm text-slate-300 transition">&#9881;</div>
-          <span class="nav-label text-[11px] font-bold text-slate-400">More</span>
-        </button>
-      </nav>
-
-      <!-- ==================== INTERACTIVE 6-GAME ARENA MODAL ==================== -->
-      <div id="match-modal" class="hidden fixed sm:absolute inset-0 z-50 bg-black/85 backdrop-blur-sm flex-col justify-end sm:justify-center p-3">
-        <div class="hud-card rounded-3xl border border-amber-400/45 p-4 max-h-[90vh] flex flex-col gap-2.5 shadow-2xl">
-          <div class="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
-            <div>
-              <div id="m-title" class="text-sm font-black text-amber-300">Game</div>
-              <div id="m-sub" class="text-[11px] text-slate-400 tabular-nums">Pot &bull; Rake &bull; 90% Payout</div>
-            </div>
-            <button type="button" onclick="closeMatchModal(false)" class="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer">
-              Exit
-            </button>
-          </div>
-
-          <div id="m-status" class="rounded-xl bg-[#0a0c10] border border-slate-800 px-3 py-2 text-xs font-bold text-emerald-300">
-            Your turn!
-          </div>
-
-          <div id="m-stage" class="overflow-y-auto no-scrollbar py-1 space-y-2.5"></div>
+    <!-- Games Grid Section -->
+    <section class="space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg sm:text-xl font-black text-white tracking-tight">Choose a Game</h2>
+          <p class="text-xs text-slate-400">Tap any card to preview in 3D, or hit Play to jump right in.</p>
+        </div>
+        <div class="flex items-center gap-1.5 bg-[#0e131b] border border-slate-800 p-1 rounded-full" id="category-tabs">
+          <button type="button" data-cat="all" class="cat-tab px-3.5 py-1.5 rounded-full text-xs font-bold bg-amber-400 text-slate-950 cursor-pointer transition">All (6)</button>
+          <button type="button" data-cat="cards" class="cat-tab px-3.5 py-1.5 rounded-full text-xs font-bold text-slate-400 hover:text-white cursor-pointer transition">Cards</button>
+          <button type="button" data-cat="board" class="cat-tab px-3.5 py-1.5 rounded-full text-xs font-bold text-slate-400 hover:text-white cursor-pointer transition">Board</button>
+          <button type="button" data-cat="table" class="cat-tab px-3.5 py-1.5 rounded-full text-xs font-bold text-slate-400 hover:text-white cursor-pointer transition">Table</button>
         </div>
       </div>
 
+      <div id="games-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- Subtle Footer -->
+    <footer class="pt-3 pb-6 border-t border-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+      <span>Uganda Arena · <span id="foot-mode">Real money · 18+ · Play responsibly</span> · <a href="/" class="text-amber-300 font-bold hover:underline">Account &amp; wallet</a></span>
+      <span id="stats-line" class="font-semibold text-slate-400 tabular-nums">Wins: 0 · Played: 0</span>
+    </footer>
+  </main>
+
+  <!-- Focused Game Play Modal -->
+  <div id="game-modal" class="hidden fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3 sm:p-5">
+    <div class="w-full max-w-3xl max-h-[94vh] rounded-3xl bg-[#0b0f16] border border-amber-400/40 shadow-2xl flex flex-col overflow-hidden pop-in">
+      <!-- Modal Header -->
+      <div class="px-4 sm:px-6 py-3.5 border-b border-slate-800 flex items-center justify-between gap-3 bg-[#10151e]">
+        <div class="flex items-center gap-3 min-w-0">
+          <span id="m-icon" class="w-10 h-10 rounded-xl bg-[#18202c] border border-amber-400/30 flex items-center justify-center text-xl shrink-0">🃏</span>
+          <div class="min-w-0">
+            <div id="m-title" class="text-base sm:text-lg font-black text-white truncate">Matatu</div>
+            <div id="m-sub" class="text-[11px] font-bold text-emerald-400 tabular-nums">Stake: 1,000 · Win: 1,800 UGX</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" id="btn-m-restart"
+            class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-amber-200 cursor-pointer transition">
+            New Round
+          </button>
+          <button type="button" id="btn-m-close"
+            class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-red-500/20 border border-slate-700 hover:border-red-400/40 text-xs font-bold text-slate-200 hover:text-red-200 cursor-pointer transition">
+            Exit
+          </button>
+        </div>
+      </div>
+
+      <!-- Status Strip -->
+      <div id="m-status" class="px-4 sm:px-6 py-2.5 bg-[#080b10] border-b border-slate-800/80 text-xs sm:text-sm font-bold text-amber-200 text-center">
+        Your turn!
+      </div>
+
+      <!-- Game Stage -->
+      <div id="m-stage" class="p-4 sm:p-6 overflow-y-auto no-scrollbar flex-1 flex flex-col items-center justify-center gap-4 min-h-[300px]"></div>
+
+      <!-- Result Action Bar (hidden during play) -->
+      <div id="m-result-bar" class="hidden px-4 sm:px-6 py-3.5 border-t border-slate-800 bg-[#10151e] flex items-center justify-center gap-3">
+        <button type="button" id="btn-play-again" class="gold-cta px-6 py-2.5 rounded-xl text-sm font-black cursor-pointer">
+          Play Again
+        </button>
+        <button type="button" id="btn-back-lobby" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-bold text-white cursor-pointer">
+          Back to Lobby
+        </button>
+      </div>
     </div>
   </div>
 
   <script>
-    /* ============================================================
-       STATE, BALANCE, PNL, COMPLIANCE & LEDGER
-       ============================================================ */
-    let ugxBalance = 1000000;
-    let initialBalance = 1000000;
-    let activeStakesUGX = 0;
-    let activeMatchesCount = 0;
-    let cryptoCreditedUGX = 0;
-    let selectedStake = 1000;
-    let age25Verified = false;
-    let kycVerified = false;
-    let selfExcluded = false;
-    let coolOffUntil = 0;
-    let lastInvoiceAddr = '';
+    /* =========================================================================
+       STATE, CATALOG & AUDIO
+       ========================================================================= */
+    const GAMES = [
+      {
+        id: 'matatu', name: 'Matatu', cat: 'cards', icon: '🃏',
+        badge: 'Popular', pace: 'Fast · ~2 min',
+        tagline: 'Match suit or rank · First to empty hand wins',
+        desc: 'Uganda’s favourite fast card duel. Stack +2 and +3 cards, play 7 for a bonus turn, and drop an Ace to switch suits.',
+        accent: 'from-emerald-500/20 to-amber-500/10'
+      },
+      {
+        id: 'omweso', name: 'Omweso', cat: 'board', icon: '⚪',
+        badge: 'Classic', pace: 'Tactical · ~3 min',
+        tagline: '4×8 carved board · Sow & capture seeds',
+        desc: 'Tap any of your bottom pits to sow counter-clockwise. Land in a filled pit facing your opponent to capture their seeds.',
+        accent: 'from-amber-600/25 to-emerald-500/10'
+      },
+      {
+        id: 'drafts', name: 'Drafts', cat: 'board', icon: '👑',
+        badge: 'Strategy', pace: 'Classic · ~3 min',
+        tagline: 'Diagonal jumps · Promote to King',
+        desc: 'Capture opponent pieces by jumping diagonally. Reach the top row to earn a King that can move and jump in any direction.',
+        accent: 'from-rose-500/20 to-amber-500/10'
+      },
+      {
+        id: 'chess', name: 'Mini Chess', cat: 'board', icon: '♟️',
+        badge: 'Skill', pace: 'Sharp · ~4 min',
+        tagline: '5×5 tactical board · Capture the King',
+        desc: 'Streamlined Gardner chess with real legal moves, highlighted target squares, and automatic Queen promotion on the back rank.',
+        accent: 'from-sky-500/20 to-emerald-500/10'
+      },
+      {
+        id: 'ludo', name: 'Quick Ludo', cat: 'table', icon: '🎲',
+        badge: 'Easy', pace: 'Quick · ~1 min',
+        tagline: 'Roll 6 for bonus · First to 18 wins',
+        desc: 'Simple race to the finish! Land on the opponent to send them back, and use golden star squares as safe zones.',
+        accent: 'from-violet-500/20 to-amber-500/10'
+      },
+      {
+        id: 'pool', name: '8-Ball Pool', cat: 'table', icon: '🎱',
+        badge: 'Physics', pace: 'Arcade · ~2 min',
+        tagline: 'Drag to aim & shoot · Pot the 8-ball',
+        desc: 'Smooth cue physics with live aim guide and power line. Pull back from the white ball and release to sink the black 8-ball.',
+        accent: 'from-emerald-500/25 to-teal-500/10'
+      }
+    ];
 
-    const CRYPTO_RATES = {
-      'USDT TRC-20': 3720,
-      'USDT Polygon': 3720,
-      'USDC Arbitrum': 3720,
-      'BTC': 355000000
+    let me = null;                 // /me: { id, balance, verified, ... }
+    let token = sessionStorage.getItem('ua_token') || '';
+    let selectedStake = 1000;
+    let selectedGameId = 'matatu';
+    let activeFilter = 'all';
+    let winsCount = 0;
+    let playedCount = 0;
+    let soundOn = true;
+
+    let activeGameId = null;
+    let activeStake = 0;
+    let activeMatchId = null;
+    let roundFinished = false;
+    let poolRaf = null;
+
+    /* =========================================================================
+       BACKEND SESSION — real account, real UGX balance
+       ========================================================================= */
+    async function api(path, body, method) {
+      const h = { Authorization: 'Bearer ' + token };
+      const r = await fetch(path, { method: method || (body ? 'POST' : 'GET'), headers: h, body: body && JSON.stringify(body) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        if (r.status === 401) { signOut(); }
+        throw Object.assign(new Error(d.error || 'Request failed'), { status: r.status });
+      }
+      return d;
+    }
+    function signOut() {
+      token = ''; me = null; sessionStorage.removeItem('ua_token');
+      document.getElementById('auth-gate').classList.remove('hidden');
+      document.getElementById('header-credits').textContent = '— UGX';
+    }
+    async function loadMe() {
+      me = await api('/me');
+      document.getElementById('header-credits').textContent = `${fmt(me.balance)} UGX`;
+    }
+    async function syncTopBar() {
+      document.getElementById('stats-line').textContent = `Wins: ${winsCount} · Played: ${playedCount}`;
+      const winAmt = selectedStake === 0 ? 0 : Math.floor(selectedStake * 2 * 0.9);
+      document.getElementById('stake-payout-text').textContent =
+        selectedStake === 0 ? 'Free Practice' : `Win: ${fmt(winAmt)} UGX`;
+      if (me) document.getElementById('header-credits').textContent = `${fmt(me.balance)} UGX`;
+    }
+
+    // Synthesized Web Audio SFX (unlocked on first gesture)
+    let audioCtx = null;
+    function ensureAudio() {
+      if (!soundOn) return null;
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      return audioCtx;
+    }
+    function playTone(freq, dur = 0.08, type = 'triangle', gainVal = 0.08, slide = null) {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slide) osc.frequency.exponentialRampToValueAtTime(slide, now + dur);
+      gain.gain.setValueAtTime(gainVal, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + dur);
+    }
+    const sfx = {
+      tap: () => playTone(520, 0.05, 'sine', 0.06),
+      card: () => playTone(380, 0.07, 'triangle', 0.07, 680),
+      wood: () => playTone(210, 0.08, 'sine', 0.1, 120),
+      dice: () => { playTone(300, 0.05, 'square', 0.04); setTimeout(() => playTone(420, 0.05, 'square', 0.04), 60); setTimeout(() => playTone(560, 0.07, 'triangle', 0.06), 120); },
+      clack: () => playTone(920, 0.05, 'triangle', 0.09, 320),
+      win: () => { playTone(523, 0.12, 'triangle', 0.09); setTimeout(() => playTone(659, 0.12, 'triangle', 0.09), 110); setTimeout(() => playTone(784, 0.24, 'triangle', 0.11), 220); },
+      lose: () => { playTone(330, 0.14, 'sawtooth', 0.05, 220); setTimeout(() => playTone(220, 0.22, 'sawtooth', 0.05, 160), 140); }
     };
 
-    let ledger = [
-      { id: 'TX-1001', title: 'Sandbox Practice Cash', delta: 1000000, meta: 'Initial Balance' }
-    ];
-
-    const GAMES_CATALOG = [
-      { id: 'matatu', name: 'Matatu', badge: '+2/+3 & 7', icon: '🃏', desc: 'Ace suit picker & bonus 7s' },
-      { id: 'omweso', name: 'Omweso', badge: '4×8 MANCALA', icon: '⚪', desc: 'Relay sowing & double capture' },
-      { id: 'drafts', name: 'Drafts', badge: '8×8 JUMPS', icon: '👑', desc: 'Mandatory jumps & Kings' },
-      { id: 'chess', name: 'Chess', badge: 'TACTICAL', icon: '♟️', desc: 'Legal moves & auto-Queen' },
-      { id: 'ludo', name: 'Quick Ludo', badge: 'DICE 1V1', icon: '🎲', desc: 'Roll 6, safe stars & capture' },
-      { id: 'pool', name: '8-Ball Pool', badge: 'CUE CANVAS', icon: '🎱', desc: 'Drag cue aim & 2D physics' }
-    ];
+    const fmt = n => Math.round(n).toLocaleString('en-US');
+    function shuffle(arr) {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
 
     let toastTimer = null;
     function showToast(msg) {
-      const el = document.getElementById('hud-toast');
+      const el = document.getElementById('toast');
       el.textContent = msg;
       el.classList.remove('hidden');
-      if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
     }
 
-    function fmtNum(n) {
-      return Math.round(Number(n) || 0).toLocaleString('en-US');
-    }
+    /* =========================================================================
+       THREE.JS 3D INTERACTIVE SHOWCASE STAGE
+       ========================================================================= */
+    let scene, camera, renderer, showcaseGroup, pedestalGroup;
+    let heroRaf = null;
+    let targetRotY = 0.45, currentRotY = 0.45;
+    let targetRotX = 0.48, currentRotX = 0.48;
+    let isDragging = false, lastPX = 0, lastPY = 0;
+    let webglReady = false;
+    const clock3D = typeof THREE !== 'undefined' ? new THREE.Clock() : null;
 
-    function addLedger(title, delta, meta = 'Ledger') {
-      ledger.unshift({
-        id: 'TX-' + Math.floor(1000 + Math.random() * 9000),
-        title,
-        delta: Math.round(delta),
-        meta
-      });
-      renderLedger();
-    }
-
-    function canPlayStake(amount) {
-      if (amount <= 0) return true;
-      if (!age25Verified) { showToast('Confirm 18+ in More tab first.'); return false; }
-      if (selfExcluded) { showToast('Self-exclusion is active.'); return false; }
-      if (Date.now() < coolOffUntil) { showToast('24h cool-off is active.'); return false; }
-      const lossLimit = Number(document.getElementById('rg-loss-limit')?.value) || 100000;
-      const currentLoss = Math.max(0, initialBalance - ugxBalance);
-      if (currentLoss + amount > lossLimit) { showToast('Daily loss limit reached.'); return false; }
-      if (amount > ugxBalance) { showToast('Insufficient UGX balance.'); return false; }
-      return true;
-    }
-
-    function syncHud() {
-      const balStr = `${fmtNum(ugxBalance)} UGX`;
-      const pnl = ugxBalance - initialBalance;
-      const pnlPrefix = pnl >= 0 ? '+' : '-';
-      const pnlAbs = fmtNum(Math.abs(pnl));
-
-      document.getElementById('header-bal-pnl').textContent = `${balStr} • ${pnlPrefix}${pnlAbs} PnL`;
-      document.getElementById('home-balance-val').textContent = balStr;
-      document.getElementById('home-avail-cash').textContent = balStr;
-      document.getElementById('wallet-tab-balance').textContent = balStr;
-      document.getElementById('home-crypto-card-val').textContent = `${fmtNum(cryptoCreditedUGX)} UGX`;
-      document.getElementById('home-active-stakes-val').textContent = `${fmtNum(activeStakesUGX)} UGX`;
-      document.getElementById('home-active-stakes-sub').textContent = `${activeMatchesCount} active ${activeMatchesCount === 1 ? 'round' : 'rounds'}`;
-
-      const pnlEl = document.getElementById('home-pnl-pill');
-      pnlEl.textContent = `${pnlPrefix}${pnlAbs} UGX PnL`;
-      pnlEl.className = pnl >= 0
-        ? 'mt-1.5 px-3 py-0.5 rounded-full bg-[#15171c] border border-emerald-500/40 text-[11px] font-extrabold text-emerald-400 tabular-nums'
-        : 'mt-1.5 px-3 py-0.5 rounded-full bg-[#15171c] border border-red-500/40 text-[11px] font-extrabold text-red-400 tabular-nums';
-
-      const pot = selectedStake * 2;
-      const payout = Math.floor(pot * 0.9);
-      const rake = pot - payout;
-      document.getElementById('home-stake-rule').textContent =
-        selectedStake === 0 ? 'Free Practice' : `Pot ${fmtNum(pot)} • Rake ${fmtNum(rake)} • Win ${fmtNum(payout)}`;
-      document.getElementById('games-stake-payout-preview').textContent =
-        selectedStake === 0 ? 'Free Practice' : `Net Win: +${fmtNum(payout - selectedStake)} UGX`;
-    }
-
-    function quickTopUp(amount) {
-      const depLimit = Number(document.getElementById('rg-deposit-limit')?.value) || 500000;
-      if (amount > depLimit) { showToast('Exceeds daily deposit limit.'); return; }
-      ugxBalance += amount;
-      addLedger('Quick Top-Up', amount, 'Sandbox +');
-      syncHud();
-      showToast(`Added +${fmtNum(amount)} UGX`);
-    }
-
-    function toggleModeBanner() {
-      const el = document.getElementById('mode-banner-text');
-      el.textContent = el.textContent.includes('Practice')
-        ? 'Casino P2P & Crash Mode • 10% Rake / 90% Payout'
-        : 'Casino Practice HUD • 10% Rake / 90% Payout';
-    }
-
-    function switchHudTab(tab) {
-      ['home', 'games', 'wallet', 'more'].forEach(t => {
-        document.getElementById('view-' + t).classList.toggle('hidden', t !== tab);
-      });
-      document.querySelectorAll('.nav-item').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.tab === tab);
-      });
-      document.getElementById('hud-main').scrollTop = 0;
-    }
-
-    function setStakeTier(amount) {
-      selectedStake = amount;
-      document.querySelectorAll('.stake-pill').forEach(btn => {
-        const active = Number(btn.dataset.stakePill) === amount;
-        btn.className = active
-          ? 'stake-pill py-1.5 rounded-xl border border-amber-400 bg-amber-500/20 text-[11px] font-extrabold text-amber-300 cursor-pointer'
-          : 'stake-pill py-1.5 rounded-xl border border-slate-700 bg-[#0a0c10] text-[11px] font-extrabold text-slate-300 cursor-pointer';
-      });
-      syncHud();
-    }
-
-    /* ============================================================
-       RADIAL PARTICLE RING
-       ============================================================ */
-    const ringCanvas = document.getElementById('ring-canvas');
-    const ringCtx = ringCanvas.getContext('2d');
-    const ringDots = Array.from({ length: 100 }, (_, i) => ({
-      angle: (i / 100) * Math.PI * 2,
-      radius: 76 + Math.sin(i * 3.1) * 7 + (i % 4) * 2,
-      r: i % 5 === 0 ? 2.1 : 1.3,
-      gold: i % 3 === 0
-    }));
-
-    function drawRing(t) {
-      if (document.hidden) { requestAnimationFrame(drawRing); return; }
-      ringCtx.clearRect(0, 0, ringCanvas.width, ringCanvas.height);
-      const cx = ringCanvas.width / 2;
-      const cy = ringCanvas.height / 2;
-      for (const d of ringDots) {
-        const a = d.angle + t * 0.00025;
-        ringCtx.beginPath();
-        ringCtx.arc(cx + Math.cos(a) * d.radius * 1.16, cy + Math.sin(a) * d.radius * 0.76, d.r, 0, Math.PI * 2);
-        ringCtx.fillStyle = d.gold ? 'rgba(245, 158, 11, 0.7)' : 'rgba(16, 185, 129, 0.45)';
-        ringCtx.fill();
+    function init3D() {
+      const wrap = document.getElementById('hero-canvas-wrap');
+      if (typeof THREE === 'undefined') {
+        document.getElementById('webgl-fallback').classList.remove('hidden');
+        return;
       }
-      requestAnimationFrame(drawRing);
-    }
-    requestAnimationFrame(drawRing);
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        wrap.appendChild(renderer.domElement);
+      } catch (e) {
+        document.getElementById('webgl-fallback').classList.remove('hidden');
+        return;
+      }
 
-    /* ============================================================
-       CRASH MULTIPLIER WITH 10% RAKE / 90% PAYOUT
-       ============================================================ */
-    let crashTimer = null;
-    let crashMult = 1.0;
-    let crashStake = 0;
-    let crashBust = 1.5;
-    let crashActive = false;
+      webglReady = true;
+      scene = new THREE.Scene();
 
-    function startCrashRound() {
-      if (crashActive) return;
-      const stake = Math.max(500, Number(document.getElementById('crash-bet-input').value) || 1000);
-      if (!canPlayStake(stake)) return;
+      camera = new THREE.PerspectiveCamera(38, 1.5, 0.1, 100);
+      camera.position.set(0, 3.8, 6.2);
+      camera.lookAt(0, 0.25, 0);
 
-      ugxBalance -= stake;
-      activeStakesUGX += stake;
-      activeMatchesCount += 1;
-      crashStake = stake;
-      crashMult = 1.0;
-      crashBust = Number((1 + Math.pow(Math.random(), 2) * 4).toFixed(2));
-      crashActive = true;
+      // Luxury casino lighting rig
+      const ambient = new THREE.AmbientLight(0xd1fae5, 0.48);
+      scene.add(ambient);
 
-      addLedger('Crash Stake Lock', -stake, 'Active');
-      syncHud();
+      const key = new THREE.DirectionalLight(0xfffbeb, 0.92);
+      key.position.set(4, 7, 5);
+      key.castShadow = true;
+      scene.add(key);
 
-      document.getElementById('btn-crash-start').disabled = true;
-      document.getElementById('btn-crash-cashout').disabled = false;
-      document.getElementById('crash-status-msg').textContent = 'Climbing... hit Cash Out (90%)!';
+      const rimGold = new THREE.PointLight(0xfbbf24, 1.4, 18);
+      rimGold.position.set(-4.5, 3, -3);
+      scene.add(rimGold);
 
-      crashTimer = setInterval(() => {
-        crashMult = Number((crashMult + 0.06).toFixed(2));
-        document.getElementById('crash-multiplier-readout').textContent = crashMult.toFixed(2) + 'x';
-        if (crashMult >= crashBust) {
-          clearInterval(crashTimer);
-          crashActive = false;
-          activeStakesUGX = Math.max(0, activeStakesUGX - crashStake);
-          activeMatchesCount = Math.max(0, activeMatchesCount - 1);
-          document.getElementById('btn-crash-start').disabled = false;
-          document.getElementById('btn-crash-cashout').disabled = true;
-          document.getElementById('crash-status-msg').textContent = `Crashed at ${crashBust.toFixed(2)}x!`;
-          syncHud();
+      const rimEm = new THREE.PointLight(0x10b981, 1.3, 18);
+      rimEm.position.set(4.5, 2, -2.5);
+      scene.add(rimEm);
+
+      // Floating casino table pedestal
+      pedestalGroup = new THREE.Group();
+      const baseGeo = new THREE.CylinderGeometry(2.65, 2.85, 0.26, 48);
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0x0f1620, metalness: 0.55, roughness: 0.35 });
+      const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+      baseMesh.position.y = -0.25;
+      pedestalGroup.add(baseMesh);
+
+      const feltGeo = new THREE.CylinderGeometry(2.48, 2.48, 0.08, 48);
+      const feltMat = new THREE.MeshStandardMaterial({ color: 0x064e3b, metalness: 0.08, roughness: 0.85 });
+      const feltMesh = new THREE.Mesh(feltGeo, feltMat);
+      feltMesh.position.y = -0.1;
+      pedestalGroup.add(feltMesh);
+
+      const ringGeo = new THREE.TorusGeometry(2.55, 0.045, 16, 64);
+      const ringMat = new THREE.MeshStandardMaterial({ color: 0xf5b727, metalness: 0.88, roughness: 0.22 });
+      const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+      ringMesh.rotation.x = Math.PI / 2;
+      ringMesh.position.y = -0.07;
+      pedestalGroup.add(ringMesh);
+
+      // Floating decorative chips around edge
+      const chipColors = [0xf59e0b, 0x10b981, 0xef4444];
+      for (let i = 0; i < 3; i++) {
+        const stackX = Math.cos(i * 2.1 + 0.6) * 2.1;
+        const stackZ = Math.sin(i * 2.1 + 0.6) * 2.1;
+        for (let h = 0; h < 3; h++) {
+          const chip = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.22, 0.22, 0.06, 20),
+            new THREE.MeshStandardMaterial({ color: chipColors[(i + h) % 3], metalness: 0.3, roughness: 0.45 })
+          );
+          chip.position.set(stackX, -0.02 + h * 0.065, stackZ);
+          pedestalGroup.add(chip);
         }
-      }, 120);
+      }
+
+      scene.add(pedestalGroup);
+      showcaseGroup = new THREE.Group();
+      scene.add(showcaseGroup);
+
+      // Drag to rotate
+      const dom = renderer.domElement;
+      dom.addEventListener('pointerdown', e => {
+        isDragging = true;
+        lastPX = e.clientX;
+        lastPY = e.clientY;
+        dom.setPointerCapture(e.pointerId);
+      });
+      dom.addEventListener('pointermove', e => {
+        if (!isDragging) return;
+        const dx = e.clientX - lastPX;
+        const dy = e.clientY - lastPY;
+        lastPX = e.clientX;
+        lastPY = e.clientY;
+        targetRotY += dx * 0.009;
+        targetRotX = Math.max(0.15, Math.min(1.05, targetRotX + dy * 0.006));
+      });
+      dom.addEventListener('pointerup', () => { isDragging = false; });
+      dom.addEventListener('pointercancel', () => { isDragging = false; });
+
+      build3DModel(selectedGameId);
+      resize3D();
+      window.addEventListener('resize', resize3D);
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && !heroRaf) animate3D();
+      });
+      animate3D();
     }
 
-    function cashOutCrash() {
-      if (!crashActive) return;
-      clearInterval(crashTimer);
-      crashActive = false;
-
-      const gross = Math.round(crashStake * crashMult);
-      const rake = Math.round(gross * 0.1);
-      const netPayout = gross - rake;
-
-      ugxBalance += netPayout;
-      activeStakesUGX = Math.max(0, activeStakesUGX - crashStake);
-      activeMatchesCount = Math.max(0, activeMatchesCount - 1);
-
-      addLedger(`Crash Payout (${crashMult.toFixed(2)}x, -10% rake)`, netPayout, 'Settled');
-      syncHud();
-
-      document.getElementById('btn-crash-start').disabled = false;
-      document.getElementById('btn-crash-cashout').disabled = true;
-      document.getElementById('crash-status-msg').textContent = `Cashed out +${fmtNum(netPayout)} UGX (Rake ${fmtNum(rake)})!`;
-      showToast(`Won +${fmtNum(netPayout)} UGX`);
+    function resize3D() {
+      if (!webglReady || !renderer) return;
+      const wrap = document.getElementById('hero-canvas-wrap');
+      const w = Math.max(200, wrap.clientWidth);
+      const h = Math.max(200, wrap.clientHeight);
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
     }
 
-    /* ============================================================
-       WALLET: AGROTRADE CRYPTO DEPOSIT, WITHDRAW & LEDGER
-       ============================================================ */
-    function setWalletSubTab(sub) {
-      document.getElementById('wallet-deposit-box').classList.toggle('hidden', sub !== 'deposit');
-      document.getElementById('wallet-withdraw-box').classList.toggle('hidden', sub !== 'withdraw');
+    function makeCardTexture(rank, suit, color) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 360;
+      const x = c.getContext('2d');
+      x.fillStyle = '#f8fafc';
+      x.fillRect(0, 0, 256, 360);
+      x.strokeStyle = '#d97706';
+      x.lineWidth = 8;
+      x.strokeRect(10, 10, 236, 340);
+      x.fillStyle = color;
+      x.font = 'bold 54px Inter, sans-serif';
+      x.fillText(rank, 28, 72);
+      x.font = 'bold 46px Inter, sans-serif';
+      x.fillText(suit, 28, 122);
+      x.font = 'bold 124px Inter, sans-serif';
+      x.textAlign = 'center';
+      x.fillText(suit, 128, 224);
+      x.save();
+      x.translate(228, 288);
+      x.rotate(Math.PI);
+      x.textAlign = 'left';
+      x.font = 'bold 54px Inter, sans-serif';
+      x.fillText(rank, 0, 0);
+      x.restore();
+      return new THREE.CanvasTexture(c);
     }
 
-    function updateCryptoCalc() {
-      const asset = document.getElementById('crypto-asset-select').value;
-      const amt = Math.max(0, Number(document.getElementById('crypto-dep-amount').value) || 0);
-      const rate = CRYPTO_RATES[asset] || 3720;
-      document.getElementById('crypto-rate-hint').textContent = `1 ${asset.split(' ')[0]} = ${fmtNum(rate)} UGX`;
-      document.getElementById('crypto-est-ugx').textContent = `\u2248 ${fmtNum(amt * rate)} UGX`;
+    function makeDieFaceTexture(n) {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const x = c.getContext('2d');
+      x.fillStyle = '#fffbeb';
+      x.fillRect(0, 0, 128, 128);
+      x.strokeStyle = '#f59e0b';
+      x.lineWidth = 6;
+      x.strokeRect(4, 4, 120, 120);
+      x.fillStyle = n === 6 ? '#047857' : '#0f172a';
+      const p = {
+        1: [[64, 64]],
+        2: [[34, 34], [94, 94]],
+        3: [[34, 34], [64, 64], [94, 94]],
+        4: [[34, 34], [94, 34], [34, 94], [94, 94]],
+        5: [[34, 34], [94, 34], [64, 64], [34, 94], [94, 94]],
+        6: [[34, 30], [94, 30], [34, 64], [94, 64], [34, 98], [94, 98]]
+      }[n];
+      for (const [px, py] of p) {
+        x.beginPath(); x.arc(px, py, 11, 0, Math.PI * 2); x.fill();
+      }
+      return new THREE.CanvasTexture(c);
     }
 
-    function simulateCryptoDeposit() {
-      const asset = document.getElementById('crypto-asset-select').value;
-      const amt = Number(document.getElementById('crypto-dep-amount').value);
-      if (!amt || amt <= 0) { showToast('Enter a valid amount.'); return; }
-
-      const rate = CRYPTO_RATES[asset] || 3720;
-      const ugxVal = Math.round(amt * rate);
-      const depLimit = Number(document.getElementById('rg-deposit-limit')?.value) || 500000;
-      if (ugxVal > depLimit) { showToast('Deposit exceeds daily limit.'); return; }
-
-      const addr = asset === 'USDT TRC-20'
-        ? 'T' + Math.random().toString(36).substring(2, 16).toUpperCase() + 'UG'
-        : '0x' + Math.random().toString(16).substring(2, 18) + 'a9';
-      lastInvoiceAddr = addr;
-
-      const box = document.getElementById('crypto-invoice-box');
-      box.classList.remove('hidden');
-      document.getElementById('crypto-inv-addr').textContent = addr;
-      document.getElementById('crypto-inv-status').textContent = 'Invoice active • Crediting...';
-
-      setTimeout(() => {
-        ugxBalance += ugxVal;
-        cryptoCreditedUGX += ugxVal;
-        document.getElementById('crypto-inv-status').textContent = `Credited +${fmtNum(ugxVal)} UGX`;
-        addLedger(`Crypto Deposit (${amt} ${asset.split(' ')[0]})`, ugxVal, asset);
-        syncHud();
-        showToast(`Credited +${fmtNum(ugxVal)} UGX`);
-      }, 500);
+    function clearGroup(g) {
+      while (g.children.length) {
+        const ch = g.children.pop();
+        if (ch.geometry) ch.geometry.dispose();
+        if (ch.material) {
+          if (Array.isArray(ch.material)) ch.material.forEach(m => { if (m.map) m.map.dispose(); m.dispose(); });
+          else { if (ch.material.map) ch.material.map.dispose(); ch.material.dispose(); }
+        }
+      }
     }
 
-    function copyInvoiceAddr() {
-      if (!lastInvoiceAddr) return;
-      const ta = document.createElement('textarea');
-      ta.value = lastInvoiceAddr;
-      document.body.appendChild(ta);
-      ta.select();
-      try { document.execCommand('copy'); showToast('Invoice address copied'); } catch (e) {}
-      document.body.removeChild(ta);
+    function build3DModel(id) {
+      if (!webglReady || !showcaseGroup) return;
+      clearGroup(showcaseGroup);
+
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xf5b727, metalness: 0.85, roughness: 0.2 });
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x3f2414, metalness: 0.15, roughness: 0.55 });
+      const emMat = new THREE.MeshStandardMaterial({ color: 0x10b981, metalness: 0.25, roughness: 0.28 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.35, roughness: 0.3 });
+      const ivoryMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.15, roughness: 0.25 });
+
+      if (id === 'matatu') {
+        const specs = [
+          { r: '2', s: '♦', c: '#dc2626', x: -0.9, z: -0.15, rz: 0.32, ry: 0.12 },
+          { r: '7', s: '♥', c: '#dc2626', x: -0.32, z: 0.05, rz: 0.11, ry: 0.04 },
+          { r: 'A', s: '♠', c: '#0f172a', x: 0.28, z: 0.25, rz: -0.09, ry: -0.05 },
+          { r: '3', s: '♣', c: '#0f172a', x: 0.88, z: 0.1, rz: -0.3, ry: -0.14 }
+        ];
+        specs.forEach((sp, i) => {
+          const front = new THREE.MeshStandardMaterial({ map: makeCardTexture(sp.r, sp.s, sp.c), roughness: 0.35 });
+          const side = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.5, roughness: 0.4 });
+          const back = new THREE.MeshStandardMaterial({ color: 0x064e3b, metalness: 0.2, roughness: 0.5 });
+          const card = new THREE.Mesh(
+            new THREE.BoxGeometry(1.12, 1.58, 0.04),
+            [side, side, side, side, front, back]
+          );
+          card.position.set(sp.x, 0.92 + Math.abs(i - 1.5) * -0.08, sp.z);
+          card.rotation.set(-0.18, sp.ry, sp.rz);
+          showcaseGroup.add(card);
+        });
+      } else if (id === 'omweso') {
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.34, 1.9), woodMat);
+        slab.position.y = 0.2;
+        showcaseGroup.add(slab);
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.06, 2.0), goldMat);
+        trim.position.y = 0.05;
+        showcaseGroup.add(trim);
+        const pitMat = new THREE.MeshStandardMaterial({ color: 0x1a0e07, roughness: 0.9 });
+        const seedMatA = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.35, roughness: 0.2 });
+        const seedMatB = new THREE.MeshStandardMaterial({ color: 0x34d399, metalness: 0.35, roughness: 0.2 });
+        for (let r = 0; r < 4; r++) {
+          for (let c = 0; c < 8; c++) {
+            const px = -1.4 + c * 0.4;
+            const pz = -0.63 + r * 0.42;
+            const pit = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.12, 0.08, 16), pitMat);
+            pit.position.set(px, 0.35, pz);
+            showcaseGroup.add(pit);
+            for (let s = 0; s < 2; s++) {
+              const seed = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), r < 2 ? seedMatB : seedMatA);
+              seed.position.set(px + (s === 0 ? -0.045 : 0.045), 0.41, pz + (s === 0 ? -0.03 : 0.03));
+              showcaseGroup.add(seed);
+            }
+          }
+        }
+      } else if (id === 'drafts') {
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.2, 2.7), woodMat);
+        frame.position.y = 0.12;
+        showcaseGroup.add(frame);
+        for (let r = 0; r < 6; r++) {
+          for (let c = 0; c < 6; c++) {
+            const sq = new THREE.Mesh(
+              new THREE.BoxGeometry(0.4, 0.06, 0.4),
+              (r + c) % 2 === 0 ? ivoryMat : new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 })
+            );
+            sq.position.set(-1.0 + c * 0.4, 0.24, -1.0 + r * 0.4);
+            showcaseGroup.add(sq);
+            if ((r + c) % 2 === 1 && (r < 2 || r > 3)) {
+              const piece = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.15, 0.16, 0.1, 20),
+                r < 2 ? new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.3, metalness: 0.2 }) : emMat
+              );
+              piece.position.set(-1.0 + c * 0.4, 0.32, -1.0 + r * 0.4);
+              showcaseGroup.add(piece);
+            }
+          }
+        }
+        // Crowned king stack centerpiece
+        const kingBase = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.18, 0.1, 20), emMat);
+        kingBase.position.set(0.2, 0.32, 0.2);
+        showcaseGroup.add(kingBase);
+        const kingTop = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.17, 0.1, 20), goldMat);
+        kingTop.position.set(0.2, 0.43, 0.2);
+        showcaseGroup.add(kingTop);
+      } else if (id === 'chess') {
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.2, 2.6), goldMat);
+        frame.position.y = 0.1;
+        showcaseGroup.add(frame);
+        for (let r = 0; r < 5; r++) {
+          for (let c = 0; c < 5; c++) {
+            const sq = new THREE.Mesh(
+              new THREE.BoxGeometry(0.46, 0.08, 0.46),
+              (r + c) % 2 === 0 ? ivoryMat : new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.4 })
+            );
+            sq.position.set(-0.92 + c * 0.46, 0.23, -0.92 + r * 0.46);
+            showcaseGroup.add(sq);
+          }
+        }
+        const addPiece = (x, z, h, mat, isKing) => {
+          const g = new THREE.Group();
+          const b = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.12, 16), mat);
+          b.position.y = 0.06;
+          const body = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.13, h, 16), mat);
+          body.position.y = 0.12 + h / 2;
+          const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 12), mat);
+          head.position.y = 0.12 + h + 0.08;
+          g.add(b, body, head);
+          if (isKing) {
+            const cross = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.22, 0.05), goldMat);
+            cross.position.y = 0.12 + h + 0.22;
+            const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.05, 0.05), goldMat);
+            crossH.position.y = 0.12 + h + 0.25;
+            g.add(cross, crossH);
+          }
+          g.position.set(x, 0.27, z);
+          showcaseGroup.add(g);
+        };
+        addPiece(0, -0.46, 0.72, darkMat, true);
+        addPiece(-0.46, 0.46, 0.68, ivoryMat, true);
+        addPiece(0.46, 0.46, 0.54, goldMat, false);
+        addPiece(-0.92, -0.46, 0.42, darkMat, false);
+        addPiece(0.92, 0, 0.36, ivoryMat, false);
+      } else if (id === 'ludo') {
+        const mats = [1, 6, 2, 5, 3, 4].map(n => new THREE.MeshStandardMaterial({ map: makeDieFaceTexture(n), roughness: 0.22 }));
+        const die1 = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.92, 0.92), mats);
+        die1.position.set(-0.55, 0.92, 0.15);
+        die1.rotation.set(0.55, 0.45, 0.2);
+        showcaseGroup.add(die1);
+        const die2 = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.82, 0.82), mats);
+        die2.position.set(0.62, 0.78, -0.15);
+        die2.rotation.set(-0.4, -0.6, 0.35);
+        showcaseGroup.add(die2);
+        const pawns = [[0x10b981, -1.25, -0.8], [0xfbbf24, 1.25, -0.8], [0xef4444, -1.25, 0.95], [0x3b82f6, 1.25, 0.95]];
+        pawns.forEach(([col, px, pz]) => {
+          const m = new THREE.MeshStandardMaterial({ color: col, roughness: 0.25, metalness: 0.2 });
+          const base = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.1, 18), m);
+          const cone = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.48, 18), m);
+          const top = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 14), m);
+          base.position.set(px, 0.05, pz);
+          cone.position.set(px, 0.32, pz);
+          top.position.set(px, 0.56, pz);
+          showcaseGroup.add(base, cone, top);
+        });
+      } else if (id === 'pool') {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.28, 1.95), woodMat);
+        rail.position.y = 0.22;
+        showcaseGroup.add(rail);
+        const baize = new THREE.Mesh(new THREE.BoxGeometry(3.05, 0.06, 1.6), new THREE.MeshStandardMaterial({ color: 0x047857, roughness: 0.88 }));
+        baize.position.y = 0.36;
+        showcaseGroup.add(baize);
+        const ballColors = [0xf8fafc, 0x0f172a, 0xfacc15, 0x2563eb, 0xef4444, 0xf97316, 0x7c3aed];
+        const coords = [[-0.85, 0], [0.55, 0], [0.76, -0.14], [0.76, 0.14], [0.97, -0.26], [0.97, 0], [0.97, 0.26]];
+        coords.forEach(([bx, bz], i) => {
+          const ball = new THREE.Mesh(
+            new THREE.SphereGeometry(0.11, 20, 16),
+            new THREE.MeshStandardMaterial({ color: ballColors[i], roughness: 0.15, metalness: 0.25 })
+          );
+          ball.position.set(bx, 0.5, bz);
+          showcaseGroup.add(ball);
+        });
+        const cue = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.045, 2.2, 12), new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.4 }));
+        cue.rotation.z = Math.PI / 2 - 0.12;
+        cue.position.set(-2.05, 0.72, 0);
+        showcaseGroup.add(cue);
+      }
     }
 
-    function simulateCryptoWithdraw() {
-      const addr = document.getElementById('crypto-wd-addr').value.trim();
-      const ugxAmt = Number(document.getElementById('crypto-wd-ugx').value);
-      const fee = 1500;
-      if (addr.length < 6) { showToast('Enter destination address.'); return; }
-      if (!ugxAmt || ugxAmt <= fee || ugxAmt > ugxBalance) { showToast('Check amount & balance.'); return; }
-
-      ugxBalance -= ugxAmt;
-      document.getElementById('crypto-wd-addr').value = '';
-      addLedger(`Withdrawal Hold (Net ${fmtNum(ugxAmt - fee)} UGX)`, -ugxAmt, `Fee ${fmtNum(fee)}`);
-      syncHud();
-      showToast(`Held ${fmtNum(ugxAmt)} UGX`);
+    function animate3D() {
+      if (document.hidden || !webglReady) { heroRaf = null; return; }
+      heroRaf = requestAnimationFrame(animate3D);
+      const t = clock3D.getElapsedTime();
+      if (!isDragging) targetRotY += 0.004;
+      currentRotY += (targetRotY - currentRotY) * 0.08;
+      currentRotX += (targetRotX - currentRotX) * 0.08;
+      if (showcaseGroup) {
+        showcaseGroup.rotation.y = currentRotY;
+        showcaseGroup.position.y = Math.sin(t * 1.6) * 0.06;
+      }
+      if (pedestalGroup) {
+        pedestalGroup.rotation.y = currentRotY * 0.35;
+      }
+      camera.position.y = 2.6 + currentRotX * 2.5;
+      camera.lookAt(0, 0.32, 0);
+      renderer.render(scene, camera);
     }
 
-    function renderLedger() {
-      document.getElementById('wallet-ledger-list').innerHTML = ledger.slice(0, 50).map(item => {
-        const pos = item.delta >= 0;
+    /* =========================================================================
+       DASHBOARD & FEATURED SELECTION
+       ========================================================================= */
+    function selectFeatured(id) {
+      const g = GAMES.find(x => x.id === id);
+      if (!g) return;
+      selectedGameId = id;
+      sfx.tap();
+
+      document.getElementById('feat-cat').textContent = `${g.cat.toUpperCase()} GAME`;
+      document.getElementById('feat-pace').textContent = g.pace;
+      document.getElementById('feat-icon').textContent = g.icon;
+      document.getElementById('feat-title').textContent = g.name;
+      document.getElementById('feat-sub').textContent = g.tagline;
+      document.getElementById('feat-desc').textContent = g.desc;
+      document.getElementById('btn-launch-featured').innerHTML = `<span>Play ${g.name}</span><span aria-hidden="true">→</span>`;
+      document.getElementById('fallback-icon').textContent = g.icon;
+      document.getElementById('fallback-label').textContent = `${g.name} 3D Table`;
+
+      build3DModel(id);
+      renderGamesGrid();
+    }
+
+    function renderGamesGrid() {
+      const grid = document.getElementById('games-grid');
+      const list = activeFilter === 'all' ? GAMES : GAMES.filter(g => g.cat === activeFilter);
+      grid.innerHTML = list.map(g => {
+        const isSel = g.id === selectedGameId;
         return `
-          <div class="rounded-xl bg-[#0a0c10] border border-slate-800 px-3 py-2 flex items-center justify-between text-xs">
-            <div class="min-w-0">
-              <div class="font-bold text-white truncate">${item.title}</div>
-              <div class="text-[10px] text-slate-400">${item.id} &bull; ${item.meta}</div>
+          <div class="game-card ${isSel ? 'selected' : ''} rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 cursor-pointer" data-card="${g.id}">
+            <div class="space-y-3">
+              <div class="flex items-start justify-between gap-2">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br ${g.accent} border border-white/15 flex items-center justify-center text-2xl card-badge-3d">
+                  ${g.icon}
+                </div>
+                <span class="px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[10px] font-bold uppercase tracking-wider text-amber-200">
+                  ${g.badge}
+                </span>
+              </div>
+              <div>
+                <h3 class="text-lg font-black text-white">${g.name}</h3>
+                <p class="text-xs text-slate-400 mt-0.5 leading-snug">${g.tagline}</p>
+              </div>
             </div>
-            <div class="font-black tabular-nums shrink-0 ${pos ? 'text-emerald-400' : 'text-red-400'}">
-              ${pos ? '+' : '-'}${fmtNum(Math.abs(item.delta))} UGX
+            <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+              <span class="text-[11px] font-semibold text-slate-400">${g.pace}</span>
+              <button type="button" data-play="${g.id}"
+                class="${isSel ? 'gold-cta' : 'emerald-cta'} px-4 py-1.5 rounded-xl text-xs font-black cursor-pointer">
+                Play
+              </button>
             </div>
           </div>
         `;
       }).join('');
+
+      grid.querySelectorAll('[data-card]').forEach(card => {
+        card.addEventListener('click', e => {
+          const playBtn = e.target.closest('[data-play]');
+          if (playBtn) {
+            selectFeatured(playBtn.dataset.play);
+            openGame(playBtn.dataset.play);
+            return;
+          }
+          selectFeatured(card.dataset.card);
+        });
+        card.addEventListener('mousemove', e => {
+          const r = card.getBoundingClientRect();
+          const x = (e.clientX - r.left) / r.width - 0.5;
+          const y = (e.clientY - r.top) / r.height - 0.5;
+          card.style.transform = `perspective(700px) rotateY(${x * 8}deg) rotateX(${-y * 8}deg) translateY(-3px)`;
+        });
+        card.addEventListener('mouseleave', () => { card.style.transform = ''; });
+      });
     }
 
-    /* ============================================================
-       MORE TAB: KYC, 18+, 24H COOL-OFF & SELF-EXCLUSION
-       ============================================================ */
-    function toggleKycVerified() {
-      kycVerified = !kycVerified;
-      const txt = kycVerified ? 'KYC Verified' : 'KYC Pending';
-      document.getElementById('header-kyc-badge').textContent = txt;
-      document.getElementById('home-kyc-sub').textContent = txt;
-      document.getElementById('more-kyc-badge').textContent = txt;
-      showToast(txt);
-    }
-
-    function activateCoolOff24h() {
-      coolOffUntil = Date.now() + 24 * 60 * 60 * 1000;
-      showToast('24h cool-off activated');
-    }
-
-    function toggleSelfExclude() {
-      selfExcluded = !selfExcluded;
-      const btn = document.getElementById('btn-self-exclude');
-      btn.textContent = selfExcluded ? 'Self-Exclude: ON' : 'Self-Exclude: Off';
-      showToast(selfExcluded ? 'Self-exclusion enabled' : 'Self-exclusion disabled');
-    }
-
-    /* ============================================================
-       6 PLAYABLE GAMES ENGINE (MATATU, OMWESO, DRAFTS, CHESS, LUDO, POOL)
-       ============================================================ */
-    let activeGameId = null;
-    let activeGameStake = 0;
-    let gameSettled = false;
-
-    function renderGamesGrid() {
-      document.getElementById('games-grid').innerHTML = GAMES_CATALOG.map(g => `
-        <button type="button" onclick="openMatchModal('${g.id}')" class="hud-card rounded-2xl p-3.5 text-left hover:border-amber-400/55 transition flex flex-col justify-between gap-2 cursor-pointer">
-          <div class="flex items-center justify-between">
-            <span class="text-2xl">${g.icon}</span>
-            <span class="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-[9px] font-black text-emerald-300">${g.badge}</span>
-          </div>
-          <div>
-            <div class="text-sm font-black text-white">${g.name}</div>
-            <div class="text-[11px] text-slate-400 mt-0.5">${g.desc}</div>
-          </div>
-          <div class="text-[11px] font-extrabold text-amber-300">Play 1v1 &rarr;</div>
-        </button>
-      `).join('');
-    }
-
-    function openMatchModal(gameId) {
-      if (!canPlayStake(selectedStake)) return;
-      activeGameId = gameId;
-      activeGameStake = selectedStake;
-      gameSettled = false;
-
-      if (activeGameStake > 0) {
-        ugxBalance -= activeGameStake;
-        activeStakesUGX += activeGameStake;
-        activeMatchesCount += 1;
-        addLedger(`${gameId.toUpperCase()} Stake`, -activeGameStake, 'Locked Pot');
-        syncHud();
-      }
-
-      const gObj = GAMES_CATALOG.find(x => x.id === gameId);
-      const pot = activeGameStake * 2;
-      const rake = Math.round(pot * 0.1);
-      const payout = pot - rake;
-      document.getElementById('m-title').textContent = `${gObj.icon} ${gObj.name} — Interactive 1v1`;
-      document.getElementById('m-sub').textContent = `Pot: ${fmtNum(pot)} • Rake: ${fmtNum(rake)} • 90% Win: ${fmtNum(payout)}`;
-
-      const modal = document.getElementById('match-modal');
-      modal.classList.remove('hidden');
-      modal.classList.add('flex');
-
-      initGameStage(gameId);
-    }
-
-    function closeMatchModal(won) {
-      const modal = document.getElementById('match-modal');
-      modal.classList.add('hidden');
-      modal.classList.remove('flex');
-
-      if (!gameSettled && activeGameStake > 0) {
-        gameSettled = true;
-        activeStakesUGX = Math.max(0, activeStakesUGX - activeGameStake);
-        activeMatchesCount = Math.max(0, activeMatchesCount - 1);
-        if (won) {
-          const pot = activeGameStake * 2;
-          const payout = pot - Math.round(pot * 0.1);
-          ugxBalance += payout;
-          addLedger(`${activeGameId.toUpperCase()} Win (90% Pot)`, payout, 'Settled');
-          showToast(`Victory! +${fmtNum(payout)} UGX`);
-        } else {
-          showToast('Round settled');
+    /* =========================================================================
+       MODAL & ROUND LIFECYCLE
+       ========================================================================= */
+    async function openGame(id) {
+      ensureAudio();
+      if (!me) { signOut(); return; }
+      const g = GAMES.find(x => x.id === id);
+      if (!g) return;
+      if (selectedStake > 0) {
+        try {
+          await loadMe();
+          if (selectedStake > me.balance) { showToast('Insufficient balance — top up from your wallet.'); return; }
+          const d = await api('/match/create', { game: id, stake: selectedStake });
+          activeMatchId = d.id;
+          me.balance -= selectedStake;
+        } catch (e) {
+          showToast(e.status === 403 ? e.message : 'Could not open the table: ' + e.message);
+          return;
         }
-        syncHud();
+      } else {
+        activeMatchId = null;
+      }
+      stopPoolLoop();
+
+      activeGameId = id;
+      activeStake = selectedStake;
+      roundFinished = false;
+      playedCount += 1;
+      syncTopBar();
+
+      document.getElementById('m-icon').textContent = g.icon;
+      document.getElementById('m-title').textContent = g.name;
+      const winAmt = activeStake === 0 ? 0 : Math.floor(activeStake * 2 * 0.9);
+      document.getElementById('m-sub').textContent =
+        activeStake === 0 ? 'Free Practice Round'
+          : `Table #${activeMatchId} · Stake ${fmt(activeStake)} · Win ${fmt(winAmt)} UGX`;
+      document.getElementById('m-result-bar').classList.add('hidden');
+      document.getElementById('game-modal').classList.remove('hidden');
+
+      startGameLogic(id);
+    }
+
+    async function reportResult(outcome) { // 'win' | 'loss' | 'draw'
+      try {
+        const mine = await api('/my-matches');
+        const m = mine.find(x => x.id === activeMatchId);
+        if (!m) return showToast('Table not found');
+        if (m.status !== 'playing') return showToast('Waiting for an opponent to join this table first');
+        const winner = outcome === 'draw' ? 0 : outcome === 'win' ? me.id : (m.p1 === me.id ? m.p2 : m.p1);
+        const d = await api('/match/result', { id: activeMatchId, winner });
+        if (d.status === 'waiting') showToast('Reported — waiting for the other player to confirm');
+        else if (d.status === 'settled') { showToast('Settled — check your balance'); loadMe().catch(() => {}); }
+        else if (d.status === 'disputed') showToast('Reports differ — an admin will review this table');
+      } catch (e) {
+        showToast('Report failed: ' + e.message);
       }
     }
 
-    function setMStatus(msg) {
+    function finishRound(won, message) {
+      if (roundFinished) return;
+      roundFinished = true;
+      stopPoolLoop();
+      if (won) {
+        winsCount += 1;
+        sfx.win();
+        showToast(activeStake > 0 ? `You won the table — payout ${fmt(Math.floor(activeStake * 2 * 0.9))} UGX on confirmation` : 'Victory!');
+      } else {
+        sfx.lose();
+      }
+      syncTopBar();
+      setStatus(message);
+      const bar = document.getElementById('m-result-bar');
+      if (activeStake > 0 && activeMatchId) {
+        bar.innerHTML = `
+          <span class="text-[11px] font-bold text-slate-400 mr-1">Confirm result:</span>
+          <button type="button" id="btn-rpt-win" class="emerald-cta px-4 py-2.5 rounded-xl text-xs font-black cursor-pointer">I won</button>
+          <button type="button" id="btn-rpt-loss" class="px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-black text-slate-200 cursor-pointer">I lost</button>
+          <button type="button" id="btn-rpt-draw" class="px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-black text-slate-200 cursor-pointer">Draw</button>
+          <button type="button" id="btn-play-again" class="gold-cta px-4 py-2.5 rounded-xl text-xs font-black cursor-pointer">New Table</button>
+          <button type="button" id="btn-back-lobby" class="px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-white cursor-pointer">Exit</button>
+          <span class="w-full text-center text-[10px] font-semibold text-slate-500 mt-1">Payout lands when both players confirm · different reports go to admin review</span>`;
+        bar.classList.remove('hidden');
+        bar.classList.add('flex-wrap');
+        document.getElementById('btn-rpt-win').onclick = () => reportResult('win');
+        document.getElementById('btn-rpt-loss').onclick = () => reportResult('loss');
+        document.getElementById('btn-rpt-draw').onclick = () => reportResult('draw');
+        document.getElementById('btn-play-again').onclick = () => openGame(activeGameId);
+        document.getElementById('btn-back-lobby').onclick = closeGame;
+      } else {
+        bar.innerHTML = `
+          <button type="button" id="btn-play-again" class="gold-cta px-6 py-2.5 rounded-xl text-sm font-black cursor-pointer">Play Again</button>
+          <button type="button" id="btn-back-lobby" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-bold text-white cursor-pointer">Back to Lobby</button>`;
+        bar.classList.remove('hidden');
+        document.getElementById('btn-play-again').onclick = () => openGame(activeGameId);
+        document.getElementById('btn-back-lobby').onclick = closeGame;
+      }
+    }
+
+    async function closeGame() {
+      stopPoolLoop();
+      if (activeStake > 0 && activeMatchId) {
+        try {
+          if (!roundFinished) {
+            await api('/match/cancel', { id: activeMatchId });
+            showToast('Table cancelled — stake refunded');
+          } else {
+            showToast('Stake stays on the table until both players confirm (or cancel it from your matches)');
+          }
+        } catch (e) {
+          showToast('Stake stays locked — settle or cancel this table from your matches');
+        }
+        loadMe().catch(() => {});
+      }
+      activeGameId = null;
+      activeMatchId = null;
+      roundFinished = true;
+      document.getElementById('game-modal').classList.add('hidden');
+      syncTopBar();
+    }
+
+    function setStatus(msg) {
       document.getElementById('m-status').textContent = msg;
     }
 
-    function finishGameWithResult(won, msg) {
-      setMStatus(msg);
-      setTimeout(() => closeMatchModal(won), 650);
-    }
-
-    /* --- 1. MATATU (+2/+3 stacking, Ace suit picker, 7 bonus turn) --- */
-    let matState = null;
-    function initGameStage(gameId) {
+    function startGameLogic(id) {
       const stage = document.getElementById('m-stage');
       stage.innerHTML = '';
-
-      if (gameId === 'matatu') {
-        const suits = ['♠', '♥', '♦', '♣'];
-        const ranks = ['A', '2', '3', '7', '8', 'K'];
-        const mkDeck = () => {
-          const d = [];
-          for (const s of suits) for (const r of ranks) d.push({ r, s });
-          for (let i = d.length - 1; i > 0; i--) { // Fisher-Yates: unbiased shuffle
-            const j = Math.floor(Math.random() * (i + 1));
-            [d[i], d[j]] = [d[j], d[i]];
-          }
-          return d;
-        };
-        const deck = mkDeck();
-        matState = {
-          deck,
-          hand: deck.splice(0, 4),
-          aiCount: 3,
-          top: { r: '8', s: '♥' },
-          activeSuit: '♥',
-          pendingDraw: 0,
-          bonusTurn: false
-        };
-        renderMatatu();
-      } else if (gameId === 'omweso') {
-        // 4x8 board: rows 0,1 = AI; rows 2,3 = Player
-        const board = Array.from({ length: 4 }, () => Array(8).fill(2));
-        board[3][2] = 4;
-        board[1][2] = 3;
-        stage.innerHTML = `<div class="text-[11px] text-slate-300">Tap a bottom-row pit to relay-sow counter-clockwise &amp; capture opposite row seeds!</div><div id="omw-board" class="space-y-1.5"></div>`;
-        renderOmweso(board);
-      } else if (gameId === 'drafts') {
-        // 6x6 compact Drafts with mandatory jumps & king promotion
-        const b = Array.from({ length: 6 }, () => Array(6).fill(0));
-        b[1][2] = -1; // AI piece
-        b[2][3] = 1;  // Player piece near jump
-        b[4][1] = 1;  // Player piece that can promote to King at row 0
-        b[0][2] = 0;
-        stage.innerHTML = `<div class="text-[11px] text-slate-300">Select a green piece (1) then tap a target square. Capturing AI (-1) is forced when available!</div><div id="drf-board" class="grid grid-cols-6 gap-1"></div>`;
-        renderDrafts(b, null);
-      } else if (gameId === 'chess') {
-        // Compact 5x5 tactical Chess with legal moves & auto-Queen
-        const b = Array.from({ length: 5 }, () => Array(5).fill(''));
-        b[0][2] = 'bk';
-        b[1][2] = 'bp';
-        b[1][1] = 'wp'; // Can advance to row 0 -> auto-Queen!
-        b[3][2] = 'wr';
-        stage.innerHTML = `<div class="text-[11px] text-slate-300">Select white piece (♙/♖) and move. Reaching rank 1 auto-promotes to Queen (♕)!</div><div id="chs-board" class="grid grid-cols-5 gap-1"></div>`;
-        renderChess(b, null);
-      } else if (gameId === 'ludo') {
-        stage.innerHTML = `
-          <div class="rounded-2xl bg-[#0a0c10] border border-slate-800 p-3 space-y-2.5 text-center">
-            <div class="flex justify-around text-xs font-extrabold">
-              <span class="text-emerald-400">You (Pos: <span id="ludo-p">0</span>/12)</span>
-              <span class="text-amber-400">AI (Pos: <span id="ludo-a">2</span>/12)</span>
-            </div>
-            <div class="text-[11px] text-slate-400">Star squares (6, 10) are safe. Rolling 6 grants a bonus roll; landing on AI captures!</div>
-            <button type="button" onclick="stepLudoTurn()" class="px-4 py-2 rounded-xl gold-btn text-xs font-black cursor-pointer">
-              Roll Ludo Die
-            </button>
-          </div>
-        `;
-        window._ludo = { p: 0, a: 2 };
-        setMStatus('Your Ludo roll!');
-      } else if (gameId === 'pool') {
-        stage.innerHTML = `
-          <div class="space-y-2">
-            <div class="text-[11px] text-slate-300">Drag inside the table from cue ball to aim &amp; set power, then release to shoot!</div>
-            <canvas id="pool-canvas" width="340" height="185" class="w-full rounded-2xl border-2 border-amber-500/50 bg-[#073b27] block touch-none"></canvas>
-          </div>
-        `;
-        initPoolCanvas();
-      }
+      if (id === 'matatu') initMatatu(stage);
+      else if (id === 'omweso') initOmweso(stage);
+      else if (id === 'drafts') initDrafts(stage);
+      else if (id === 'chess') initChess(stage);
+      else if (id === 'ludo') initLudo(stage);
+      else if (id === 'pool') initPool(stage);
     }
 
-    function renderMatatu() {
-      const stage = document.getElementById('m-stage');
-      const s = matState;
-      setMStatus(
-        s.pendingDraw > 0
-          ? `Penalty stack +${s.pendingDraw}! Play +2/+3 to stack or Draw ${s.pendingDraw}.`
-          : `Top: ${s.top.r}${s.top.s} • Suit: ${s.activeSuit} • AI Cards: ${s.aiCount}`
-      );
-
-      stage.innerHTML = `
-        <div class="flex items-center justify-between rounded-2xl bg-emerald-950/70 border border-emerald-500/35 px-3 py-2 text-xs">
-          <span>Discard: <strong class="text-amber-300">${s.top.r}${s.top.s}</strong> (Suit <strong class="text-emerald-300">${s.activeSuit}</strong>)</span>
-          <button type="button" onclick="matatuDraw()" class="px-2.5 py-1 rounded-xl bg-slate-800 border border-amber-400/40 text-[11px] font-extrabold text-amber-300 cursor-pointer">
-            ${s.pendingDraw > 0 ? `Draw +${s.pendingDraw}` : 'Draw Card'}
-          </button>
-        </div>
-
-        <div id="ace-suit-picker" class="hidden grid grid-cols-4 gap-1.5">
-          ${['♠', '♥', '♦', '♣'].map(su => `
-            <button type="button" onclick="pickAceSuit('${su}')" class="py-1.5 rounded-xl gold-btn text-xs font-black cursor-pointer">${su}</button>
-          `).join('')}
-        </div>
-
-        <div class="grid grid-cols-4 gap-2">
-          ${s.hand.map((c, idx) => {
-            const canPlay = s.pendingDraw > 0
-              ? (c.r === '2' || c.r === '3')
-              : (c.r === 'A' || c.s === s.activeSuit || c.r === s.top.r);
-            const red = c.s === '♥' || c.s === '♦';
-            return `
-              <button type="button" onclick="matatuPlayCard(${idx})" class="playing-card ${red ? 'red-suit' : ''} ${canPlay ? 'playable' : 'opacity-55'} rounded-xl h-16 flex flex-col items-center justify-center font-black">
-                <span class="text-base">${c.r}${c.s}</span>
-                <span class="text-[9px] text-slate-500">${c.r === '7' ? 'BONUS 7' : (c.r === '2' || c.r === '3') ? '+' + c.r : canPlay ? 'PLAY' : 'LOCK'}</span>
-              </button>
-            `;
-          }).join('')}
+    /* Shared casino table header (You vs CPU + Pot) */
+    function seatBar(cpuLabel, cpuVal, youLabel, youVal, activeTurn = 'you') {
+      const pot = activeStake === 0 ? 'FREE PLAY' : `POT ${fmt(activeStake * 2)} UGX`;
+      return `
+        <div class="w-full flex items-center justify-between gap-2 text-xs">
+          <div class="seat-pill ${activeTurn === 'cpu' ? 'active-turn' : ''} rounded-2xl px-3 py-2 flex items-center gap-2.5 min-w-0">
+            <span class="w-7 h-7 rounded-full bg-rose-500/20 border border-rose-400/45 flex items-center justify-center text-xs font-black text-rose-200 shrink-0">AI</span>
+            <div class="min-w-0">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 leading-none">${cpuLabel}</div>
+              <div class="text-xs sm:text-sm font-black text-white tabular-nums truncate">${cpuVal}</div>
+            </div>
+          </div>
+          <div class="pot-chip px-3 py-1.5 rounded-full text-[10px] sm:text-xs font-black text-amber-200 tracking-wide whitespace-nowrap shrink-0">${pot}</div>
+          <div class="seat-pill ${activeTurn === 'you' ? 'active-turn' : ''} rounded-2xl px-3 py-2 flex items-center gap-2.5 min-w-0">
+            <div class="text-right min-w-0">
+              <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-400 leading-none">${youLabel}</div>
+              <div class="text-xs sm:text-sm font-black text-white tabular-nums truncate">${youVal}</div>
+            </div>
+            <span class="w-7 h-7 rounded-full bg-emerald-500/20 border border-emerald-400/45 flex items-center justify-center text-xs font-black text-emerald-200 shrink-0">YOU</span>
+          </div>
         </div>
       `;
     }
 
-    let pendingAceIdx = null;
-    function matatuPlayCard(idx) {
-      const s = matState;
-      const c = s.hand[idx];
-      const canPlay = s.pendingDraw > 0
-        ? (c.r === '2' || c.r === '3')
-        : (c.r === 'A' || c.s === s.activeSuit || c.r === s.top.r);
-      if (!canPlay) { showToast('Card cannot be played now.'); return; }
-
-      s.hand.splice(idx, 1);
-      s.top = c;
-      s.activeSuit = c.s;
-      if (c.r === '2') s.pendingDraw += 2;
-      if (c.r === '3') s.pendingDraw += 3;
-
-      if (s.hand.length === 0) {
-        finishGameWithResult(true, 'You emptied your hand! Matatu Win!');
-        return;
-      }
-
-      if (c.r === 'A') {
-        pendingAceIdx = idx;
-        document.getElementById('ace-suit-picker').classList.remove('hidden');
-        setMStatus('Wild Ace! Choose active suit below.');
-        return;
-      }
-
-      if (c.r === '7') {
-        setMStatus('Played 7 — Bonus turn!');
-        renderMatatu();
-        return;
-      }
-
-      matatuAiTurn();
+    /* =========================================================================
+       1. MATATU — 3D Fanned Hand & Stacked Casino Deck
+       ========================================================================= */
+    let mat = null;
+    function initMatatu(stage) {
+      const suits = ['♠', '♥', '♦', '♣'];
+      const ranks = ['A', '2', '3', '5', '6', '7', '8', '9', 'J', 'Q', 'K'];
+      const deck = shuffle(suits.flatMap(s => ranks.map(r => ({ r, s }))));
+      const top = deck.pop();
+      mat = { deck, player: deck.splice(0, 5), cpu: deck.splice(0, 5), top, suit: top.s, penalty: 0, waitingSuit: false };
+      renderMatatu(stage);
     }
-
-    function pickAceSuit(suit) {
-      matState.activeSuit = suit;
-      document.getElementById('ace-suit-picker').classList.add('hidden');
-      matatuAiTurn();
+    function matCanPlay(c) {
+      if (mat.waitingSuit) return false;
+      if (mat.penalty > 0) return c.r === '2' || c.r === '3';
+      return c.r === 'A' || c.s === mat.suit || c.r === mat.top.r;
     }
-
-    function matatuDraw() {
-      const s = matState;
-      const count = s.pendingDraw > 0 ? s.pendingDraw : 1;
-      for (let i = 0; i < count; i++) {
-        if (!s.deck.length) s.deck = [{ r: '8', s: '♠' }, { r: 'K', s: '♦' }];
-        s.hand.push(s.deck.pop());
+    function matDrawFromDeck() {
+      if (!mat.deck.length) {
+        const suits = ['♠', '♥', '♦', '♣'];
+        const ranks = ['A', '2', '3', '5', '7', '8', '9', 'K'];
+        mat.deck = shuffle(suits.flatMap(s => ranks.map(r => ({ r, s }))));
       }
-      s.pendingDraw = 0;
-      matatuAiTurn();
+      return mat.deck.pop();
     }
+    function renderMatatu(stage) {
+      const red = s => s === '♥' || s === '♦';
+      setStatus(
+        mat.waitingSuit ? 'Wild Ace played! Pick the new suit below.'
+          : mat.penalty > 0 ? `Penalty +${mat.penalty}! Stack a 2 or 3, or tap the deck to draw ${mat.penalty}.`
+          : `Your turn · Match ${mat.top.r} or ${mat.suit}`
+      );
+      const mid = (mat.player.length - 1) / 2;
+      stage.innerHTML = `
+        <div class="w-full space-y-3">
+          ${seatBar('Opponent', `${mat.cpu.length} cards`, 'Your Hand', `${mat.player.length} cards`, mat.waitingSuit ? 'you' : 'you')}
+          <div class="arena-table w-full rounded-3xl p-4 sm:p-6 space-y-5">
+            <!-- CPU fanned backs -->
+            <div class="flex justify-center -space-x-4 opacity-90">
+              ${mat.cpu.slice(0, 8).map((_, i) => {
+                const rot = (i - (Math.min(mat.cpu.length, 8) - 1) / 2) * 5;
+                return `<div class="w-10 h-14 rounded-lg border border-amber-400/55 bg-gradient-to-br from-[#0e4f3b] to-[#041f17] shadow-lg" style="transform: rotate(${rot}deg)"></div>`;
+              }).join('')}
+            </div>
 
-    function matatuAiTurn() {
-      const s = matState;
-      s.aiCount = Math.max(1, s.aiCount - 1);
-      if (s.aiCount <= 1 && Math.random() < 0.45) {
-        finishGameWithResult(false, 'AI played its last card!');
-        return;
-      }
-      s.top = { r: '8', s: s.activeSuit };
-      renderMatatu();
-    }
+            <!-- Center 3D Deck & Discard -->
+            <div class="flex items-center justify-center gap-7 sm:gap-10 py-1">
+              <button type="button" id="mat-draw-btn"
+                class="deck-stack w-20 h-28 sm:w-24 sm:h-32 rounded-2xl flex flex-col items-center justify-center text-amber-200 font-black cursor-pointer">
+                <span class="text-xl leading-none">${mat.penalty > 0 ? `+${mat.penalty}` : '＋'}</span>
+                <span class="text-[10px] uppercase tracking-wider mt-1.5">${mat.penalty > 0 ? 'Draw' : 'Deck'}</span>
+                <span class="text-[10px] text-emerald-300/80 tabular-nums mt-0.5">${mat.deck.length} left</span>
+              </button>
 
-    /* --- 2. OMWESO (4x8 counter-clockwise relay sowing & inner-row capture) --- */
-    function renderOmweso(board) {
-      const el = document.getElementById('omw-board');
-      if (!el) return;
-      el.innerHTML = board.map((row, r) => `
-        <div class="grid grid-cols-8 gap-1">
-          ${row.map((seeds, c) => {
-            const clickable = r === 3 && seeds > 0;
-            return `<button type="button" ${clickable ? `onclick="sowOmweso(${r},${c})"` : ''} class="aspect-square rounded-full ${clickable ? 'bg-amber-900/80 border border-amber-400 cursor-pointer' : 'bg-[#15171c] border border-slate-800'} flex items-center justify-center text-[11px] font-black text-amber-200 tabular-nums">${seeds}</button>`;
-          }).join('')}
+              <div class="playing-card ${red(mat.top.s) ? 'red' : ''} w-24 h-32 sm:w-28 sm:h-36 rounded-2xl flex flex-col justify-between p-2.5 border-2 border-amber-400 shadow-2xl"
+                style="transform: rotate(3deg);">
+                <div class="flex justify-between items-center text-sm sm:text-base font-black leading-none">
+                  <span>${mat.top.r}</span><span>${mat.top.s}</span>
+                </div>
+                <div class="text-4xl sm:text-5xl text-center font-black leading-none">${mat.suit}</div>
+                <div class="text-[9px] text-center font-extrabold uppercase tracking-widest text-amber-700">${mat.suit} Active</div>
+              </div>
+            </div>
+
+            ${mat.waitingSuit ? `
+              <div class="grid grid-cols-4 gap-2.5 max-w-xs mx-auto pt-1">
+                ${['♠', '♥', '♦', '♣'].map(su => `
+                  <button type="button" data-pick-suit="${su}" class="py-3 rounded-2xl bg-white text-2xl font-black ${red(su) ? 'text-red-600' : 'text-slate-900'} border-2 border-amber-400 shadow-xl cursor-pointer hover:scale-105 transition">${su}</button>
+                `).join('')}
+              </div>
+            ` : ''}
+
+            <!-- 3D Fanned Player Hand -->
+            <div class="mat-fan">
+              ${mat.player.map((c, idx) => {
+                const ok = matCanPlay(c);
+                const off = idx - mid;
+                const rot = off * Math.min(7, 28 / Math.max(1, mat.player.length));
+                const y = Math.abs(off) * 4;
+                return `
+                  <button type="button" data-card-idx="${idx}"
+                    class="playing-card mat-card-3d ${red(c.s) ? 'red' : ''} ${ok ? 'playable' : 'opacity-45 cursor-not-allowed'} w-16 h-24 sm:w-[74px] sm:h-[108px] rounded-xl flex flex-col justify-between p-2 font-black shrink-0"
+                    style="transform: rotate(${rot}deg) translateY(${y}px); z-index: ${idx + 1};">
+                    <span class="text-xs sm:text-sm text-left leading-none">${c.r}${c.s}</span>
+                    <span class="text-2xl sm:text-3xl text-center leading-none">${c.s}</span>
+                    <span class="text-[8px] sm:text-[9px] text-center font-extrabold uppercase ${ok ? 'text-amber-700' : 'text-slate-400'}">${c.r === '7' ? 'Bonus' : (c.r === '2' || c.r === '3') ? 'Stack +' + c.r : c.r === 'A' ? 'Wild' : ok ? 'Play' : ''}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
         </div>
-      `).join('');
-    }
-
-    function sowOmweso(r, c) {
-      // Simplified relay sowing & inner-row (row 1) double capture
-      const b = Array.from({ length: 4 }, () => Array(8).fill(2));
-      b[3][c] = 0;
-      const targetCol = (c + 2) % 8;
-      const captured = b[1][targetCol] + b[0][targetCol];
-      b[1][targetCol] = 0;
-      b[0][targetCol] = 0;
-      renderOmweso(b);
-      finishGameWithResult(captured >= 4, `Relay sown! Captured ${captured} seeds from opponent rows!`);
-    }
-
-    /* --- 3. DRAFTS (mandatory jumps & Kings) --- */
-    function renderDrafts(b, sel) {
-      const el = document.getElementById('drf-board');
-      if (!el) return;
-      const icons = { 1: '🟢', 2: '👑', [-1]: '🔴' };
-      el.innerHTML = b.map((row, r) => row.map((v, c) => {
-        const isSel = sel && sel[0] === r && sel[1] === c;
-        return `<button type="button" onclick="tapDrafts(${r},${c})" class="aspect-square rounded-lg ${isSel ? 'bg-amber-500/30 border border-amber-300' : 'bg-[#15171c] border border-slate-800'} flex items-center justify-center text-sm cursor-pointer">${icons[v] || ''}</button>`;
-      }).join('')).join('');
-    }
-    window._drf = { b: null, sel: null };
-    const origDraftsRender = renderDrafts;
-    renderDrafts = (b, sel) => { window._drf = { b, sel }; origDraftsRender(b, sel); };
-
-    function tapDrafts(r, c) {
-      const { b, sel } = window._drf;
-      if (!sel) {
-        if (b[r][c] > 0) renderDrafts(b, [r, c]);
-        return;
-      }
-      const [sr, sc] = sel;
-      if (b[r][c] !== 0) { renderDrafts(b, [r, c]); return; }
-      const dr = r - sr, dc = Math.abs(c - sc);
-      if (dr === -2 && dc === 2 && b[sr - 1][(sc + c) / 2] === -1) {
-        b[sr][sc] = 0;
-        b[sr - 1][(sc + c) / 2] = 0;
-        b[r][c] = r === 0 ? 2 : 1;
-        finishGameWithResult(true, r === 0 ? 'Jumped & crowned KING! You win!' : 'Clean mandatory jump! You win!');
-      } else if (dr === -1 && dc === 1) {
-        b[sr][sc] = 0;
-        b[r][c] = r === 0 ? 2 : 1;
-        finishGameWithResult(r === 0, r === 0 ? 'Reached King row! You win!' : 'AI countered on next turn.');
-      } else {
-        setMStatus('Invalid jump/move — tap a diagonal square.');
-      }
-    }
-
-    /* --- 4. CHESS (legal moves & auto-Queen promotion) --- */
-    window._chs = { b: null, sel: null };
-    function renderChess(b, sel) {
-      window._chs = { b, sel };
-      const el = document.getElementById('chs-board');
-      if (!el) return;
-      const glyph = { bk: '♚', bp: '♟', wp: '♙', wr: '♖', wq: '♕' };
-      el.innerHTML = b.map((row, r) => row.map((v, c) => {
-        const isSel = sel && sel[0] === r && sel[1] === c;
-        return `<button type="button" onclick="tapChess(${r},${c})" class="aspect-square rounded-lg ${isSel ? 'bg-emerald-500/30 border border-emerald-300' : 'bg-[#15171c] border border-slate-800'} flex items-center justify-center text-base font-bold cursor-pointer">${glyph[v] || ''}</button>`;
-      }).join('')).join('');
-    }
-
-    function tapChess(r, c) {
-      const { b, sel } = window._chs;
-      const piece = b[r][c];
-      if (!sel) {
-        if (piece && piece.startsWith('w')) renderChess(b, [r, c]);
-        return;
-      }
-      const [sr, sc] = sel;
-      const mover = b[sr][sc];
-      if (piece && piece.startsWith('w')) { renderChess(b, [r, c]); return; }
-      if (piece === 'bk') {
-        b[sr][sc] = ''; b[r][c] = mover;
-        renderChess(b, null);
-        finishGameWithResult(true, 'Checkmate delivered! You win!');
-        return;
-      }
-      if (!piece) {
-        b[sr][sc] = '';
-        // Auto-Queen promotion on rank 0 for white pawn
-        const promoted = (mover === 'wp' && r === 0) ? 'wq' : mover;
-        b[r][c] = promoted;
-        renderChess(b, null);
-        finishGameWithResult(promoted === 'wq', promoted === 'wq' ? 'Pawn promoted to Queen (♕)! Dominant win!' : 'Move played — AI defended.');
-      }
-    }
-
-    /* --- 5. QUICK LUDO 1V1 (dice roll, safe stars, captures) --- */
-    function stepLudoTurn() {
-      const st = window._ludo;
-      const roll = Math.floor(Math.random() * 6) + 1;
-      st.p = Math.min(12, st.p + roll);
-      let note = `Rolled ${roll}! `;
-
-      const stars = [6, 10];
-      if (st.p === st.a && !stars.includes(st.p)) {
-        st.a = 0;
-        note += 'Captured AI token! ';
-      } else if (stars.includes(st.p)) {
-        note += 'Safe star square! ';
-      }
-
-      if (st.p >= 12) {
-        document.getElementById('ludo-p').textContent = st.p;
-        finishGameWithResult(true, note + 'Reached finish first! You win!');
-        return;
-      }
-
-      st.a = Math.min(12, st.a + (Math.floor(Math.random() * 4) + 1));
-      document.getElementById('ludo-p').textContent = st.p;
-      document.getElementById('ludo-a').textContent = st.a;
-
-      if (st.a >= 12) {
-        finishGameWithResult(false, note + 'AI reached 12 first.');
-      } else if (roll === 6) {
-        setMStatus(note + 'Rolled 6 — Bonus roll!');
-      } else {
-        setMStatus(note + 'Roll again!');
-      }
-    }
-
-    /* --- 6. 8-BALL POOL (2D canvas drag-to-aim cue & physics) --- */
-    function initPoolCanvas() {
-      const cvs = document.getElementById('pool-canvas');
-      if (!cvs) return;
-      const ctx = cvs.getContext('2d');
-      const W = cvs.width, H = cvs.height, R = 8;
-      let cue = { x: 85, y: H / 2, vx: 0, vy: 0 };
-      let eight = { x: 235, y: H / 2, vx: 0, vy: 0, potted: false };
-      let aiming = false, aimEnd = null, shotFired = false;
-
-      function getPt(e) {
-        const rect = cvs.getBoundingClientRect();
-        const t = e.touches ? e.touches[0] : e;
-        return {
-          x: ((t.clientX - rect.left) / rect.width) * W,
-          y: ((t.clientY - rect.top) / rect.height) * H
-        };
-      }
-
-      cvs.onmousedown = cvs.ontouchstart = (e) => {
-        if (shotFired) return;
-        aiming = true;
-        aimEnd = getPt(e);
-      };
-      cvs.onmousemove = cvs.ontouchmove = (e) => {
-        if (!aiming) return;
-        aimEnd = getPt(e);
-      };
-      cvs.onmouseup = cvs.ontouchend = () => {
-        if (!aiming || !aimEnd) return;
-        aiming = false;
-        const dx = cue.x - aimEnd.x, dy = cue.y - aimEnd.y;
-        cue.vx = Math.max(-10, Math.min(10, dx * 0.14));
-        cue.vy = Math.max(-10, Math.min(10, dy * 0.14));
-        shotFired = true;
-      };
-
-      function loop() {
-        if (!document.getElementById('pool-canvas')) return;
-        cue.x += cue.vx; cue.y += cue.vy;
-        cue.vx *= 0.985; cue.vy *= 0.985;
-
-        if (!eight.potted) {
-          eight.x += eight.vx; eight.y += eight.vy;
-          eight.vx *= 0.985; eight.vy *= 0.985;
-
-          const dx = eight.x - cue.x, dy = eight.y - cue.y;
-          const dist = Math.hypot(dx, dy);
-          if (dist > 0 && dist < R * 2) {
-            const nx = dx / dist, ny = dy / dist;
-            const rel = (eight.vx - cue.vx) * nx + (eight.vy - cue.vy) * ny;
-            if (rel < 0) {
-              cue.vx += rel * nx; cue.vy += rel * ny;
-              eight.vx -= rel * nx; eight.vy -= rel * ny;
-            }
+      `;
+      stage.querySelector('#mat-draw-btn').addEventListener('click', () => {
+        if (roundFinished || mat.waitingSuit) return;
+        sfx.card();
+        const n = mat.penalty > 0 ? mat.penalty : 1;
+        for (let i = 0; i < n; i++) mat.player.push(matDrawFromDeck());
+        mat.penalty = 0;
+        matCpuTurn(stage);
+      });
+      stage.querySelectorAll('[data-pick-suit]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          sfx.card();
+          mat.suit = btn.dataset.pickSuit;
+          mat.waitingSuit = false;
+          matCpuTurn(stage);
+        });
+      });
+      stage.querySelectorAll('[data-card-idx]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (roundFinished) return;
+          const idx = Number(btn.dataset.cardIdx);
+          const c = mat.player[idx];
+          if (!matCanPlay(c)) return;
+          sfx.card();
+          mat.player.splice(idx, 1);
+          mat.top = c;
+          mat.suit = c.s;
+          if (c.r === '2') mat.penalty += 2;
+          if (c.r === '3') mat.penalty += 3;
+          if (!mat.player.length) {
+            renderMatatu(stage);
+            return finishRound(true, 'Matatu! You emptied your hand first!');
           }
-
-          // Pocket check near right/left/center rails
-          if ((eight.x > W - 18 || eight.x < 18) && (eight.y < 18 || eight.y > H - 18 || Math.abs(eight.y - H / 2) < 12)) {
-            eight.potted = true;
-            finishGameWithResult(true, '8-Ball potted cleanly! You win!');
+          if (c.r === 'A') { mat.waitingSuit = true; return renderMatatu(stage); }
+          if (c.r === '7') {
+            renderMatatu(stage);
+            setStatus('Bonus 7! Go again!');
             return;
           }
+          matCpuTurn(stage);
+        });
+      });
+    }
+    function matCpuTurn(stage) {
+      if (roundFinished) return;
+      const playableIdx = mat.cpu.findIndex(c =>
+        mat.penalty > 0 ? (c.r === '2' || c.r === '3') : (c.r === 'A' || c.s === mat.suit || c.r === mat.top.r)
+      );
+      if (playableIdx >= 0) {
+        const c = mat.cpu.splice(playableIdx, 1)[0];
+        mat.top = c;
+        mat.suit = c.s;
+        if (c.r === '2') mat.penalty += 2;
+        if (c.r === '3') mat.penalty += 3;
+        if (!mat.cpu.length) {
+          renderMatatu(stage);
+          return finishRound(false, 'CPU played its last card!');
         }
-
-        if (cue.x - R < 6 || cue.x + R > W - 6) { cue.vx *= -0.85; cue.x = Math.max(6 + R, Math.min(W - 6 - R, cue.x)); }
-        if (cue.y - R < 6 || cue.y + R > H - 6) { cue.vy *= -0.85; cue.y = Math.max(6 + R, Math.min(H - 6 - R, cue.y)); }
-        if (eight.x - R < 6 || eight.x + R > W - 6) { eight.vx *= -0.85; eight.x = Math.max(6 + R, Math.min(W - 6 - R, eight.x)); }
-        if (eight.y - R < 6 || eight.y + R > H - 6) { eight.vy *= -0.85; eight.y = Math.max(6 + R, Math.min(H - 6 - R, eight.y)); }
-
-        ctx.clearRect(0, 0, W, H);
-        ctx.fillStyle = '#073b27';
-        ctx.fillRect(0, 0, W, H);
-
-        // 8-ball
-        if (!eight.potted) {
-          ctx.beginPath(); ctx.arc(eight.x, eight.y, R, 0, Math.PI * 2);
-          ctx.fillStyle = '#09090b'; ctx.fill();
-          ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.5; ctx.stroke();
-        }
-        // Cue ball
-        ctx.beginPath(); ctx.arc(cue.x, cue.y, R, 0, Math.PI * 2);
-        ctx.fillStyle = '#f8fafc'; ctx.fill();
-
-        if (aiming && aimEnd) {
-          ctx.beginPath();
-          ctx.setLineDash([4, 4]);
-          ctx.moveTo(cue.x, cue.y);
-          ctx.lineTo(cue.x + (cue.x - aimEnd.x), cue.y + (cue.y - aimEnd.y));
-          ctx.strokeStyle = '#fbbf24';
-          ctx.stroke();
-          ctx.setLineDash([]);
-        }
-
-        if (shotFired && Math.hypot(cue.vx, cue.vy) < 0.15 && Math.hypot(eight.vx, eight.vy) < 0.15 && !eight.potted) {
-          shotFired = false;
-          setMStatus('Shot stopped — adjust cue aim and try again!');
-        }
-
-        requestAnimationFrame(loop);
+      } else {
+        const n = mat.penalty > 0 ? mat.penalty : 1;
+        for (let i = 0; i < n; i++) mat.cpu.push(matDrawFromDeck());
+        mat.penalty = 0;
       }
-      requestAnimationFrame(loop);
+      renderMatatu(stage);
     }
 
-    // Boot
-    renderGamesGrid();
-    updateCryptoCalc();
-    renderLedger();
-    syncHud();
-    const deep = new URLSearchParams(location.search).get('game');
-    if (deep && GAMES_CATALOG.some(g => g.id === deep)) setTimeout(() => openMatchModal(deep), 300);
+    /* =========================================================================
+       2. OMWESO — 3D Carved Mahogany Board with Rendered Glossy Seeds
+       ========================================================================= */
+    let omw = null;
+    function initOmweso(stage) {
+      omw = {
+        board: [[2,2,2,2,2,2,2,2],[2,2,2,2,2,2,2,2],[2,2,2,2,2,2,2,2],[2,2,2,2,2,2,2,2]],
+        pCap: 0, cCap: 0, lastFlash: -1
+      };
+      renderOmweso(stage);
+    }
+    const P_RING = [[2,0],[2,1],[2,2],[2,3],[2,4],[2,5],[2,6],[2,7],[3,7],[3,6],[3,5],[3,4],[3,3],[3,2],[3,1],[3,0]];
+    const C_RING = [[1,7],[1,6],[1,5],[1,4],[1,3],[1,2],[1,1],[1,0],[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[0,6],[0,7]];
+    function sowSide(ring, startIdx, isPlayer) {
+      let idx = startIdx;
+      let [r, c] = ring[idx];
+      let hand = omw.board[r][c];
+      omw.board[r][c] = 0;
+      let captured = 0;
+      while (hand > 0) {
+        idx = (idx + 1) % ring.length;
+        [r, c] = ring[idx];
+        omw.board[r][c] += 1;
+        hand -= 1;
+      }
+      if (isPlayer && r === 2 && omw.board[r][c] > 1 && omw.board[1][c] > 0) {
+        captured = omw.board[1][c] + omw.board[0][c];
+        omw.board[1][c] = 0; omw.board[0][c] = 0;
+        omw.pCap += captured;
+        omw.lastFlash = c;
+      }
+      if (!isPlayer && r === 1 && omw.board[r][c] > 1 && omw.board[2][c] > 0) {
+        captured = omw.board[2][c] + omw.board[3][c];
+        omw.board[2][c] = 0; omw.board[3][c] = 0;
+        omw.cCap += captured;
+      }
+      return captured;
+    }
+    function renderOmweso(stage) {
+      setStatus('First to capture 10 seeds wins · Tap any pit on your bottom row');
+      const renderSeeds = (count, isTop) => {
+        const show = Math.min(count, 6);
+        const cls = isTop ? 'omw-seed-em' : 'omw-seed-gold';
+        let html = '<div class="flex flex-wrap justify-center items-center gap-[2px] max-w-[74%]">';
+        for (let i = 0; i < show; i++) html += `<span class="omw-seed-dot ${cls}"></span>`;
+        html += '</div>';
+        return html;
+      };
+      const pit = (r, c) => {
+        const seeds = omw.board[r][c];
+        const clickable = r >= 2 && seeds > 0 && !roundFinished;
+        const flash = omw.lastFlash === c ? 'captured-flash' : '';
+        return `
+          <button type="button" data-omw="${r}-${c}" ${clickable ? '' : 'disabled'}
+            class="omw-pit-3d ${clickable ? 'clickable' : 'opacity-90'} ${flash} aspect-square rounded-full border ${r >= 2 ? 'border-amber-900/70' : 'border-emerald-900/70'} flex flex-col items-center justify-center p-1">
+            ${renderSeeds(seeds, r < 2)}
+            <span class="text-[10px] font-black text-amber-200/90 tabular-nums mt-0.5">${seeds}</span>
+          </button>`;
+      };
+      stage.innerHTML = `
+        <div class="w-full space-y-3">
+          ${seatBar('Captures', `${omw.cCap} / 10`, 'Captures', `${omw.pCap} / 10`, 'you')}
+          <div class="wood-board rounded-3xl p-3 sm:p-4 space-y-2">
+            <div class="grid grid-cols-8 gap-1.5 sm:gap-2">${[0, 1].map(r => [0,1,2,3,4,5,6,7].map(c => pit(r, c)).join('')).join('')}</div>
+            <div class="h-px bg-gradient-to-r from-transparent via-amber-400/45 to-transparent my-1"></div>
+            <div class="grid grid-cols-8 gap-1.5 sm:gap-2">${[2, 3].map(r => [0,1,2,3,4,5,6,7].map(c => pit(r, c)).join('')).join('')}</div>
+          </div>
+        </div>`;
+      stage.querySelectorAll('[data-omw]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (roundFinished) return;
+          const [r, c] = btn.dataset.omw.split('-').map(Number);
+          if (omw.board[r][c] < 1) return;
+          sfx.wood();
+          sowSide(P_RING, P_RING.findIndex(([pr, pc]) => pr === r && pc === c), true);
+          omw.lastFlash = -1;
+          renderOmweso(stage);
+          if (omw.pCap >= 10) return finishRound(true, 'You captured 10 seeds! Omweso win!');
+          if (omw.board[0].concat(omw.board[1]).reduce((a, b) => a + b, 0) === 0)
+            return finishRound(true, 'Opponent side is empty — you win!');
+          setTimeout(() => omwCpuTurn(stage), 550);
+        });
+      });
+    }
+    function omwCpuTurn(stage) {
+      if (roundFinished) return;
+      const options = C_RING
+        .map(([r, c], i) => ({ i, seeds: omw.board[r][c] }))
+        .filter(o => o.seeds > 0);
+      if (!options.length) return finishRound(true, 'Opponent has no seeds left — you win!');
+      const pick = options[Math.floor(Math.random() * options.length)];
+      sowSide(C_RING, pick.i, false);
+      renderOmweso(stage);
+      if (omw.cCap >= 10) return finishRound(false, 'CPU captured 10 seeds first.');
+      setStatus('Your turn · Tap any pit on your bottom row');
+    }
+
+    /* =========================================================================
+       3. DRAFTS — 6x6 with mandatory jumps & Kings
+       ========================================================================= */
+    let drf = null;
+    function initDrafts(stage) {
+      const b = Array.from({ length: 6 }, () => Array(6).fill(0));
+      for (let r = 0; r < 2; r++) for (let c = 0; c < 6; c++) if ((r + c) % 2 === 1) b[r][c] = -1;
+      for (let r = 4; r < 6; r++) for (let c = 0; c < 6; c++) if ((r + c) % 2 === 1) b[r][c] = 1;
+      drf = { b, sel: null };
+      renderDrafts(stage);
+    }
+    const drfMoves = (b, r, c) => { // legal target squares for the piece at r,c
+      const v = b[r][c], dirs = v === 2 ? [[-1,-1],[-1,1],[1,-1],[1,1]] : v === 1 ? [[-1,-1],[-1,1]] : [[1,-1],[1,1]];
+      const jumps = [], steps = [];
+      for (const [dr, dc] of dirs) {
+        const r1 = r + dr, c1 = c + dc, r2 = r + 2 * dr, c2 = c + 2 * dc;
+        if (r1 < 0 || r1 > 5 || c1 < 0 || c1 > 5) continue;
+        if (b[r1][c1] === 0) steps.push([r1, c1]);
+        else if (b[r1][c1] * v < 0 && r2 >= 0 && r2 <= 5 && c2 >= 0 && c2 <= 5 && b[r2][c2] === 0) jumps.push([r2, c2, r1, c1]);
+      }
+      return { jumps, steps };
+    };
+    const drfAnyJump = (b, side) => {
+      for (let r = 0; r < 6; r++) for (let c = 0; c < 6; c++)
+        if (b[r][c] * side > 0 && drfMoves(b, r, c).jumps.length) return true;
+      return false;
+    };
+    function renderDrafts(stage) {
+      const mine = drf.b.flat().filter(v => v > 0).length, theirs = drf.b.flat().filter(v => v < 0).length;
+      setStatus(drf.sel ? 'Jump or move highlighted · jumps are forced when available' : `Your move · ${mine} discs vs ${theirs}`);
+      const icon = v => v === 2 ? '<span class="disc-3d disc-king disc-em">♚</span>' : v === 1 ? '<span class="disc-3d disc-em"></span>' : v === -1 ? '<span class="disc-3d disc-red"></span>' : '';
+      stage.innerHTML = `
+        <div class="w-full space-y-3">
+          ${seatBar('Pieces', theirs, 'Pieces', mine, 'you')}
+          <div class="board-3d-frame rounded-3xl p-3 sm:p-4">
+            <div class="grid grid-cols-6 gap-1 sm:gap-1.5">
+              ${drf.b.map((row, r) => row.map((v, c) => {
+                const isSel = drf.sel && drf.sel[0] === r && drf.sel[1] === c;
+                const targets = drf.sel && drf.selTargets && drf.selTargets.some(([tr, tc]) => tr === r && tc === c);
+                return `<button type="button" data-drf="${r}-${c}"
+                  class="aspect-square rounded-lg border ${isSel ? 'bg-amber-500/30 border-amber-300' : targets ? 'bg-emerald-500/20 border-emerald-400/70' : 'bg-[#20150d] border-amber-900/50'} flex items-center justify-center cursor-pointer">${icon(v)}</button>`;
+              }).join('')).join('')}
+            </div>
+          </div>
+        </div>`;
+      stage.querySelectorAll('[data-drf]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (roundFinished) return;
+          const [r, c] = btn.dataset.drf.split('-').map(Number);
+          const { b, sel } = drf;
+          if (!sel) {
+            if (b[r][c] > 0) {
+              const m = drfMoves(b, r, c);
+              const forced = drfAnyJump(b, 1);
+              const targets = forced ? m.jumps : m.jumps.concat(m.steps);
+              if (!targets.length) { setStatus('That disc has no legal move — pick another'); return; }
+              drf.sel = [r, c];
+              drf.selTargets = targets;
+              sfx.tap();
+              renderDrafts(stage);
+            }
+            return;
+          }
+          const [sr, sc] = sel;
+          const target = (drf.selTargets || []).find(([tr, tc]) => tr === r && tc === c);
+          if (!target) {
+            if (b[r][c] > 0) { drf.sel = null; renderDrafts(stage); }
+            else setStatus('Tap a highlighted square');
+            return;
+          }
+          const [tr, tc, jr, jc] = target;
+          const mover = b[sr][sc];
+          b[sr][sc] = 0;
+          if (jr !== undefined) b[jr][jc] = 0;
+          b[tr][tc] = tr === 0 && mover === 1 ? 2 : mover;
+          drf.sel = null;
+          sfx.clack();
+          if (!b.flat().some(v => v < 0)) return finishRound(true, 'All AI discs captured — you win!');
+          renderDrafts(stage);
+          setTimeout(() => drfCpuTurn(stage), 550);
+        });
+      });
+    }
+    function drfCpuTurn(stage) {
+      if (roundFinished) return;
+      const b = drf.b;
+      const pieces = [];
+      for (let r = 0; r < 6; r++) for (let c = 0; c < 6; c++) if (b[r][c] < 0) pieces.push([r, c]);
+      const forced = drfAnyJump(b, -1);
+      const options = [];
+      for (const [r, c] of pieces) {
+        const m = drfMoves(b, r, c);
+        (forced ? m.jumps : m.jumps.concat(m.steps)).forEach(t => options.push([r, c, t]));
+      }
+      if (!options.length) {
+        const mine = b.flat().filter(v => v > 0).length;
+        return finishRound(mine > 0, 'AI has no moves — ' + (mine > 0 ? 'you win!' : 'a draw.'));
+      }
+      const [sr, sc, [tr, tc, jr, jc]] = options[Math.floor(Math.random() * options.length)];
+      const mover = b[sr][sc];
+      b[sr][sc] = 0;
+      if (jr !== undefined) b[jr][jc] = 0;
+      b[tr][tc] = tr === 5 && mover === -1 ? -2 : mover;
+      if (!b.flat().some(v => v > 0)) return finishRound(false, 'AI captured all your discs.');
+      renderDrafts(stage);
+      setStatus('Your move · jumps are forced when available');
+    }
+
+    /* =========================================================================
+       4. MINI CHESS — 5x5 Gardner setup, legal moves, King capture wins
+       ========================================================================= */
+    let chs = null;
+    function initChess(stage) {
+      chs = { b: [['bn','','bk','','bn'],['bp','bp','bp','bp','bp'],['','','','',''],['wp','wp','wp','wp','wp'],['wn','','wk','','wn']], sel: null, targets: [] };
+      renderChess(stage);
+    }
+    const chsGlyph = { bk: '♚', bn: '♞', br: '♜', bp: '♟', wp: '♙', wn: '♘', wr: '♖', wk: '♔', wq: '♕' };
+    function chsMoves(b, r, c) {
+      const p = b[r][c], out = [];
+      const push = (tr, tc) => {
+        if (tr < 0 || tr > 4 || tc < 0 || tc > 4) return;
+        const t = b[tr][tc];
+        if (!t || t[0] !== p[0]) out.push([tr, tc]);
+      };
+      if (p === 'wp') { push(r - 1, c); if (r === 3 && !b[2][c]) push(r - 2, c); }
+      else if (p === 'bp') { push(r + 1, c); if (r === 1 && !b[2][c]) push(r + 2, c); }
+      else if (p[1] === 'n') [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]].forEach(([dr, dc]) => push(r + dr, c + dc));
+      else if (p[1] === 'r') { for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) for (let i = 1; i < 5; i++) { const tr = r + dr * i, tc = c + dc * i; if (tr < 0 || tr > 4 || tc < 0 || tc > 4) break; if (b[tr][tc]) { if (b[tr][tc][0] !== p[0]) out.push([tr, tc]); break; } out.push([tr, tc]); } }
+      else if (p[1] === 'k') [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]].forEach(([dr, dc]) => push(r + dr, c + dc));
+      return out;
+    }
+    function renderChess(stage) {
+      const mine = chs.b.flat().filter(v => v.startsWith('w')).length;
+      const theirs = chs.b.flat().filter(v => v.startsWith('b')).length;
+      setStatus(chs.sel ? 'Tap a highlighted square to move' : 'Your move · capture the black King to win');
+      stage.innerHTML = `
+        <div class="w-full space-y-3">
+          ${seatBar('Pieces', theirs, 'Pieces', mine, 'you')}
+          <div class="board-3d-frame rounded-3xl p-3 sm:p-4">
+            <div class="grid grid-cols-5 gap-1 sm:gap-1.5">
+              ${chs.b.map((row, r) => row.map((v, c) => {
+                const isSel = chs.sel && chs.sel[0] === r && chs.sel[1] === c;
+                const target = chs.targets.some(([tr, tc]) => tr === r && tc === c);
+                const dark = (r + c) % 2 === 0;
+                return `<button type="button" data-chs="${r}-${c}"
+                  class="aspect-square rounded-lg border ${isSel ? 'bg-amber-500/30 border-amber-300' : target ? 'bg-emerald-500/25 border-emerald-400/70' : dark ? 'bg-[#2a1a0e] border-amber-900/40' : 'bg-[#3d2a18] border-amber-800/40'} flex items-center justify-center text-2xl sm:text-3xl font-bold text-white cursor-pointer">${chsGlyph[v] || ''}</button>`;
+              }).join('')).join('')}
+            </div>
+          </div>
+        </div>`;
+      stage.querySelectorAll('[data-chs]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (roundFinished) return;
+          const [r, c] = btn.dataset.chs.split('-').map(Number);
+          const { b, sel } = chs;
+          if (!sel) {
+            if (b[r][c].startsWith('w')) {
+              chs.sel = [r, c];
+              chs.targets = chsMoves(b, r, c);
+              if (!chs.targets.length) { chs.sel = null; setStatus('That piece is blocked — pick another'); return; }
+              sfx.tap();
+              renderChess(stage);
+            }
+            return;
+          }
+          const [sr, sc] = sel;
+          const mover = b[sr][sc];
+          if (b[r][c].startsWith('w')) { chs.sel = [r, c]; chs.targets = chsMoves(b, r, c); renderChess(stage); return; }
+          if (!chs.targets.some(([tr, tc]) => tr === r && tc === c)) return setStatus('Illegal move — tap a highlighted square');
+          const captured = b[r][c];
+          b[sr][sc] = '';
+          b[r][c] = mover === 'wp' && r === 0 ? 'wq' : mover;
+          chs.sel = null; chs.targets = [];
+          sfx.clack();
+          if (captured === 'bk') return finishRound(true, 'Black King captured — checkmate!');
+          renderChess(stage);
+          setTimeout(() => chsCpuTurn(stage), 550);
+        });
+      });
+    }
+    function chsCpuTurn(stage) {
+      if (roundFinished) return;
+      const b = chs.b;
+      const options = [];
+      for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++)
+        if (b[r][c].startsWith('b')) chsMoves(b, r, c).forEach(([tr, tc]) => options.push([r, c, tr, tc]));
+      if (!options.length) return finishRound(true, 'AI has no legal moves — you win!');
+      const caps = options.filter(([, , tr, tc]) => b[tr][tc]);
+      const pick = (caps.length && Math.random() < 0.75 ? caps : options)[Math.floor(Math.random() * (caps.length && Math.random() < 0.75 ? caps.length : options.length))];
+      const [sr, sc, tr, tc] = pick;
+      const captured = b[tr][tc];
+      b[tr][tc] = b[sr][sc];
+      b[sr][sc] = '';
+      renderChess(stage);
+      if (captured === 'wk') return finishRound(false, 'AI captured your King.');
+      setStatus('Your move · capture the black King to win');
+    }
+
+    /* =========================================================================
+       5. QUICK LUDO — race to 18, safe stars, captures, 3D CSS die
+       ========================================================================= */
+    let lud = null;
+    function initLudo(stage) {
+      lud = { p: 0, a: 2, busy: false };
+      renderLudo(stage, null);
+    }
+    const LUDO_GOAL = 18, LUDO_STARS = [6, 10, 14];
+    function renderLudo(stage, roll) {
+      const track = i => {
+        const cells = [];
+        for (let k = 0; k <= LUDO_GOAL; k++) {
+          const safe = LUDO_STARS.includes(k);
+          const pHere = lud.p === k, aHere = lud.a === k;
+          cells.push(`<span class="w-4 h-4 sm:w-5 sm:h-5 rounded-md border flex items-center justify-center text-[8px] font-black shrink-0
+            ${safe ? 'bg-amber-400/25 border-amber-300' : 'bg-[#11161f] border-slate-700'} ">
+            ${pHere ? '<span class="token-3d token-em"></span>' : aHere ? '<span class="token-3d token-red"></span>' : safe ? '★' : ''}</span>`);
+        }
+        return cells.join('');
+      };
+      const pips = n => {
+        const map = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+        return Array.from({ length: 9 }, (_, i) => `<span class="die-pip ${map[n].includes(i) ? '' : 'opacity-0'}"></span>`).join('');
+      };
+      setStatus(roll === null ? 'Roll the die to race to 18 · 6 gives a bonus roll' : `Rolled ${roll} · ${roll === 6 ? 'bonus roll!' : ''}`);
+      stage.innerHTML = `
+        <div class="w-full space-y-3">
+          ${seatBar('Position', `${lud.a} / ${LUDO_GOAL}`, 'Position', `${lud.p} / ${LUDO_GOAL}`, 'you')}
+          <div class="arena-table rounded-3xl p-4 sm:p-6 flex flex-col items-center gap-4">
+            <div class="die-scene"><div class="die-cube" id="ludo-die" style="transform: rotateX(-12deg) rotateY(18deg);">${[1,2,3,4,5,6].map(n => `<div class="die-face df-${n}">${pips(n)}</div>`).join('')}</div></div>
+            <div class="flex flex-wrap justify-center gap-1 max-w-md">${track()}</div>
+            <button type="button" id="ludo-roll" class="gold-cta px-6 py-2.5 rounded-xl text-sm font-black cursor-pointer">Roll Die</button>
+          </div>
+        </div>`;
+      stage.querySelector('#ludo-roll').addEventListener('click', () => {
+        if (roundFinished || lud.busy) return;
+        lud.busy = true;
+        sfx.dice();
+        const n = Math.floor(Math.random() * 6) + 1;
+        const die = stage.querySelector('#ludo-die');
+        die.style.transform = `rotateX(${360 * (1 + (n % 2)) - 12}deg) rotateY(${360 * (1 + (n > 3 ? 1 : 0)) + [0, 0, 90, 0, -90, 0, 180][n]}deg)`;
+        setTimeout(() => {
+          lud.busy = false;
+          const was6 = n === 6;
+          if (lud.p + n <= LUDO_GOAL) lud.p += n;
+          let note = `Rolled ${n}! `;
+          if (lud.p === lud.a && !LUDO_STARS.includes(lud.p)) { lud.a = 2; note += 'Captured the AI token — it restarts! '; sfx.clack(); }
+          else if (LUDO_STARS.includes(lud.p)) note += 'Safe star square. ';
+          if (lud.p >= LUDO_GOAL) { renderLudo(stage, n); return finishRound(true, note + 'You reached the finish first!'); }
+          lud.a = Math.min(LUDO_GOAL, lud.a + Math.floor(Math.random() * 5) + 1);
+          renderLudo(stage, n);
+          if (lud.a >= LUDO_GOAL) return finishRound(false, 'AI reached the finish first.');
+          setStatus(note + (was6 ? 'Bonus roll — go again!' : 'Roll again'));
+        }, 650);
+      });
+    }
+
+    /* =========================================================================
+       6. 8-BALL POOL — drag-to-aim canvas physics, pot the 8-ball
+       ========================================================================= */
+    let poolCtl = null;
+    function stopPoolLoop() {
+      if (poolCtl) { poolCtl.stop(); poolCtl = null; }
+    }
+    function initPool(stage) {
+      stopPoolLoop();
+      stage.innerHTML = `
+        <div class="w-full space-y-3">
+          ${seatBar('8-Ball', 'in play', 'Shots', 'unlimited', 'you')}
+          <div class="text-[11px] text-slate-300 text-center">Drag from anywhere to aim &amp; set power, release to shoot · pot the black 8 · don't scratch the white</div>
+          <div class="rounded-2xl overflow-hidden border-2 border-amber-500/50 shadow-2xl">
+            <canvas id="pool-canvas" width="360" height="200" class="w-full block touch-none"></canvas>
+          </div>
+        </div>`;
+      const cvs = stage.querySelector('#pool-canvas');
+      const ctx = cvs.getContext('2d');
+      const W = cvs.width, H = cvs.height, R = 8, PAD = 10;
+      const POCKETS = [[6, 6], [W / 2, 4], [W - 6, 6], [6, H - 6], [W / 2, H - 4], [W - 6, H - 6]];
+      const balls = [
+        { x: 90, y: H / 2, vx: 0, vy: 0, color: '#f8fafc', cue: true },
+        { x: 250, y: H / 2, vx: 0, vy: 0, color: '#09090b', eight: true }
+      ];
+      for (let i = 0; i < 4; i++) balls.push({ x: 265 + (i % 2) * 14, y: H / 2 - 16 + i * 10, vx: 0, vy: 0, color: ['#facc15', '#2563eb', '#dc2626', '#16a34a'][i] });
+      let aiming = false, aimPt = null, shotFired = false;
+      const stopped = () => balls.every(b => Math.hypot(b.vx, b.vy) < 0.12);
+      const getPt = e => {
+        const rect = cvs.getBoundingClientRect();
+        const t = e.touches ? e.touches[0] : e;
+        return { x: (t.clientX - rect.left) / rect.width * W, y: (t.clientY - rect.top) / rect.height * H };
+      };
+      cvs.onpointerdown = cvs.onmousedown = cvs.ontouchstart = e => { if (stopped() && !roundFinished) { aiming = true; aimPt = getPt(e); e.preventDefault?.(); } };
+      cvs.onpointermove = cvs.onmousemove = cvs.ontouchmove = e => { if (aiming) { aimPt = getPt(e); e.preventDefault?.(); } };
+      const shoot = e => {
+        if (!aiming || !aimPt) return;
+        aiming = false;
+        const cue = balls[0];
+        cue.vx = Math.max(-11, Math.min(11, (cue.x - aimPt.x) * 0.15));
+        cue.vy = Math.max(-11, Math.min(11, (cue.y - aimPt.y) * 0.15));
+        if (Math.hypot(cue.vx, cue.vy) > 0.6) { shotFired = true; sfx.clack(); }
+      };
+      cvs.onpointerup = cvs.onmouseup = cvs.ontouchend = shoot;
+
+      function frame() {
+        if (roundFinished || !document.getElementById('pool-canvas')) { poolCtl = null; return; }
+        for (const b of balls) {
+          b.x += b.vx; b.y += b.vy;
+          b.vx *= 0.987; b.vy *= 0.987;
+          if (b.x - R < PAD) { b.x = PAD + R; b.vx = Math.abs(b.vx) * 0.85; }
+          if (b.x + R > W - PAD) { b.x = W - PAD - R; b.vx = -Math.abs(b.vx) * 0.85; }
+          if (b.y - R < PAD) { b.y = PAD + R; b.vy = Math.abs(b.vy) * 0.85; }
+          if (b.y + R > H - PAD) { b.y = H - PAD - R; b.vy = -Math.abs(b.vy) * 0.85; }
+        }
+        for (let i = 0; i < balls.length; i++) for (let j = i + 1; j < balls.length; j++) {
+          const a = balls[i], o = balls[j];
+          const dx = o.x - a.x, dy = o.y - a.y, dist = Math.hypot(dx, dy);
+          if (dist > 0 && dist < R * 2) {
+            const nx = dx / dist, ny = dy / dist, ov = R * 2 - dist;
+            a.x -= nx * ov / 2; a.y -= ny * ov / 2; o.x += nx * ov / 2; o.y += ny * ov / 2;
+            const rel = (o.vx - a.vx) * nx + (o.vy - a.vy) * ny;
+            if (rel < 0) { a.vx += rel * nx * 0.95; a.vy += rel * ny * 0.95; o.vx -= rel * nx * 0.95; o.vy -= rel * ny * 0.95; }
+          }
+        }
+        const pottedIdx = [];
+        balls.forEach((b, i) => {
+          for (const [px, py] of POCKETS) if (Math.hypot(b.x - px, b.y - py) < R + 4) pottedIdx.push(i);
+        });
+        for (const i of pottedIdx.reverse()) {
+          const b = balls[i];
+          if (b.eight) { sfx.win(); return finishRound(true, '8-Ball potted cleanly — you win!'); }
+          if (b.cue) { sfx.lose(); return finishRound(false, 'Scratch! You potted the cue ball.'); }
+          balls.splice(i, 1);
+          sfx.clack();
+        }
+        ctx.fillStyle = '#3b2416'; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#0a4a33'; ctx.fillRect(PAD, PAD, W - PAD * 2, H - PAD * 2);
+        for (const [px, py] of POCKETS) { ctx.beginPath(); ctx.arc(px, py, R + 2, 0, Math.PI * 2); ctx.fillStyle = '#05070a'; ctx.fill(); }
+        for (const b of balls) {
+          ctx.beginPath(); ctx.arc(b.x, b.y, R, 0, Math.PI * 2);
+          ctx.fillStyle = b.color; ctx.fill();
+          ctx.strokeStyle = b.eight ? '#fbbf24' : 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1.4; ctx.stroke();
+        }
+        if (aiming && aimPt) {
+          const cue = balls[0];
+          ctx.beginPath(); ctx.setLineDash([4, 4]);
+          ctx.moveTo(cue.x, cue.y);
+          ctx.lineTo(cue.x + (cue.x - aimPt.x) * 1.6, cue.y + (cue.y - aimPt.y) * 1.6);
+          ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.5; ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        if (shotFired && stopped()) {
+          shotFired = false;
+          setStatus('Shot stopped — drag to aim again');
+        }
+        poolCtl = { stop: () => {} };
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+      poolCtl = { stop: () => {} };
+    }
+
+    /* =========================================================================
+       STATIC CONTROLS, AUTH GATE & BOOT
+       ========================================================================= */
+    document.getElementById('btn-logo').addEventListener('click', () => { location.href = '/'; });
+    document.getElementById('btn-launch-featured').addEventListener('click', () => openGame(selectedGameId));
+    document.getElementById('btn-m-close').addEventListener('click', closeGame);
+    document.getElementById('btn-m-restart').addEventListener('click', () => { if (activeGameId) openGame(activeGameId); });
+    document.getElementById('btn-sound').addEventListener('click', () => {
+      soundOn = !soundOn;
+      document.getElementById('btn-sound').textContent = soundOn ? 'Sound: On' : 'Sound: Off';
+      if (soundOn) sfx.tap();
+    });
+    document.getElementById('btn-reset-view').addEventListener('click', () => { targetRotY = 0.6; targetRotX = 0.12; });
+    document.querySelectorAll('.cat-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        activeFilter = tab.dataset.cat;
+        document.querySelectorAll('.cat-tab').forEach(t => {
+          const on = t.dataset.cat === activeFilter;
+          t.className = `cat-tab px-3.5 py-1.5 rounded-full text-xs font-bold cursor-pointer transition ${on ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-white'}`;
+        });
+        sfx.tap();
+        renderGamesGrid();
+      });
+    });
+    document.querySelectorAll('.stake-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedStake = Number(btn.dataset.stake);
+        document.querySelectorAll('.stake-pill').forEach(b => {
+          const on = Number(b.dataset.stake) === selectedStake;
+          b.className = `stake-pill py-2 rounded-xl text-xs font-extrabold cursor-pointer transition ${on ? 'border border-amber-400 bg-amber-400/20 text-amber-200' : 'border border-slate-700 bg-[#121720] text-slate-300'}`;
+        });
+        sfx.tap();
+        syncTopBar();
+      });
+    });
+    window.addEventListener('unhandledrejection', ev => {
+      const m = ev.reason && (ev.reason.message || ev.reason.error);
+      if (m) showToast(typeof m === 'string' ? m : 'Something went wrong');
+    });
+
+    let authMode = 'login';
+    function authTab(m) {
+      authMode = m;
+      document.getElementById('auth-tab-login').className = `flex-1 py-1.5 rounded-full text-xs font-extrabold cursor-pointer ${m === 'login' ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-white'}`;
+      document.getElementById('auth-tab-reg').className = `flex-1 py-1.5 rounded-full text-xs font-extrabold cursor-pointer ${m === 'reg' ? 'bg-amber-400 text-slate-950' : 'text-slate-400 hover:text-white'}`;
+      document.getElementById('auth-dob-wrap').classList.toggle('hidden', m !== 'reg');
+      document.getElementById('auth-submit').textContent = m === 'login' ? 'Log in' : 'Create account';
+      document.getElementById('auth-err').classList.add('hidden');
+    }
+    document.getElementById('auth-tab-login').addEventListener('click', () => authTab('login'));
+    document.getElementById('auth-tab-reg').addEventListener('click', () => authTab('reg'));
+    document.getElementById('auth-submit').addEventListener('click', async () => {
+      const errEl = document.getElementById('auth-err');
+      const show = t => { errEl.textContent = t; errEl.classList.remove('hidden'); };
+      const phone = document.getElementById('auth-phone').value.trim().replace(/\s/g, '');
+      const pw = document.getElementById('auth-pass').value;
+      if (!/^\+?\d{9,15}$/.test(phone)) return show('Enter a valid phone, e.g. +256712345678');
+      if (pw.length < 8) return show('Password needs at least 8 characters');
+      const body = { phone, password: pw };
+      if (authMode === 'reg') {
+        body.dob = document.getElementById('auth-dob').value;
+        if (!body.dob) return show('Date of birth is required');
+      }
+      try {
+        const d = await api(authMode === 'login' ? '/login' : '/register', body);
+        token = d.token;
+        sessionStorage.setItem('ua_token', token);
+        document.getElementById('auth-gate').classList.add('hidden');
+        await loadMe();
+        showToast(`Welcome, player #${me.id} — balance ${fmt(me.balance)} UGX`);
+      } catch (e) {
+        show(e.message);
+      }
+    });
+
+    (async function boot() {
+      selectFeatured('matatu');
+      init3D();
+      renderGamesGrid();
+      const deep = new URLSearchParams(location.search).get('game');
+      if (deep && GAMES.some(g => g.id === deep)) { selectedGameId = deep; selectFeatured(deep); }
+      if (!token) { document.getElementById('auth-gate').classList.remove('hidden'); return; }
+      try {
+        await loadMe();
+        const c = await fetch('/config').then(r => r.json());
+        if (!c.live) document.getElementById('foot-mode').textContent = 'Demo mode · credits only · no real money';
+        if (c.licence) document.getElementById('foot-mode').textContent = `Real money · Licence ${c.licence} · 18+ · Play responsibly`;
+        if (c.rate) showToast(`Live rate: 1 USDT ≈ ${fmt(c.rate)} UGX`);
+        if (deep && GAMES.some(g => g.id === deep)) openGame(deep);
+      } catch { /* signOut already surfaced the gate on 401 */ }
+    })();
   </script>
 </body>
 </html>
