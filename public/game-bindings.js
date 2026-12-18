@@ -39,49 +39,65 @@ function bindGame(id) {
       const s = stakeVal(); if (!s) return;
       $('spinBtn').disabled = true; buzz();
       [0, 1, 2].forEach(i => { $('reel' + i).classList.remove('win-pulse'); $('reel' + i).classList.add('reel-spin'); });
+      const timers = [];
+      gsStop = () => timers.forEach(clearTimeout);
       const d = await gsPlay('/play/slots', { stake: s });
-      if (!d) { [0, 1, 2].forEach(i => $('reel' + i).classList.remove('reel-spin')); $('spinBtn').disabled = false; return; }
-      d.reels.forEach((sym, i) => setTimeout(() => { $('reel' + i).textContent = sym; $('reel' + i).classList.remove('reel-spin'); buzz(8); }, 380 + i * 260));
-      setTimeout(() => {
+      if (!d) {
+        timers.forEach(clearTimeout); gsStop = null;
+        [0, 1, 2].forEach(i => $('reel' + i).classList.remove('reel-spin'));
+        $('spinBtn').disabled = false; return;
+      }
+      d.reels.forEach((sym, i) => timers.push(setTimeout(() => { const el = $('reel' + i); if (!el) return; el.textContent = sym; el.classList.remove('reel-spin'); buzz(8); }, 380 + i * 260)));
+      timers.push(setTimeout(() => {
         if (d.payout > 0) {
-          [0, 1, 2].forEach(i => $('reel' + i).classList.add('win-pulse'));
+          [0, 1, 2].forEach(i => { const el = $('reel' + i); if (el) el.classList.add('win-pulse'); });
           celebrate(d.payout >= s * 5);
         }
         gsMsg(d.payout > 0, d.payout > 0 ? `${d.line} +${fmt(d.payout)} UGX!` : 'No line — spin again');
-        $('spinBtn').disabled = false;
-      }, 1220);
+        const btn = $('spinBtn'); if (btn) btn.disabled = false;
+        gsStop = null;
+      }, 1220));
     };
   }
   if (id === 'roulette') {
-    let bet = { kind: 'red' };
-    document.querySelectorAll('[data-rb]').forEach(b => b.onclick = () => {
+    let bet = { kind: 'red' }, spinning = false;
+    const rbBtns = [...document.querySelectorAll('[data-rb]')];
+    rbBtns.forEach(b => b.onclick = () => {
       const [kind, n] = b.dataset.rb.split(':');
       bet = n ? { kind, n: +n } : { kind }; buzz();
-      document.querySelectorAll('[data-rb]').forEach(x => x.classList.remove('ring-2', 'ring-grgold'));
+      rbBtns.forEach(x => x.classList.remove('ring-2', 'ring-grgold'));
       b.classList.add('ring-2', 'ring-grgold');
     });
     const spin = async b2 => {
+      if (spinning) return;
       const s = stakeVal(); if (!s) return;
+      spinning = true;
       const w = $('wheel');
       w.style.transform = 'rotate(0deg)';
       void w.offsetWidth;
       const d = await gsPlay('/play/roulette', { stake: s, bet: b2 });
-      if (!d) return;
+      if (!d) { spinning = false; return; }
       w.style.transform = `rotate(${1440 + d.pocket * (360 / 37)}deg)`;
-      setTimeout(() => {
+      const reveal = setTimeout(() => {
         const p = $('pocket');
-        p.textContent = d.pocket;
-        p.style.background = d.pocket === 0 ? '#16a34a' : d.isRed ? '#dc2626' : '#0a0a0a';
-        p.style.color = '#fff';
+        if (p) {
+          p.textContent = d.pocket;
+          p.style.background = d.pocket === 0 ? '#16a34a' : d.isRed ? '#dc2626' : '#0a0a0a';
+          p.style.color = '#fff';
+        }
         gsMsg(d.payout > 0, d.payout > 0 ? `Pocket ${d.pocket} — you won ${fmt(d.payout)} UGX!` : `Pocket ${d.pocket} — no luck`);
+        spinning = false;
       }, 2900);
+      gsStop = () => { clearTimeout(reveal); spinning = false; };
     };
-    $('straightGo').onclick = () => spin({ kind: 'straight', n: +$('straightN').value || 0 });
+    $('straightGo').onclick = () => { if (!spinning) spin({ kind: 'straight', n: +$('straightN').value || 0 }); };
     bindGame._rouletteSpin = spin;
-    document.querySelectorAll('[data-rb]').forEach(b => { const prev = b.onclick; b.onclick = () => { prev(); spin(bet); }; });
+    rbBtns.forEach(b => { const prev = b.onclick; b.onclick = () => { prev(); if (!spinning) spin(bet); }; });
   }
   if (id === 'lotto') {
     const sel = new Set();
+    let playing = false;
+    const lock = on => { $('lottoGo').disabled = on; document.querySelectorAll('.lnb').forEach(b => b.disabled = on); };
     document.querySelectorAll('.lnb').forEach(b => b.onclick = () => {
       const n = +b.dataset.ln; buzz(6);
       if (sel.has(n)) { sel.delete(n); b.className = 'lnb aspect-square rounded-lg bg-[#0a1f14] border border-emerald-800 text-[11px] font-black'; }
@@ -89,19 +105,25 @@ function bindGame(id) {
       else showToast('Only 5 numbers');
     });
     $('lottoGo').onclick = async () => {
+      if (playing) return;
       if (sel.size !== 5) return showToast('Pick exactly 5 numbers');
       const s = stakeVal(); if (!s) return;
-      const d = await gsPlay('/play/lotto', { stake: s, picks: [...sel] });
-      if (!d) return;
-      document.querySelectorAll('.lnb').forEach(b => {
-        const n = +b.dataset.ln;
-        b.className = 'lnb aspect-square rounded-lg text-[11px] font-black ' + (d.drawn.includes(n) ? (sel.has(n) ? 'gr-play ring-2 ring-white' : 'bg-emerald-600 text-white') : sel.has(n) ? 'bg-[#0a1f14] border border-grgold text-grgold' : 'bg-[#0a1f14] border border-emerald-800 text-emerald-100/50');
-      });
-      gsMsg(d.payout > 0, d.payout > 0 ? `${d.matches} matches — ${fmt(d.payout)} UGX!` : `${d.matches} match${d.matches === 1 ? '' : 'es'} — no win`);
+      playing = true; lock(true);
+      try {
+        const d = await gsPlay('/play/lotto', { stake: s, picks: [...sel] });
+        if (!d) return;
+        document.querySelectorAll('.lnb').forEach(b => {
+          const n = +b.dataset.ln;
+          b.className = 'lnb aspect-square rounded-lg text-[11px] font-black ' + (d.drawn.includes(n) ? (sel.has(n) ? 'gr-play ring-2 ring-white' : 'bg-emerald-600 text-white') : sel.has(n) ? 'bg-[#0a1f14] border border-grgold text-grgold' : 'bg-[#0a1f14] border border-emerald-800 text-emerald-100/50');
+        });
+        gsMsg(d.payout > 0, d.payout > 0 ? `${d.matches} matches — ${fmt(d.payout)} UGX!` : `${d.matches} match${d.matches === 1 ? '' : 'es'} — no win`);
+      } finally { playing = false; lock(false); }
     };
   }
   if (id === 'keno') {
     const sel = new Set();
+    let playing = false;
+    const lock = on => { $('kenoGo').disabled = on; document.querySelectorAll('.knb').forEach(b => b.disabled = on); };
     document.querySelectorAll('.knb').forEach(b => b.onclick = () => {
       const n = +b.dataset.kn; buzz(6);
       if (sel.has(n)) { sel.delete(n); b.className = 'knb aspect-square rounded-lg bg-[#0a1f14] border border-emerald-800 text-[10px] font-black'; }
@@ -109,30 +131,34 @@ function bindGame(id) {
       else showToast('Max 10 numbers');
     });
     $('kenoGo').onclick = async () => {
+      if (playing) return;
       if (!sel.size) return showToast('Pick at least 1 number');
       const s = stakeVal(); if (!s) return;
-      const d = await gsPlay('/play/keno', { stake: s, picks: [...sel] });
-      if (!d) return;
-      document.querySelectorAll('.knb').forEach(b => {
-        const n = +b.dataset.kn;
-        b.className = 'knb aspect-square rounded-lg text-[10px] font-black ' + (d.drawn.includes(n) ? (sel.has(n) ? 'gr-play ring-2 ring-white' : 'bg-emerald-600 text-white') : sel.has(n) ? 'bg-[#0a1f14] border border-grgold text-grgold' : 'bg-[#0a1f14] border border-emerald-800 text-emerald-100/50');
-      });
-      gsMsg(d.payout > 0, d.payout > 0 ? `${d.matches} hits — ${fmt(d.payout)} UGX!` : `${d.matches} hits — no win`);
+      playing = true; lock(true);
+      try {
+        const d = await gsPlay('/play/keno', { stake: s, picks: [...sel] });
+        if (!d) return;
+        document.querySelectorAll('.knb').forEach(b => {
+          const n = +b.dataset.kn;
+          b.className = 'knb aspect-square rounded-lg text-[10px] font-black ' + (d.drawn.includes(n) ? (sel.has(n) ? 'gr-play ring-2 ring-white' : 'bg-emerald-600 text-white') : sel.has(n) ? 'bg-[#0a1f14] border border-grgold text-grgold' : 'bg-[#0a1f14] border border-emerald-800 text-emerald-100/50');
+        });
+        gsMsg(d.payout > 0, d.payout > 0 ? `${d.matches} hits — ${fmt(d.payout)} UGX!` : `${d.matches} hits — no win`);
+      } finally { playing = false; lock(false); }
     };
   }
   if (id === 'numbers') {
     const play = async body => {
       const s = stakeVal(); if (!s) return;
-      const d = await gsPlay('/play/numbers', body);
+      const d = await gsPlay('/play/numbers', { stake: s, ...body });
       if (!d) return;
       $('nFace').textContent = d.drawn;
       gsMsg(d.won, d.won ? `You won ${fmt(d.payout)} UGX!` : 'No luck this time');
     };
-    document.querySelectorAll('[data-nd]').forEach(b => b.onclick = () => play({ stake: stakeVal(), mode: 'digit', pick: +b.dataset.nd }));
-    document.querySelectorAll('[data-nm]').forEach(b => b.onclick = () => play({ stake: stakeVal(), mode: 'oddEven', pick: b.dataset.nm }));
+    document.querySelectorAll('[data-nd]').forEach(b => b.onclick = () => play({ mode: 'digit', pick: +b.dataset.nd }));
+    document.querySelectorAll('[data-nm]').forEach(b => b.onclick = () => play({ mode: 'oddEven', pick: b.dataset.nm }));
   }
   if (id === 'poker') {
-    let roundId = null, drawn = false;
+    let roundId = null, drawn = false, busy = false;
     let cards = [], holds = new Set();
     const paint = () => {
       $('pCards').innerHTML = cards.map((c, i) => {
@@ -147,45 +173,62 @@ function bindGame(id) {
       });
     };
     $('pDeal').onclick = async () => {
+      if (busy) return;
       const s = stakeVal(); if (!s) return;
-      const d = await gsPlay('/play/poker', { stake: s });
-      if (!d) return;
-      roundId = d.id; drawn = false; holds = new Set(); cards = d.cards;
-      paint();
-      $('pDraw').hidden = false; gsMsg(null, 'Tap cards to hold, then draw');
+      busy = true; $('pDeal').disabled = true;
+      try {
+        const d = await gsPlay('/play/poker', { stake: s });
+        if (!d) return;
+        roundId = d.id; drawn = false; holds = new Set(); cards = d.cards;
+        paint();
+        $('pDraw').hidden = false; gsMsg(null, 'Tap cards to hold, then draw');
+      } finally { busy = false; $('pDeal').disabled = false; }
     };
     $('pDraw').onclick = async () => {
-      const d = await gsPlay('/play/poker/draw', { id: roundId, hold: [...holds] });
-      if (!d) return;
-      drawn = true; cards = d.cards; paint();
-      gsMsg(d.payout > 0, d.payout > 0 ? `${d.hand} — ${fmt(d.payout)} UGX!` : 'No winning hand');
-      $('pDraw').hidden = true;
+      if (busy) return;
+      busy = true; $('pDraw').disabled = true;
+      try {
+        const d = await gsPlay('/play/poker/draw', { id: roundId, hold: [...holds] });
+        if (!d) return;
+        drawn = true; cards = d.cards; paint();
+        gsMsg(d.payout > 0, d.payout > 0 ? `${d.hand} — ${fmt(d.payout)} UGX!` : 'No winning hand');
+        $('pDraw').hidden = true;
+      } finally { busy = false; $('pDraw').disabled = false; }
     };
   }
   if (id === 'blackjack') {
-    let roundId = null;
+    let roundId = null, acting = false;
     const cardHtml = (c, hide) => `<div class="card-face ${!hide && (c.includes('♥') || c.includes('♦')) ? 'card-red' : ''} w-12 h-[68px] text-base font-black flex items-center justify-center">${hide ? '🂠' : c}</div>`;
     const btns = on => { $('bjHit').hidden = $('bjStand').hidden = $('bjDouble').hidden = !on; };
     const endRound = () => { btns(false); $('bjDeal').hidden = false; $('bjDeal').textContent = 'NEW ROUND'; };
+    const lock = on => { $('bjDeal').disabled = $('bjHit').disabled = $('bjStand').disabled = $('bjDouble').disabled = on; };
     $('bjDeal').onclick = async () => {
+      if (acting) return;
       const s = stakeVal(); if (!s) return;
-      const d = await gsPlay('/play/blackjack', { stake: s });
-      if (!d) return;
-      roundId = d.id;
-      $('bjPlayer').innerHTML = d.cards.map(c => cardHtml(c)).join('');
-      $('bjDealer').innerHTML = cardHtml(d.dealerUp) + cardHtml(null, true);
-      $('bjDeal').hidden = true;
-      if (d.outcome) {
-        gsMsg(d.payout > 0, d.outcome === 'push' ? 'Both blackjack — push' : d.outcome === 'blackjack' ? `BLACKJACK! +${fmt(d.payout)} UGX!` : 'Dealer blackjack');
-        endRound();
-      } else { btns(true); gsMsg(null, 'Hit, stand or double'); }
+      acting = true; lock(true);
+      try {
+        const d = await gsPlay('/play/blackjack', { stake: s });
+        if (!d) return;
+        roundId = d.id;
+        $('bjPlayer').innerHTML = d.cards.map(c => cardHtml(c)).join('');
+        $('bjDealer').innerHTML = cardHtml(d.dealerUp) + cardHtml(null, true);
+        $('bjDeal').hidden = true;
+        if (d.outcome) {
+          gsMsg(d.payout > 0, d.outcome === 'push' ? 'Both blackjack — push' : d.outcome === 'blackjack' ? `BLACKJACK! +${fmt(d.payout)} UGX!` : 'Dealer blackjack');
+          endRound();
+        } else { btns(true); gsMsg(null, 'Hit, stand or double'); }
+      } finally { acting = false; lock(false); }
     };
     const act2 = async action => {
-      const d = await gsPlay('/play/blackjack/action', { id: roundId, action });
-      if (!d) return null;
-      if (d.cards) $('bjPlayer').innerHTML = d.cards.map(c => cardHtml(c)).join('');
-      if (d.dealer) $('bjDealer').innerHTML = d.dealer.map(c => cardHtml(c)).join('');
-      return d;
+      if (acting) return null;
+      acting = true; lock(true);
+      try {
+        const d = await gsPlay('/play/blackjack/action', { id: roundId, action });
+        if (!d) return null;
+        if (d.cards) $('bjPlayer').innerHTML = d.cards.map(c => cardHtml(c)).join('');
+        if (d.dealer) $('bjDealer').innerHTML = d.dealer.map(c => cardHtml(c)).join('');
+        return d;
+      } finally { acting = false; lock(false); }
     };
     $('bjHit').onclick = async () => {
       const d = await act2('hit'); if (!d) return;
@@ -233,7 +276,7 @@ function bindGame(id) {
       ctx.beginPath(); ctx.arc(W - 18, yOf(mult), 5, 0, Math.PI * 2);
       ctx.fillStyle = '#22c55e'; ctx.fill();
     };
-    const stopAll = () => { cancelAnimationFrame(raf); clearInterval(poll); running = false; };
+    const stopAll = () => { cancelAnimationFrame(raf); clearTimeout(poll); running = false; };
     gsStop = () => { stopAll(); clearRound(); };
     const reset = () => {
       $('cRocket').textContent = '🚀'; $('cRocket').classList.remove('busted');
@@ -262,10 +305,15 @@ function bindGame(id) {
         raf = requestAnimationFrame(tick);
       };
       tick();
-      poll = setInterval(async () => {
+      // Chained poll: the next status request goes out only after the previous
+      // one returns, so slow 3G connections never stack overlapping calls.
+      const pollOnce = async () => {
         const st = await api('/play/crash/status', { id: roundId }).catch(() => null);
-        if (st && st.busted) bust(st.cp);
-      }, 400);
+        if (!running) return;
+        if (st && st.busted) return bust(st.cp);
+        poll = setTimeout(pollOnce, 450);
+      };
+      pollOnce();
     };
     $('cAuto').oninput = () => { $('cAutoV').textContent = (+$('cAuto').value).toFixed(2) + '×'; };
     $('cGo').onclick = async () => {
@@ -276,17 +324,22 @@ function bindGame(id) {
       reset(); roundId = d.id; startAt = d.start; saveRound();
       fly();
     };
+    let cashing = false;
     $('cCash').onclick = async () => {
-      const d = await gsPlay('/play/crash/cashout', { id: roundId });
-      if (!d) return;
-      if (d.busted) return bust(d.cp);
-      stopAll(); clearRound();
-      $('cMult').textContent = d.mult.toFixed(2) + '×';
-      drawCurve(d.mult);
-      sfx.cash(); buzz(30);
-      celebrate(d.mult >= 2);
-      gsMsg(true, `Cashed out at ${d.mult.toFixed(2)}× — +${fmt(d.payout)} UGX!`);
-      $('cCash').hidden = true; $('cGo').hidden = false; $('cGo').textContent = 'LAUNCH AGAIN';
+      if (cashing) return;
+      cashing = true;
+      try {
+        const d = await gsPlay('/play/crash/cashout', { id: roundId });
+        if (!d) return;
+        if (d.busted) return bust(d.cp);
+        stopAll(); clearRound();
+        $('cMult').textContent = d.mult.toFixed(2) + '×';
+        drawCurve(d.mult);
+        sfx.cash(); buzz(30);
+        celebrate(d.mult >= 2);
+        gsMsg(true, `Cashed out at ${d.mult.toFixed(2)}× — +${fmt(d.payout)} UGX!`);
+        $('cCash').hidden = true; $('cGo').hidden = false; $('cGo').textContent = 'LAUNCH AGAIN';
+      } finally { cashing = false; }
     };
     // Reconnect: a reload mid-flight resumes the round the server still holds live.
     api('/play/crash/status', {}).then(st => {

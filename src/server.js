@@ -102,13 +102,16 @@ const gr = require('./payments/greenroom')({ db, post, need, money, balance, can
 const leagueRanks = id => all(
   `SELECT m.*, u.phone AS name FROM league_members m JOIN users u ON u.id=m.user
    WHERE m.league_id=? ORDER BY m.score DESC, m.wins DESC, COALESCE(m.fastest_ms, 9e15) ASC, m.games DESC, m.activity DESC`, id);
+// Entry/refund ledger refs carry a nonce: ledger.ref is UNIQUE, and players may
+// leave an open league and rejoin it (or be refunded by more than one path).
+const leagueRef = (kind, lid, uid) => `${kind}:${lid}:${uid}:${crypto.randomBytes(3).toString('hex')}`;
 function settleLeagues() { // pot = size * entry; 10% rake; the rest goes 50/30/20 to the top 3
   for (const l of all("SELECT * FROM leagues WHERE status='running' AND ends_at<=?", Date.now())) {
     const ranks = leagueRanks(l.id);
     // A week where nobody played a single game is void: every entry is refunded
     // and tiers stay untouched — an idle player never wins by default.
     if (ranks.length && ranks.every(r => r.games === 0)) {
-      for (const r of ranks) post(r.user, l.entry, 'refund', `league_refund:${l.id}:${r.user}`);
+      for (const r of ranks) post(r.user, l.entry, 'refund', leagueRef('league_refund', l.id, r.user));
       run("UPDATE leagues SET status='voided' WHERE id=?", l.id);
       continue;
     }
@@ -141,7 +144,7 @@ function settleLeagues() { // pot = size * entry; 10% rake; the rest goes 50/30/
   }
   for (const l of all("SELECT * FROM leagues WHERE status='open' AND expires<=?", Date.now())) {
     for (const m of all('SELECT user FROM league_members WHERE league_id=?', l.id)) // never lock entries in a league that never filled
-      post(m.user, l.entry, 'refund', `league_refund:${l.id}:${m.user}`);
+      post(m.user, l.entry, 'refund', leagueRef('league_refund', l.id, m.user));
     run("UPDATE leagues SET status='expired' WHERE id=?", l.id);
   }
 }
@@ -153,28 +156,44 @@ function sweepLeagues() {
   try { settleLeagues(); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
-const open = {
-  'POST /register': async b => {
-    const name = normName(b.name || b.phone);
-    need(validName(name), 'Name must be 2 to 40 characters (letters, numbers, spaces, _ . -)');
-    need(typeof b.password === 'string' && b.password.length >= 8 && b.password.length <= 128, 'Password needs 8 to 128 characters');
+// Register/login run their password-hashing awaits BEFORE any write
+// transaction opens: an await inside the shared connection's BEGIN IMMEDIATE
+// would let a concurrent request hit SQLite while a transaction is still open.
+async function registerAccount(b) {
+  const name = normName(b.name || b.phone);
+  need(validName(name), 'Name must be 2 to 40 characters (letters, numbers, spaces, _ . -)');
+  const pw = String(b.password || '');
+  need(pw.length >= 8 && pw.length <= 128, 'Password needs 8 to 128 characters');
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = await hashPw(pw, salt);
+  db.exec('BEGIN IMMEDIATE');
+  try {
     need(!get('SELECT 1 FROM users WHERE LOWER(phone)=?', name), 'Name already registered');
-    const salt = crypto.randomBytes(16).toString('hex');
-    const id = run('INSERT INTO users(phone,salt,hash,dob) VALUES(?,?,?,?)', name, salt, await hashPw(b.password, salt), null).lastInsertRowid;
+    const id = run('INSERT INTO users(phone,salt,hash,dob) VALUES(?,?,?,?)', name, salt, hash, null).lastInsertRowid;
     if (!LIVE) { post(id, 50000, 'demo_credit', `welcome:${id}`); run('UPDATE users SET verified=1 WHERE id=?', id); }
-    return login(id);
-  },
+    const out = login(id);
+    db.exec('COMMIT');
+    return out;
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+async function loginAccount(b, ip) {
+  const name = normName(b.name || b.phone);
+  // 10 bad attempts per account per visitor IP (one attacker cannot lock a victim
+  // out from their own device), plus a 30-per-account hard cap against brute force.
+  throttle(`login:${name}:${ip}`, 10);
+  throttle(`login:${name}`, 30);
+  const u = get('SELECT * FROM users WHERE LOWER(phone)=?', name);
+  // A dummy hash on unknown names keeps the response time level.
+  const ok = u ? await pwOk(String(b.password || ''), u.salt, u.hash)
+    : await hashPw(String(b.password || ''), '00').then(() => false);
+  need(ok, 'Wrong name or password', 401);
+  db.exec('BEGIN IMMEDIATE');
+  try { const out = login(u.id); db.exec('COMMIT'); return out; }
+  catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
+const open = {
   'GET /config': () => ({ assets: LIVE && gr.enabled ? gr.assets : [], live: LIVE, licence: LIVE ? LICENCE : null, rate: LIVE && gr.enabled ? gr.rate : null }),
-  'POST /login': async (b, _u, ip) => {
-    const name = normName(b.name || b.phone);
-    // 10 bad attempts per account per visitor IP (one attacker cannot lock a victim
-    // out from their own device), plus a 30-per-account hard cap against brute force.
-    throttle(`login:${name}:${ip}`, 10);
-    throttle(`login:${name}`, 30);
-    const u = get('SELECT * FROM users WHERE LOWER(phone)=?', name);
-    need(u && await pwOk(String(b.password), u.salt, u.hash), 'Wrong name or password', 401);
-    return login(u.id);
-  },
 };
 
 const player = {
@@ -275,7 +294,7 @@ const player = {
     const id = run('INSERT INTO leagues(tier,entry,size,expires,creator) VALUES(?,?,?,?,?)',
       tier, TIERS[tier].entry, b.size, Date.now() + 48 * 3600000, u.id).lastInsertRowid;
     run('INSERT INTO league_members(league_id,user) VALUES(?,?)', id, u.id);
-    post(u.id, -TIERS[tier].entry, 'league_entry', `league_entry:${id}:${u.id}`);
+    post(u.id, -TIERS[tier].entry, 'league_entry', leagueRef('league_entry', id, u.id));
     return { id, entry: TIERS[tier].entry };
   },
   'POST /league/join': (b, u) => {
@@ -291,7 +310,7 @@ const player = {
     need(get('SELECT COUNT(*) c FROM league_members WHERE league_id=?', l.id).c < l.size, 'League is full');
     need(balance(u.id) >= l.entry, 'Insufficient balance');
     run('INSERT INTO league_members(league_id,user) VALUES(?,?)', l.id, u.id);
-    post(u.id, -l.entry, 'league_entry', `league_entry:${l.id}:${u.id}`);
+    post(u.id, -l.entry, 'league_entry', leagueRef('league_entry', l.id, u.id));
     const filled = get('SELECT COUNT(*) c FROM league_members WHERE league_id=?', l.id).c;
     if (filled >= l.size) { // the season starts the moment the league fills
       const now = Date.now();
@@ -305,14 +324,14 @@ const player = {
       WHERE l.id=? AND l.status='open'`, u.id, b.id);
     need(l, 'You are not in an open league');
     run('DELETE FROM league_members WHERE league_id=? AND user=?', l.id, u.id);
-    post(u.id, l.entry, 'refund', `league_refund:${l.id}:${u.id}`);
+    post(u.id, l.entry, 'refund', leagueRef('league_refund', l.id, u.id));
     return { ok: true };
   },
   'POST /league/cancel': (b, u) => { // the creator can call off an unfilled league; everyone gets their entry back
     const l = get("SELECT * FROM leagues WHERE id=? AND creator=? AND status='open'", b.id, u.id);
     need(l, 'Only the creator can cancel an unfilled league');
     for (const m of all('SELECT user FROM league_members WHERE league_id=?', l.id))
-      post(m.user, l.entry, 'refund', `league_refund:${l.id}:${m.user}`);
+      post(m.user, l.entry, 'refund', leagueRef('league_refund', l.id, m.user));
     run("UPDATE leagues SET status='cancelled' WHERE id=?", l.id);
     return { ok: true };
   },
@@ -386,6 +405,11 @@ const server = http.createServer((req, res) => {
       const body = raw ? JSON.parse(raw) : {};
       throttle(`all:${ip}`, 1000);
       if (route === 'POST /register' || route === 'POST /login') throttle(`auth:${ip}`, 30);
+      if (route === 'POST /register' || route === 'POST /login') { // hashing awaits run before any transaction opens
+        out = route === 'POST /register' ? await registerAccount(body) : await loginAccount(body, ip);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify(out));
+      }
       if (LIVE && (route === 'POST /gr/deposit' || route === 'POST /gr/deposit/claim' || route === 'POST /gr/withdraw')) {
         const u = get('SELECT u.* FROM users u JOIN sessions s ON s.user=u.id WHERE s.hash=? AND s.expires>?', sha((req.headers.authorization || '').replace('Bearer ', '')), Date.now());
         need(u, 'Log in first', 401);

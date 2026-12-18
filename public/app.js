@@ -165,11 +165,14 @@ function openView(route, push = true) {
   if (view === 'settings' && !$('faq').children.length) renderFaq();
   if (view === 'home') initHero3D(); else stopHero3D();
   window.scrollTo({ top: 0 });
-  if (push) { navPushes++; location.hash = '#/' + route; }
+  if (push) {
+    history.pushState({ gr: route, prev: (history.state && history.state.gr) || null }, '', '#/' + route);
+  } else {
+    history.replaceState({ gr: route, prev: history.state ? history.state.prev : null }, '');
+  }
 }
-let navPushes = 0;
 function goBack() { // phone Back-safe: deep links fall back to Home instead of leaving the app
-  if (navPushes > 0) { navPushes--; history.back(); }
+  if (history.state && history.state.prev) history.back();
   else location.hash = '#/home';
 }
 const go = v => openView(v, true);
@@ -574,13 +577,13 @@ const GAMES_UI = {
     <div id="gsMsg" class="text-sm font-black h-5"></div>`),
   lotto: () => wrap(`
     <div class="text-[11px] text-emerald-200/70 text-center">Pick exactly 5 numbers (1-36) · 2×2 · 3×10 · 4×500 · 5×100,000</div>
-    <div class="grid grid-cols-9 gap-1.5 w-full max-w-xs">${Array.from({ length: 36 }, (_, i) => `<button data-ln="${i + 1}" class="lnb aspect-square rounded-lg bg-[#0a1f14] border border-emerald-800 text-[11px] font-black">${i + 1}</button>`).join('')}</div>
+    <div class="grid grid-cols-6 gap-1.5 w-full max-w-xs">${Array.from({ length: 36 }, (_, i) => `<button data-ln="${i + 1}" class="lnb aspect-square rounded-lg bg-[#0a1f14] border border-emerald-800 text-[11px] font-black">${i + 1}</button>`).join('')}</div>
     ${stakeRow()}
     <button id="lottoGo" class="px-8 py-3 rounded-xl gr-play text-sm font-black">DRAW</button>
     <div id="gsMsg" class="text-sm font-black h-5"></div>`),
   keno: () => wrap(`
     <div class="text-[11px] text-emerald-200/70 text-center">Pick 1-10 numbers (1-40) · 10 drawn</div>
-    <div class="grid grid-cols-8 gap-1.5 w-full max-w-xs">${Array.from({ length: 40 }, (_, i) => `<button data-kn="${i + 1}" class="knb aspect-square rounded-lg bg-[#0a1f14] border border-emerald-800 text-[10px] font-black">${i + 1}</button>`).join('')}</div>
+    <div class="grid grid-cols-5 gap-1.5 w-full max-w-xs">${Array.from({ length: 40 }, (_, i) => `<button data-kn="${i + 1}" class="knb aspect-square rounded-lg bg-[#0a1f14] border border-emerald-800 text-[10px] font-black">${i + 1}</button>`).join('')}</div>
     ${stakeRow()}
     <button id="kenoGo" class="px-8 py-3 rounded-xl gr-play text-sm font-black">DRAW</button>
     <div id="gsMsg" class="text-sm font-black h-5"></div>`),

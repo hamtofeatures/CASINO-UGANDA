@@ -42,6 +42,13 @@ const MIN_DEPOSIT_USD = Number(process.env.GR_MIN_DEPOSIT_USD) || 10;
 const VERIFY_THRESHOLD = Number(process.env.GR_VERIFY_THRESHOLD_UGX) || 100_000;
 const TAX_PCT = Math.min(50, Math.max(0, Number(process.env.GR_WITHHOLD_TAX_PCT ?? 15)));
 const MAX_OPEN_INTENTS = 5;
+// Dust partition: the micro-USDT offset baked into every deposit amount comes
+// from this range. When the deposit wallet is shared with AgroTrade, give the
+// two apps disjoint ranges (e.g. GR_DUST_MIN=1 GR_DUST_MAX=4999 there and
+// 5000..9999 on AgroTrade) so auto-detect can never credit the other app's
+// payment. Dedicated GR_DEPOSIT_ADDRESS_* wallets make this unnecessary.
+const DUST_MIN = Math.min(Math.max(Number(process.env.GR_DUST_MIN) || 1, 1), 9999);
+const DUST_MAX = Math.min(Math.max(Number(process.env.GR_DUST_MAX) || 9999, DUST_MIN), 9999);
 const MAX_WITHDRAWALS_24H = 5;
 // Auto-detect: watch the shared wallet for incoming USDT and credit matching
 // deposits without a TxID — the same flow AgroTrade runs. AGRO_AUTO_DETECT=0 disables.
@@ -92,7 +99,7 @@ CREATE TABLE IF NOT EXISTS gr_scan(asset TEXT PRIMARY KEY, block INT)`);
     const open = q("SELECT COUNT(*) n FROM gr_deposits WHERE user=? AND status='waiting' AND tx IS NULL AND at>?")
       .get(user, Date.now() - 3600000).n;
     need(open < MAX_OPEN_INTENTS, 'You have too many open deposits. Complete or wait for them to expire.');
-    const usd = Math.round((Math.ceil((ugx / rate) * 100) / 100 + crypto.randomInt(1, 10000) / 1e6) * 1e6) / 1e6;
+    const usd = Math.round((Math.ceil((ugx / rate) * 100) / 100 + crypto.randomInt(DUST_MIN, DUST_MAX + 1) / 1e6) * 1e6) / 1e6;
     need(usd >= MIN_DEPOSIT_USD, `Minimum deposit is ${MIN_DEPOSIT_USD} USDT`);
     const id = Number(q('INSERT INTO gr_deposits(user,asset,usd,ugx,at) VALUES(?,?,?,?,?)').run(user, asset, usd, ugx, Date.now()).lastInsertRowid);
     return { id, asset, address: addrOf(asset), send: usd.toFixed(6), ugx, minDepositUsd: MIN_DEPOSIT_USD };
@@ -196,7 +203,13 @@ CREATE TABLE IF NOT EXISTS gr_scan(asset TEXT PRIMARY KEY, block INT)`);
       fromBlock: '0x' + from.toString(16), toBlock: 'latest', address: cfg.contracts,
       topics: [chain.TRANSFER_TOPIC, null, padTopic(address)],
     }]);
-    q('INSERT INTO gr_scan(asset,block) VALUES(?,?) ON CONFLICT(asset) DO UPDATE SET block=excluded.block').run(asset, head);
+    // Only advance the cursor behind the per-chain confirmation depth: blocks
+    // holding still-unconfirmed transfers must be rescanned on the next pass.
+    const safeHead = Math.max(0, head - (cfg.confirmations || 12));
+    if (!cur || safeHead > cur.block) {
+      q('INSERT INTO gr_scan(asset,block) VALUES(?,?) ON CONFLICT(asset) DO UPDATE SET block=excluded.block')
+        .run(asset, safeHead);
+    }
     return (Array.isArray(logs) ? logs : []).map(l => l.transactionHash).filter(Boolean);
   }
   async function autoDetect() {
