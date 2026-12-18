@@ -22,8 +22,24 @@ function throttle(key, max) {
   if (!t || now - t.at > 900000) tries.set(key, (t = { n: 0, at: now }));
   need(++t.n <= max, 'Too many attempts. Wait 15 minutes.', 429);
 }
+setInterval(() => { // evict expired throttle entries so the map cannot grow forever
+  const now = Date.now();
+  for (const [k, t] of tries) if (now - t.at > 900000) tries.delete(k);
+}, 3600000).unref();
 const sha = v => crypto.createHash('sha256').update(String(v)).digest('hex');
 const same = (a, b) => crypto.timingSafeEqual(Buffer.from(sha(a)), Buffer.from(sha(b)));
+const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
+const pwOk = (pw, salt, hash) => { // timing-safe hash comparison for stored passwords
+  try { return crypto.timingSafeEqual(Buffer.from(hashPw(pw, salt)), Buffer.from(hash)); } catch { return false; }
+};
+const age = dob => { // strict ISO calendar date, 18+
+  need(typeof dob === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dob), 'Date of birth must be YYYY-MM-DD');
+  const d = new Date(`${dob}T00:00:00Z`);
+  need(!Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === dob, 'Invalid date of birth');
+  const n = new Date();
+  n.setFullYear(n.getFullYear() - 18);
+  return d <= n;
+};
 db.exec(`
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, phone TEXT UNIQUE, salt TEXT, hash TEXT, dob TEXT, verified INT DEFAULT 0, token TEXT);
 CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY, user INT, amount INT, type TEXT, ref TEXT UNIQUE, at TEXT DEFAULT CURRENT_TIMESTAMP);
@@ -42,8 +58,6 @@ const need = (ok, msg, code) => ok || fail(msg, code);
 const balance = u => get('SELECT COALESCE(SUM(amount),0) b FROM ledger WHERE user=?', u).b;
 const post = (u, amount, type, ref) => run('INSERT INTO ledger(user,amount,type,ref) VALUES(?,?,?,?)', u, amount, type, ref);
 const money = n => (Number.isSafeInteger(n) && n >= 1000 && n <= 5_000_000 ? n : fail('Amount must be UGX 1,000 to 5,000,000'));
-const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
-const age = dob => { const d = new Date(dob), n = new Date(); n.setFullYear(n.getFullYear() - 25); return d <= n; };
 const GAMES = ['omweso', 'drafts', 'chess', 'ludo', 'matatu', 'pool'];
 
 function login(u) {
@@ -55,6 +69,8 @@ function login(u) {
 
 const limits = u => get('SELECT * FROM limits WHERE user=?', u) || { excluded_until: 0, daily: 500000 };
 const canPlay = u => need(limits(u).excluded_until < Date.now(), 'You are self-excluded or suspended', 403);
+// One shared daily deposit allowance across manual and crypto deposits.
+const manualDepositsToday = u => get("SELECT COALESCE(SUM(r.amount),0) s FROM requests r JOIN audit a ON a.action='deposit' AND a.detail=r.detail WHERE r.user=? AND r.status!='rejected' AND a.at>=datetime('now','-1 day')", u).s;
 const exclude = (u, days) => {
   need(Number.isInteger(days) && days >= 1 && days <= 3650, 'Days must be 1 to 3650');
   run('INSERT INTO limits(user,excluded_until) VALUES(?,?) ON CONFLICT(user) DO UPDATE SET excluded_until=MAX(excluded_until,excluded.excluded_until)', u, Date.now() + days * 86400000);
@@ -70,8 +86,8 @@ const pay = require('./payments/deposits')({ db, post });
 const open = {
   'POST /register': b => {
     need(/^\+256\d{9}$/.test(b.phone), 'Phone must look like +256XXXXXXXXX');
-    need(typeof b.password === 'string' && b.password.length >= 8, 'Password needs 8+ characters');
-    need(age(b.dob), 'You must be 25 or older');
+    need(typeof b.password === 'string' && b.password.length >= 8 && b.password.length <= 128, 'Password needs 8 to 128 characters');
+    need(age(b.dob), 'You must be 18 or older');
     need(!get('SELECT 1 FROM users WHERE phone=?', b.phone), 'Phone already registered');
     const salt = crypto.randomBytes(16).toString('hex');
     const id = run('INSERT INTO users(phone,salt,hash,dob) VALUES(?,?,?,?)', b.phone, salt, hashPw(b.password, salt), b.dob).lastInsertRowid;
@@ -82,7 +98,7 @@ const open = {
   'POST /login': b => {
     throttle(`login:${b.phone}`, 10);
     const u = get('SELECT * FROM users WHERE phone=?', String(b.phone));
-    need(u && hashPw(String(b.password), u.salt) === u.hash, 'Wrong phone or password', 401);
+    need(u && pwOk(String(b.password), u.salt, u.hash), 'Wrong phone or password', 401);
     return login(u.id);
   },
 };
@@ -113,8 +129,7 @@ const player = {
     need(LIVE, 'Deposits are off in demo mode', 403);
     canPlay(u.id);
     need(u.verified, 'ID verification required', 403);
-    const today = get("SELECT COALESCE(SUM(amount),0) s FROM requests r JOIN audit a ON a.action='deposit' AND a.detail=r.detail WHERE r.user=? AND r.status!='rejected' AND a.at>=datetime('now','-1 day')", u.id).s;
-    need(today + money(b.amount) <= limits(u.id).daily, 'Daily deposit limit reached');
+    need(manualDepositsToday(u.id) + money(b.amount) <= limits(u.id).daily, 'Daily deposit limit reached');
     need(typeof b.reference === 'string' && b.reference.trim().length >= 6, 'Transaction reference required');
     const ref = b.reference.trim().toLowerCase();
     need(!get("SELECT 1 FROM requests WHERE kind='deposit' AND detail=?", ref), 'Reference already used');
@@ -125,7 +140,7 @@ const player = {
   'POST /withdraw': (b, u) => {
     need(LIVE, 'Withdrawals are off in demo mode', 403);
     need(u.verified, 'ID verification required', 403);
-    need(hashPw(String(b.password), u.salt) === u.hash, 'Password is wrong', 403);
+    need(pwOk(String(b.password), u.salt, u.hash), 'Password is wrong', 403);
     const amount = money(b.amount);
     need(typeof b.destination === 'string' && b.destination.length >= 10, 'Destination required');
     need(balance(u.id) >= amount, 'Insufficient balance');
@@ -134,6 +149,7 @@ const player = {
     return { status: 'pending' };
   },
   'GET /matches': () => all("SELECT id,game,stake FROM matches WHERE status='open'"),
+  'GET /my-matches': (b, u) => all('SELECT id,game,stake,p1,p2,r1,r2,status FROM matches WHERE p1=? OR p2=? ORDER BY id DESC LIMIT 20', u.id, u.id),
   'POST /match/create': (b, u) => {
     canPlay(u.id);
     need(u.verified, 'ID verification required', 403);
@@ -207,21 +223,30 @@ const server = http.createServer((req, res) => {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Cache-Control', 'no-store');
-  if (req.url === '/') res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'");
-  // Live mode listens on localhost only, behind an HTTPS proxy that sets these headers.
+  const path = new URL(req.url, 'http://localhost').pathname;
+  // index loads Google Fonts; the game hub and showcase also load the Tailwind CDN.
+  const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'";
+  res.setHeader('Content-Security-Policy', CSP);
+  // Live mode listens behind an HTTPS proxy that sets these headers.
   if (LIVE && req.headers['x-forwarded-proto'] !== 'https') { res.writeHead(403); return res.end('HTTPS required'); }
   if (LIVE) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   const ip = LIVE ? String(req.headers['x-forwarded-for'] || '').split(',').pop().trim() : req.socket.remoteAddress;
-  if (req.method === 'GET' && pages[req.url]) {
+  if (req.method === 'GET' && pages[path]) {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    return res.end(fs.readFileSync(`${__dirname}/../public/${pages[req.url]}`));
+    return res.end(fs.readFileSync(`${__dirname}/../public/${pages[path]}`));
   }
-  let raw = '';
-  req.on('data', c => { raw += c; if (raw.length > 1e4) req.destroy(); });
+  const chunks = [];
+  let size = 0;
+  req.on('data', c => {
+    size += c.length;
+    if (size > 1e4) { res.writeHead(413, { 'Content-Type': 'text/plain' }); res.end('Payload too large'); req.destroy(); return; }
+    chunks.push(c);
+  });
   req.on('end', async () => {
     let status = 200, out;
     try {
-      const route = `${req.method} ${req.url}`;
+      const raw = Buffer.concat(chunks).toString('utf8');
+      const route = `${req.method} ${path}`;
       const body = raw ? JSON.parse(raw) : {};
       throttle(`all:${ip}`, 1000);
       if (route === 'POST /register' || route === 'POST /login') throttle(`auth:${ip}`, 30);
@@ -230,7 +255,7 @@ const server = http.createServer((req, res) => {
         need(u, 'Log in first', 401);
         need(u.verified, 'ID verification required', 403);
         throttle(`pay:${u.id}`, 20);
-        if (route === 'POST /crypto/deposit') { canPlay(u.id); out = pay.create(u.id, body.asset, money(body.amount), limits(u.id).daily); }
+        if (route === 'POST /crypto/deposit') { canPlay(u.id); out = pay.create(u.id, body.asset, money(body.amount), limits(u.id).daily - manualDepositsToday(u.id)); }
         else out = await pay.claim(u.id, body.id, body.txHash);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify(out));
@@ -265,8 +290,11 @@ server.requestTimeout = 10000;
 server.listen(process.env.PORT || 3000, process.env.HOST || (LIVE ? '127.0.0.1' : undefined));
 
 function backup() {
-  fs.mkdirSync(`${DATA}/backups`, { recursive: true });
-  db.exec(`VACUUM INTO '${DATA}/backups/${LIVE ? 'live' : 'demo'}-${Date.now()}.db'`);
+  const dir = `${DATA}/backups`;
+  fs.mkdirSync(dir, { recursive: true });
+  db.exec(`VACUUM INTO '${`${dir}/${LIVE ? 'live' : 'demo'}-${Date.now()}.db`.replace(/'/g, "''")}'`);
+  const files = fs.readdirSync(dir).filter(f => f.endsWith('.db')).sort().reverse();
+  for (const f of files.slice(28)) fs.unlinkSync(`${dir}/${f}`); // keep the newest 28
 }
 backup();
 setInterval(backup, 6 * 3600000).unref();

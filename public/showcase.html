@@ -58,8 +58,8 @@
       box-shadow: 0 20px 35px rgba(251, 191, 36, 0.32);
     }
     @keyframes cardFloat {
-      0%, 100% { margin-top: 0px; }
-      50% { margin-top: -6px; }
+      0%, 100% { translate: 0 0; }
+      50% { translate: 0 -6px; }
     }
 
     .flip-scene { perspective: 900px; }
@@ -391,8 +391,9 @@
     resizeParticleCanvas();
 
     function renderParticles() {
+      if (document.hidden || !isPlaying) { requestAnimationFrame(renderParticles); return; }
       pCtx.clearRect(0, 0, pCanvas.width, pCanvas.height);
-      const stepFactor = isPlaying && !document.hidden ? animSpeed : 0;
+      const stepFactor = animSpeed;
       for (const pt of particles) {
         pt.x += pt.vx * stepFactor;
         pt.y += pt.vy * stepFactor;
@@ -424,7 +425,12 @@
 
     function shuffleFanDemo() {
       const row = document.getElementById('matatu-fan-row');
-      const cards = [...FAN_DECK].sort(() => Math.random() - 0.5).slice(0, 6);
+      const cards = [...FAN_DECK];
+      for (let i = cards.length - 1; i > 0; i--) { // Fisher-Yates: unbiased shuffle
+        const j = Math.floor(Math.random() * (i + 1));
+        [cards[i], cards[j]] = [cards[j], cards[i]];
+      }
+      cards.length = 6;
       const mid = (cards.length - 1) / 2;
 
       row.innerHTML = cards.map((c, i) => {

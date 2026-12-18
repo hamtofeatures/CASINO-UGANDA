@@ -101,6 +101,7 @@ async function rpcPost(url, method, params) {
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
     signal: AbortSignal.timeout(10_000),
   });
+  if (!res.ok) throw new Error(`RPC HTTP ${res.status}`.slice(0, 120));
   const j = await res.json();
   if (j.error) throw new Error(String(j.error.message || 'RPC error').slice(0, 120));
   return j.result;
@@ -114,8 +115,10 @@ async function verifyEvmUsdt(asset, txHash, address) {
   if (!receipt) return { confirmed: false, retryable: true, error: 'Transaction not found on-chain yet' };
   if (receipt.status !== '0x1') return { confirmed: false, error: 'Transaction failed on-chain' };
   const confirmations = Number(BigInt(await rpcPost(cfg.rpc, 'eth_blockNumber', [])) - BigInt(receipt.blockNumber) + 1n);
-  if (confirmations < MIN_CONFIRMATIONS) {
-    return { confirmed: false, retryable: true, error: `Waiting for block confirmations (${confirmations}/${MIN_CONFIRMATIONS})` };
+  // Per-chain depth (e.g. 15 on BSC) unless the operator forces a global floor.
+  const minConf = process.env.AGRO_MIN_CONFIRMATIONS ? MIN_CONFIRMATIONS : cfg.confirmations || MIN_CONFIRMATIONS;
+  if (confirmations < minConf) {
+    return { confirmed: false, retryable: true, error: `Waiting for block confirmations (${confirmations}/${minConf})` };
   }
   const padded = `0x${String(address).toLowerCase().replace(/^0x/, '').padStart(64, '0')}`;
   const contracts = cfg.contracts.map((c) => c.toLowerCase());
@@ -128,7 +131,11 @@ async function verifyEvmUsdt(asset, txHash, address) {
     raw += BigInt(log.data);
   }
   if (raw <= 0n) return { confirmed: true, error: 'No USDT transfer to the deposit address found in this transaction' };
-  return { confirmed: true, amountUsd: Number(raw) / 10 ** cfg.decimals };
+  // Scale with BigInt all the way to micro-USDT (1e6), so 18-decimal amounts
+  // never pass through a float before the integer math is done.
+  const scale = BigInt(cfg.decimals) - 6n;
+  const micro = scale >= 0n ? raw / 10n ** scale : raw * 10n ** -scale;
+  return { confirmed: true, amountMicro: micro, amountUsd: Number(micro) / 1e6 };
 }
 
 async function verifySolUsdt(txHash, address) {
@@ -150,7 +157,7 @@ async function verifySolUsdt(txHash, address) {
     if (delta > 0n) raw += delta;
   }
   if (raw <= 0n) return { confirmed: true, error: 'No USDT transfer to the deposit address found in this transaction' };
-  return { confirmed: true, amountUsd: Number(raw) / 10 ** cfg.decimals };
+  return { confirmed: true, amountMicro: raw, amountUsd: Number(raw) / 1e6 };
 }
 
 // Returns { ok: true, confirmed, amountUsd } when the chain check succeeded,

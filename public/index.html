@@ -217,7 +217,9 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(10,12,16,.
         <button class="btn em" onclick="act('/match/create',{game:game.value,stake:+stake.value})">Create match</button>
         <div id="list" style="margin-top:10px"></div>
         <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px">
-          <label>Report result</label>
+          <label>My matches</label>
+          <div id="mine" style="margin:6px 0 10px"></div>
+          <label>Report by match number (if you prefer)</label>
           <input id="mid" type="number" placeholder="Your match number">
           <select id="res"><option value="me">I won<option value="other">I lost<option value="0">Draw</select>
           <input id="opp" type="number" placeholder="Opponent player ID (if you lost)">
@@ -310,11 +312,15 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(10,12,16,.
 <script>
 let token='',me;
 async function api(path,body,method){
-  const r=await fetch(path,{method:method||(body?'POST':'GET'),headers:{Authorization:'Bearer '+token,'x-admin-key':key.value},body:body&&JSON.stringify(body)});
+  const h={Authorization:'Bearer '+token};
+  if(path.includes('/admin'))h['x-admin-key']=key.value; // the key only rides on admin routes
+  const r=await fetch(path,{method:method||(body?'POST':'GET'),headers:h,body:body&&JSON.stringify(body)});
   const d=await r.json(); if(!r.ok){msg.textContent=d.error;msg.classList.add('err');throw d} msg.classList.remove('err'); return d;
 }
-const add=(el,text,label,fn)=>{const p=document.createElement('div');p.className='item pop';const s=document.createElement('span');s.textContent=text;p.append(s);
-  if(label){const b=document.createElement('button');b.className='mini';b.textContent=label;b.onclick=fn;p.append(b)}el.append(p)};
+window.addEventListener('unhandledrejection',ev=>{const m=ev.reason&&(ev.reason.message||ev.reason.error);if(m){msg.textContent=typeof m==='string'?m:'Something went wrong';msg.classList.add('err')}});
+const add=(el,text,label,fn)=>addAction(el,text,label&&[[label,fn]]);
+const addAction=(el,text,actions)=>{const p=document.createElement('div');p.className='item pop';const s=document.createElement('span');s.textContent=text;p.append(s);
+  (actions||[]).forEach(([label,fn])=>{const b=document.createElement('button');b.className='mini';b.textContent=label;b.onclick=fn;p.append(b)});el.append(p)};
 async function refresh(){
   const old=me&&me.balance;me=await api('/me');
   if(old!==undefined&&old!==me.balance){bal.className='mono';void bal.offsetWidth;bal.className='mono '+(me.balance>old?'fu':'fd')}
@@ -330,6 +336,16 @@ async function refresh(){
   if(!ms.length)list.innerHTML='<p class="sub">No open matches — create one above</p>';
   openNum.textContent=ms.length;
   openTag.textContent=ms.length?`${ms.length} waiting for players`:'join a match below';
+  mine.textContent='';
+  const my=await api('/my-matches');
+  my.forEach(m=>{
+    const label=`#${m.id} ${m.game} · UGX ${m.stake.toLocaleString()} · ${m.status}`;
+    if(m.status==='open'&&m.p1===me.id)add(mine,label,'Cancel',()=>act('/match/cancel',{id:m.id}));
+    else if(m.status==='playing')addAction(mine,label,[['I won',()=>act('/match/result',{id:m.id,winner:me.id})],['I lost',()=>act('/match/result',{id:m.id,winner:m.p1===me.id?m.p2:m.p1})],['Draw',()=>act('/match/result',{id:m.id,winner:0})]]);
+    else if(m.status==='disputed')add(mine,`${label} — admin reviewing`);
+    else add(mine,label);
+  });
+  if(!my.length)mine.innerHTML='<p class="sub">No matches yet — join or create one above</p>';
 }
 const GAME_NAMES={matatu:'Matatu',omweso:'Omweso',drafts:'Drafts',chess:'Chess',ludo:'Quick Ludo',pool:'8-Ball Pool'};
 function pickGame(id){game.value=id;go('play');msg.textContent=`${GAME_NAMES[id]} selected — set your stake and create the match`}
@@ -386,8 +402,7 @@ async function queue(){
   q.users.forEach(u=>add(admKyc,`${u.phone} · born ${u.dob}`,'Verify',()=>go2('/admin/verify',{user:u.id})));
   if(!q.users.length)admKyc.innerHTML='<p class="sub">No ID checks waiting</p>';
   q.requests.forEach(r=>{
-    add(admReq,`${r.kind} · UGX ${Number(r.amount).toLocaleString()} · ${r.detail}`,'Approve',()=>go2('/admin/request',{id:r.id,approve:true}));
-    add(admReq,'','Reject',()=>go2('/admin/request',{id:r.id,approve:false}));
+    addAction(admReq,`${r.kind} · UGX ${Number(r.amount).toLocaleString()} · ${r.detail}`,[['Approve',()=>go2('/admin/request',{id:r.id,approve:true})],['Reject',()=>go2('/admin/request',{id:r.id,approve:false})]]);
   });
   if(!q.requests.length)admReq.innerHTML='<p class="sub">No deposit or withdrawal requests waiting</p>';
   q.disputes.forEach(m=>[m.p1,m.p2,0].forEach(w=>add(admDis,`Match #${m.id} (${m.status})`,w?`Pay player ${w}`:'Refund both',()=>go2('/admin/resolve',{id:m.id,winner:w}))));
@@ -406,11 +421,14 @@ api('/config').then(c=>{
   c.assets.forEach(a=>asset.add(new Option(ASSET_NAMES[a]||a,a)));
 });
 
-/* Particle ring behind the balance */
+/* Particle ring behind the balance — drawn only while it is actually on screen */
 const rc=document.getElementById('ring'),rx=rc.getContext('2d');
 const S=300,C=S/2,R1=86,R2=142;
 const dots=Array.from({length:90},()=>{const a=Math.random()*Math.PI*2;return{a,r:R1+Math.random()*(R2-R1),s:.4+Math.random()*1.4,ph:Math.random()*Math.PI*2,em:Math.random()>.6}});
+const ringVisible=()=>!document.hidden&&!app.hidden&&!document.getElementById('v-home').hidden;
+let ringRunning=false;
 function drawRing(t){
+  if(!ringVisible()){ringRunning=false;return}
   rx.clearRect(0,0,S,S);
   for(const d of dots){
     const tw=.25+.75*Math.abs(Math.sin(t/900+d.ph));
@@ -419,10 +437,10 @@ function drawRing(t){
     rx.fillStyle=d.em?`rgba(52,211,153,${tw})`:`rgba(196,181,253,${tw})`;
     rx.fill();
   }
-  if(!document.hidden)requestAnimationFrame(drawRing);
+  requestAnimationFrame(drawRing);
 }
-requestAnimationFrame(drawRing);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)requestAnimationFrame(drawRing)});
+setInterval(()=>{if(ringVisible()&&!ringRunning){ringRunning=true;requestAnimationFrame(drawRing)}},1000);
+document.addEventListener('visibilitychange',()=>{if(ringVisible()&&!ringRunning){ringRunning=true;requestAnimationFrame(drawRing)}});
 </script>
 </body>
 </html>
