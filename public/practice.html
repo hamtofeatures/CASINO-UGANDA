@@ -585,7 +585,10 @@
     ];
 
     let me = null;                 // /me: { id, balance, verified, ... }
-    let token = sessionStorage.getItem('gr_token') || '';
+    const sget = k => { try { return sessionStorage.getItem(k); } catch { return null; } };
+    const sset = (k, v) => { try { sessionStorage.setItem(k, v); } catch {} };
+    const sdel = k => { try { sessionStorage.removeItem(k); } catch {} };
+    let token = sget('gr_token') || '';
     let selectedStake = 1000;
     let selectedGameId = 'matatu';
     let activeFilter = 'all';
@@ -613,7 +616,7 @@
       return d;
     }
     function signOut() {
-      token = ''; me = null; sessionStorage.removeItem('gr_token');
+      token = ''; me = null; sdel('gr_token');
       document.getElementById('auth-gate').classList.remove('hidden');
       document.getElementById('header-credits').textContent = '— UGX';
     }
@@ -1966,9 +1969,11 @@
       const show = t => { errEl.textContent = t; errEl.classList.remove('hidden'); };
       const phone = document.getElementById('auth-phone').value.trim().replace(/\s/g, '');
       const pw = document.getElementById('auth-pass').value;
-      if (!/^\+?\d{9,15}$/.test(phone)) return show('Enter a valid phone, e.g. +256712345678');
+      const dg = phone.replace(/\D/g, '');
+      const norm = dg.startsWith('256') ? `+${dg}` : `+256${dg.replace(/^0+/, '')}`;
+      if (!/^\+256\d{9}$/.test(norm)) return show('Enter a Uganda number, e.g. 0712345678 or +256712345678');
       if (pw.length < 8) return show('Password needs at least 8 characters');
-      const body = { phone, password: pw };
+      const body = { phone: norm, password: pw };
       if (authMode === 'reg') {
         body.dob = document.getElementById('auth-dob').value;
         if (!body.dob) return show('Date of birth is required');
@@ -1976,7 +1981,7 @@
       try {
         const d = await api(authMode === 'login' ? '/login' : '/register', body);
         token = d.token;
-        sessionStorage.setItem('gr_token', token);
+        sset('gr_token', token);
         document.getElementById('auth-gate').classList.add('hidden');
         await loadMe();
         showToast(`Welcome, player #${me.id} — balance ${fmt(me.balance)} UGX`);

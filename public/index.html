@@ -14,6 +14,7 @@
       colors: { room: '#05130c', room2: '#0a1f14', grgreen: '#16a34a', grbright: '#22c55e', grgold: '#f5b727' } } } };
   </script>
   <style>
+    [hidden] { display: none !important; }
     body { background: radial-gradient(ellipse 100% 55% at 50% -8%, rgba(34, 197, 94, 0.2), transparent 60%), #05130c; color: #f0fdf4; font-family: 'Inter', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
     .gold-text { background: linear-gradient(135deg, #fde68a 0%, #f5b727 45%, #b45309 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
     .gr-crest { background: linear-gradient(145deg, #fde68a, #f5b727 55%, #b45309); color: #0a0f0a; box-shadow: 0 4px 14px rgba(245, 183, 39, 0.35); }
@@ -319,7 +320,7 @@
       <h3 class="text-base font-black" data-i18n="break_title">Time for a break?</h3>
       <p class="text-xs text-emerald-200/70" data-i18n="break_body">You have been playing for an hour. A short break keeps the game fun.</p>
       <div class="flex gap-2"><button class="flex-1 py-2.5 rounded-xl gr-play text-xs font-black" onclick="breakBox.hidden=true" data-i18n="continue">Continue</button>
-      <button class="flex-1 py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 text-xs font-black" onclick="try{closeGame()}catch(e){};breakBox.hidden=true;try{go('home')}catch(e){}" data-i18n="take_break">Take a break</button></div>
+      <button class="flex-1 py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 text-xs font-black" onclick="try{closeGame()}catch(e){};breakBox.hidden=true;try{resetSessionTimer()}catch(e){};try{go('home')}catch(e){}" data-i18n="take_break">Take a break</button></div>
     </div>
   </div>
 
