@@ -297,8 +297,8 @@ async function refresh() {
     } else {
       $('footMode').textContent = `Real money${cfg.licence ? ' · Licence ' + cfg.licence : ''} · 18+ · Play responsibly`;
     }
-    (cfg.assets || []).forEach(a => $('asset').add(new Option(ASSET_NAMES[a] || a, a)));
     $('cashier').hidden = !(cfg.live && (cfg.assets || []).length);
+    if (!$('cashier').hidden) loadGr();
   } catch { /* config optional for boot */ }
   if (token) {
     try { await loadMe(); $('auth').hidden = true; $('app').hidden = false; await refresh(); }

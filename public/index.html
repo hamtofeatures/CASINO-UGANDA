@@ -193,27 +193,52 @@
       </div>
 
       <div id="cashier" class="gr-card rounded-2xl p-4 space-y-3">
-        <h3 class="text-sm font-black">🪙 AGROtrade Crypto Deposit</h3>
-        <div class="flex gap-2">
-          <select id="asset" class="flex-1 px-3 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold"></select>
-          <input id="cryptoAmt" type="number" inputmode="decimal" placeholder="USDT" class="w-28 px-3 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold" />
+        <h3 class="text-sm font-black">🪙 Deposit with Crypto</h3>
+        <div id="grAssets" class="grid grid-cols-4 gap-2"></div>
+        <div>
+          <div class="text-[10px] font-bold uppercase tracking-widest text-emerald-300/80 mb-1">Network</div>
+          <select id="grNet" class="w-full px-3 py-2.5 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold"></select>
         </div>
-        <button class="w-full py-3 rounded-xl gr-green-btn text-sm font-black" onclick="crypt()" data-i18n="get_address">Get payment address</button>
-        <div id="paybox" hidden class="rounded-xl bg-[#08150d] border border-grgold/40 p-3 space-y-2 text-xs">
-          <div>Network: <b id="payNet" class="text-grgold"></b> · Send exactly <b id="payAmt" class="text-grgold"></b></div>
-          <div class="flex items-center gap-2"><code id="payAddr" class="flex-1 break-all bg-black/40 rounded-lg p-2 text-emerald-200"></code>
-          <button class="px-2.5 py-1.5 rounded-lg gr-play text-[10px] font-black" onclick="copyText('payAddr')">Copy</button></div>
-          <input id="tx" placeholder="Paste TxID after sending" class="w-full px-3 py-2.5 rounded-lg bg-black/40 border border-emerald-900 text-xs font-semibold" />
-          <button class="w-full py-2.5 rounded-lg gr-play text-xs font-black" onclick="claim()" data-i18n="claim_deposit">Claim deposit</button>
+        <div class="flex gap-2">
+          <input id="grAmt" type="number" inputmode="numeric" placeholder="Amount UGX" class="flex-1 px-3 py-2.5 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold" />
+          <button class="px-4 py-2.5 rounded-xl gr-play text-xs font-black" onclick="grDeposit()" data-i18n="get_address">Get address</button>
+        </div>
+        <div id="grPay" hidden class="rounded-xl bg-[#08150d] border border-grgold/40 p-3 space-y-2 text-xs">
+          <div class="flex gap-3 items-center">
+            <img id="grQr" alt="Deposit address QR" class="w-28 h-28 rounded-lg bg-white p-1" />
+            <div class="flex-1 space-y-1.5">
+              <div>Send exactly <b id="grSend" class="text-grgold"></b></div>
+              <div>Network: <b id="grNetName" class="text-grgold"></b></div>
+              <div class="flex items-center gap-1"><code id="grAddr" class="flex-1 break-all bg-black/40 rounded-lg p-1.5 text-emerald-200"></code>
+              <button class="px-2 py-1.5 rounded-lg gr-play text-[10px] font-black" onclick="copyText('grAddr')">Copy</button></div>
+            </div>
+          </div>
+          <div class="text-[11px] font-bold text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2">⚠️ Send only the selected asset on the selected network.</div>
+          <div class="flex justify-between text-[10px] text-emerald-200/70"><span>Min deposit: <b id="grMin"></b></span><span>Confirmations: <b id="grConf"></b></span></div>
+          <input id="grTx" placeholder="Paste TxID after sending" class="w-full px-3 py-2.5 rounded-lg bg-black/40 border border-emerald-900 text-xs font-semibold" />
+          <button class="w-full py-2.5 rounded-lg gr-play text-xs font-black" onclick="grClaim()" data-i18n="claim_deposit">Claim deposit</button>
+        </div>
+        <div>
+          <div class="text-[10px] font-bold uppercase tracking-widest text-emerald-300/80 mb-1">Recent deposits</div>
+          <div id="grDeps" class="space-y-1 text-xs"></div>
         </div>
       </div>
 
       <div class="gr-card rounded-2xl p-4 space-y-3">
         <h3 class="text-sm font-black" data-i18n="withdraw">⬇️ Withdraw</h3>
-        <input id="wdAmt" type="number" inputmode="numeric" placeholder="Amount UGX" class="w-full px-4 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold" />
-        <input id="wdDest" type="text" placeholder="Mobile money number" class="w-full px-4 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold" />
+        <p class="text-[11px] text-emerald-200/60">Crypto payouts · withdrawals of <b class="text-grgold">UGX 100,000+</b> require ID verification · 15% withholding tax applies to winnings.</p>
+        <div class="flex gap-2">
+          <input id="wdAmt" type="number" inputmode="numeric" placeholder="Amount UGX" class="flex-1 px-4 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold" />
+          <select id="wdAsset" class="w-36 px-3 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold"></select>
+        </div>
+        <input id="wdDest" type="text" placeholder="Destination wallet address" class="w-full px-4 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold" />
         <input id="wdPass" type="password" placeholder="Confirm password" class="w-full px-4 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold" />
-        <button class="w-full py-3 rounded-xl gr-green-btn text-sm font-black" onclick="act('/withdraw',{amount:+wdAmt.value,destination:wdDest.value,password:wdPass.value})" data-i18n="request_withdrawal">Request withdrawal</button>
+        <button class="w-full py-3 rounded-xl gr-green-btn text-sm font-black" onclick="grWithdraw()" data-i18n="request_withdrawal">Request withdrawal</button>
+        <div id="wdStatus" hidden class="text-[11px] font-bold"></div>
+        <div>
+          <div class="text-[10px] font-bold uppercase tracking-widest text-emerald-300/80 mb-1">Recent withdrawals</div>
+          <div id="grWds" class="space-y-1 text-xs"></div>
+        </div>
       </div>
 
       <div class="gr-card rounded-2xl p-4 space-y-2.5 text-xs">
@@ -229,7 +254,13 @@
     <!-- ============ HISTORY ============ -->
     <main id="view-history" hidden class="px-4 pt-4 space-y-4">
       <div class="gr-card rounded-2xl p-4">
-        <h3 class="text-sm font-black mb-2" data-i18n="transactions">Recent transactions</h3>
+        <h3 class="text-sm font-black mb-2" data-i18n="transactions">Payment history</h3>
+        <div class="flex gap-1.5 mb-2" id="histFilters">
+          <button data-f="all" class="hfb px-3 py-1 rounded-full text-[10px] font-black gr-play" onclick="setHistFilter('all')">All</button>
+          <button data-f="deposit" class="hfb px-3 py-1 rounded-full text-[10px] font-black text-emerald-200/70" onclick="setHistFilter('deposit')">Deposits</button>
+          <button data-f="withdraw" class="hfb px-3 py-1 rounded-full text-[10px] font-black text-emerald-200/70" onclick="setHistFilter('withdraw')">Withdrawals</button>
+          <button data-f="game" class="hfb px-3 py-1 rounded-full text-[10px] font-black text-emerald-200/70" onclick="setHistFilter('game')">Games</button>
+        </div>
         <div id="hist" class="space-y-1.5 text-xs max-h-72 overflow-y-auto no-scrollbar"></div>
       </div>
       <div class="gr-card rounded-2xl p-4">
@@ -323,6 +354,7 @@
     </div>
   </div>
 
+  <script src="/qr.js"></script>
   <script src="/app.js"></script>
   <script src="/game-bindings.js"></script>
   <script>

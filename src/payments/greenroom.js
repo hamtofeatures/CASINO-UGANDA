@@ -1,0 +1,205 @@
+// GREENROOM's own crypto payment system — independent of AgroTrade.
+// Deposit engine (address + on-chain verification), withdrawal engine
+// (holds, verification trigger, admin broadcast), compliance rules and the
+// 15% winnings withholding tax, all on GREENROOM's own tables and ledger refs.
+'use strict';
+
+const crypto = require('node:crypto');
+const chain = require('./chaincheck');
+
+// Supported assets: each is enabled only when its own GR_ deposit address is
+// configured and validates for that network. USDT-BEP20 is the primary pair.
+const ADDRESS_ENV = {
+  'USDT-BEP20': 'GR_DEPOSIT_ADDRESS_BEP20',
+  'USDT-XLAYER': 'GR_DEPOSIT_ADDRESS_XLAYER',
+  'USDT-SOL': 'GR_DEPOSIT_ADDRESS_SOL',
+  'USDT-ERC20': 'GR_DEPOSIT_ADDRESS_ERC20',
+};
+const RATE_URL = process.env.RATE_API_URL || 'https://open.er-api.com/v6/latest/USD';
+let rate = Number(process.env.UGX_PER_USD) || 0;
+async function refreshRate() {
+  try {
+    const r = await fetch(RATE_URL, { signal: AbortSignal.timeout(8000) });
+    const d = await r.json();
+    const ugx = d && d.rates && d.rates.UGX;
+    if (typeof ugx === 'number' && ugx > 100) {
+      if (rate && Math.abs(ugx - rate) / rate > 0.2) return;
+      rate = ugx;
+    }
+  } catch {}
+}
+refreshRate();
+setInterval(refreshRate, 3600000).unref();
+
+const MIN_DEPOSIT_USD = Number(process.env.GR_MIN_DEPOSIT_USD) || 10;
+const VERIFY_THRESHOLD = Number(process.env.GR_VERIFY_THRESHOLD_UGX) || 100_000;
+const TAX_PCT = Math.min(50, Math.max(0, Number(process.env.GR_WITHHOLD_TAX_PCT ?? 15)));
+const MAX_OPEN_INTENTS = 5;
+const MAX_WITHDRAWALS_24H = 5;
+
+module.exports = ({ db, post, need, money, balance, canPlay, live }, verify = chain.verifyCryptoDeposit) => {
+  const assets = Object.keys(ADDRESS_ENV)
+    .map(a => ({ key: a, address: String(process.env[ADDRESS_ENV[a]] || '').trim() }))
+    .filter(a => a.address && chain.isValidAddress(a.key, a.address));
+  const has = a => assets.some(x => x.key === a);
+  const addrOf = a => (assets.find(x => x.key === a) || {}).address;
+  const blocklist = new Set(String(process.env.GR_BLOCKLIST || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
+
+  db.exec(`
+CREATE TABLE IF NOT EXISTS gr_deposits(id INTEGER PRIMARY KEY, user INT, asset TEXT, usd REAL, ugx INT,
+  tx TEXT UNIQUE, status TEXT DEFAULT 'waiting', at INT);
+CREATE TABLE IF NOT EXISTS gr_withdrawals(id INTEGER PRIMARY KEY, user INT, ugx INT, asset TEXT, dest TEXT,
+  tax INT DEFAULT 0, taxable INT DEFAULT 0, status TEXT DEFAULT 'review', note TEXT, tx TEXT, at INT)`);
+
+  const q = s => db.prepare(s);
+  const all = (s, ...a) => db.prepare(s).all(...a);
+  const fail = (m, code = 400) => need(false, m, code);
+
+  const netWinnings = u => Number(q(`SELECT COALESCE(SUM(amount),0) s FROM ledger WHERE user=? AND
+    (type='win' OR type LIKE '%\\_win' ESCAPE '\\' OR type IN ('stake','casino_stake','dice_stake'))`).get(u).s);
+  const taxedBase = u => Number(q("SELECT COALESCE(SUM(taxable),0) s FROM gr_withdrawals WHERE user=? AND status!='rejected'").get(u).s);
+  const taxFor = (u, amount) => {
+    if (!TAX_PCT) return { tax: 0, taxable: 0 };
+    const untaxed = Math.max(0, netWinnings(u) - taxedBase(u));
+    const taxable = Math.max(0, Math.min(amount, untaxed));
+    return { tax: Math.round(taxable * TAX_PCT / 100), taxable };
+  };
+
+  /* ---------------- deposit engine ---------------- */
+  function createDeposit(user, asset, ugx) {
+    need(live, 'Crypto deposits are off in demo mode', 403);
+    canPlay(user);
+    need(has(asset), 'Network not available');
+    need(Number.isSafeInteger(ugx) && ugx >= 1000, 'Amount must be UGX 1,000 or more');
+    need(rate > 0, 'Exchange rate not ready, try again shortly', 503);
+    const open = q("SELECT COUNT(*) n FROM gr_deposits WHERE user=? AND status='waiting' AND tx IS NULL AND at>?")
+      .get(user, Date.now() - 3600000).n;
+    need(open < MAX_OPEN_INTENTS, 'You have too many open deposits. Complete or wait for them to expire.');
+    const usd = Math.round((Math.ceil((ugx / rate) * 100) / 100 + crypto.randomInt(1, 10000) / 1e6) * 1e6) / 1e6;
+    need(usd >= MIN_DEPOSIT_USD, `Minimum deposit is ${MIN_DEPOSIT_USD} USDT`);
+    const id = Number(q('INSERT INTO gr_deposits(user,asset,usd,ugx,at) VALUES(?,?,?,?,?)').run(user, asset, usd, ugx, Date.now()).lastInsertRowid);
+    return { id, asset, address: addrOf(asset), send: usd.toFixed(6), ugx, minDepositUsd: MIN_DEPOSIT_USD };
+  }
+
+  let chainQ = Promise.resolve();
+  const queued = fn => { chainQ = chainQ.then(fn, fn); return chainQ; };
+
+  async function checkDeposit(id) {
+    const d = q("SELECT * FROM gr_deposits WHERE id=? AND status='waiting' AND tx IS NOT NULL").get(id);
+    if (!d) return { status: 'closed' };
+    const r = await verify({ asset: d.asset, txHash: d.tx, address: addrOf(d.asset) });
+    if (r.manual) return { status: 'checking', note: r.error };
+    if (!r.ok || !r.confirmed) return { status: 'checking', note: r.error };
+    if (Math.abs(r.amountUsd - d.usd) > 5e-7) {
+      q("UPDATE gr_deposits SET status='review' WHERE id=? AND status='waiting'").run(id);
+      return { status: 'review', note: 'Underpaid, overpaid or wrong asset — compliance review' };
+    }
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      if (q("UPDATE gr_deposits SET status='credited' WHERE id=? AND status='waiting'").run(id).changes)
+        post(d.user, d.ugx, 'deposit', `grdep:tx:${d.asset}:${d.tx}`);
+      db.exec('COMMIT');
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+    return { status: 'credited' };
+  }
+
+  async function claimDeposit(user, id, hash) {
+    need(live, 'Crypto deposits are off in demo mode', 403);
+    const d = q("SELECT * FROM gr_deposits WHERE id=? AND user=? AND status='waiting' AND at>?").get(id, user, Date.now() - 86400000);
+    if (!d) fail('Deposit not found or expired');
+    let tx = String(hash).trim();
+    need(chain.isValidTxHash(d.asset, tx), 'That is not a valid TxID');
+    if (d.asset !== 'USDT-SOL') tx = tx.toLowerCase();
+    const r = await verify({ asset: d.asset, txHash: tx, address: addrOf(d.asset) });
+    if (r.manual) return { status: 'checking', note: r.error };
+    if (!r.ok) fail(r.error || 'Could not verify yet, try again');
+    try { q('UPDATE gr_deposits SET tx=? WHERE id=?').run(tx, id); } catch { fail('TxID already used'); }
+    return queued(() => checkDeposit(id));
+  }
+
+  setInterval(() => queued(async () => {
+    if (!(rate > 0 && assets.length)) return;
+    for (const r of q("SELECT id FROM gr_deposits WHERE status='waiting' AND tx IS NOT NULL ORDER BY random() LIMIT 20").all())
+      await checkDeposit(r.id).catch(() => {});
+  }), 60000).unref();
+
+  /* ---------------- withdrawal engine ---------------- */
+  function requestWithdrawal(user, uverified, b) {
+    need(live, 'Withdrawals are off in demo mode', 403);
+    canPlay(user);
+    const amount = money(b.amount);
+    need(typeof b.dest === 'string' && b.dest.length >= 10, 'Destination wallet required');
+    const dest = b.dest.trim();
+    need(has(b.asset), 'Network not available');
+    need(chain.isValidAddress(b.asset, dest), 'That is not a valid destination address for this network');
+    need(!blocklist.has(dest.toLowerCase()), 'Destination not permitted');
+    need(balance(user) >= amount, 'Insufficient balance');
+    const day = q('SELECT COUNT(*) n FROM gr_withdrawals WHERE user=? AND at>?').get(user, Date.now() - 86400000).n;
+    need(day < MAX_WITHDRAWALS_24H, 'Daily withdrawal request limit reached');
+    // Compliance: the UGX 100,000 trigger is an ENHANCED check, never the only one.
+    const flags = [];
+    if (amount >= VERIFY_THRESHOLD && !uverified) {
+      return { status: 'verification_required', note: `Withdrawals of ${VERIFY_THRESHOLD.toLocaleString()} UGX or more need identity verification first` };
+    }
+    if (!uverified) flags.push('unverified-account');
+    const lastDest = q("SELECT dest FROM gr_withdrawals WHERE user=? AND status!='rejected' ORDER BY id DESC LIMIT 1").get(user);
+    if (dest.toLowerCase() !== String((lastDest || {}).dest || '').toLowerCase()) flags.push('new-destination');
+    if (amount >= VERIFY_THRESHOLD) flags.push('enhanced-verification');
+    const { tax, taxable } = taxFor(user, amount);
+    const id = Number(q('INSERT INTO gr_withdrawals(user,ugx,asset,dest,tax,taxable,status,note,at) VALUES(?,?,?,?,?,?,?,?,?)')
+      .run(user, amount, b.asset, dest, tax, taxable, 'review', flags.join(','), Date.now()).lastInsertRowid);
+    post(user, -amount, 'gr_whold', `grwd:${id}`); // reserve the funds
+    return { id, status: 'review', tax, payout: amount - tax, note: 'Queued for compliance approval and broadcast' };
+  }
+
+  /* ---------------- admin (payment operations) ---------------- */
+  const adminQueue = () => ({
+    deposits: all("SELECT id,user,asset,usd,ugx,status,tx,at FROM gr_deposits WHERE status IN ('waiting','review') ORDER BY id DESC LIMIT 50"),
+    withdrawals: all("SELECT id,user,ugx,asset,dest,tax,taxable,status,note,at FROM gr_withdrawals WHERE status='review' ORDER BY id DESC LIMIT 50"),
+  });
+
+  function resolveDeposit(id, approve) {
+    const d = q("SELECT * FROM gr_deposits WHERE id=? AND status='review'").get(id);
+    need(d, 'Deposit not in review');
+    if (approve) {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        if (q("UPDATE gr_deposits SET status='credited' WHERE id=? AND status='review'").run(id).changes)
+          post(d.user, d.ugx, 'deposit', `grdep:manual:${d.id}`);
+        db.exec('COMMIT');
+      } catch (e) { db.exec('ROLLBACK'); throw e; }
+      return { status: 'credited' };
+    }
+    q("UPDATE gr_deposits SET status='rejected' WHERE id=?").run(id);
+    return { status: 'rejected' };
+  }
+
+  function resolveWithdrawal(id, approve, tx) {
+    const w = q("SELECT * FROM gr_withdrawals WHERE id=? AND status='review'").get(id);
+    need(w, 'Withdrawal not pending');
+    if (approve) {
+      need(typeof tx === 'string' && chain.isValidTxHash(w.asset, tx.trim()), 'Broadcast transaction hash required to mark as paid');
+      const t = tx.trim().toLowerCase();
+      try { q("UPDATE gr_withdrawals SET status='paid', tx=?, note='' WHERE id=?").run(t, id); } catch { fail('That tx hash is already recorded'); }
+      if (w.tax > 0) post(w.user, 0, 'gr_tax', `grtax:${w.id}:${w.tax}`); // 15% winnings withholding record
+      return { status: 'paid' };
+    }
+    q("UPDATE gr_withdrawals SET status='rejected' WHERE id=?").run(id);
+    post(w.user, w.ugx, 'gr_wrefund', `grwd-refund:${w.id}`); // release the hold
+    return { status: 'rejected' };
+  }
+
+
+  const mine = u => ({
+    deposits: all('SELECT id,asset,ugx,usd,status,at FROM gr_deposits WHERE user=? ORDER BY id DESC LIMIT 20', u),
+    withdrawals: all('SELECT id,asset,ugx,dest,tax,status,tx,at FROM gr_withdrawals WHERE user=? ORDER BY id DESC LIMIT 20', u),
+  });
+
+  return {
+    get enabled() { return rate > 0 && assets.length > 0; },
+    get rate() { return Math.round(rate * 10) / 10; },
+    assets: assets.map(a => a.key),
+    config: { minDepositUsd: MIN_DEPOSIT_USD, verifyThreshold: VERIFY_THRESHOLD, taxPct: TAX_PCT },
+    createDeposit, claimDeposit, requestWithdrawal, adminQueue, resolveDeposit, resolveWithdrawal, mine,
+  };
+};

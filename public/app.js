@@ -212,27 +212,102 @@ function sheet(kind) {
     </div>`);
 }
 
-/* ============================ WALLET ============================ */
-const ASSET_NAMES = { 'USDT-BEP20': 'USDT · BNB Chain (BEP20)', 'USDT-XLAYER': 'USDT · X Layer (OKX)', 'USDT-SOL': 'USDT · Solana' };
+/* ============================ WALLET — GREENROOM CRYPTO ============================ */
+const ASSET_NAMES = { 'USDT-BEP20': 'USDT · BNB Chain (BEP20)', 'USDT-XLAYER': 'USDT · X Layer (OKX)', 'USDT-SOL': 'USDT · Solana', 'USDT-ERC20': 'USDT · Ethereum (ERC20)' };
+const ASSET_TICKERS = { 'USDT-BEP20': 'USDT', 'USDT-XLAYER': 'USDT', 'USDT-SOL': 'USDT', 'USDT-ERC20': 'USDT' };
+const GR_CONFIRMATIONS = { 'USDT-BEP20': 15, 'USDT-XLAYER': 20, 'USDT-SOL': 1, 'USDT-ERC20': 12 };
 function copyText(id) { navigator.clipboard?.writeText($(id).textContent); showToast('Copied'); buzz(); }
-async function crypt() {
-  const d = await api('/crypto/deposit', { amount: +$('cryptoAmt').value, asset: $('asset').value });
-  window._intent = d.id;
-  $('payNet').textContent = ASSET_NAMES[d.asset] || d.asset;
-  $('payAmt').textContent = d.send + ' USDT';
-  $('payAddr').textContent = d.address;
-  $('paybox').hidden = false;
+let grCfg = null, grPick = null;
+async function loadGr() {
+  try { grCfg = await api('/gr/config'); } catch { return; }
+  if (!grCfg.enabled) return;
+  const chips = grCfg.assets.map((a, i) => `<button data-ga="${a}" onclick="pickAsset('${a}')" class="gra px-2 py-2.5 rounded-xl border text-[11px] font-black ${i === 0 ? 'border-grgold bg-amber-500/15 text-grgold' : 'border-emerald-900 bg-[#08150d] text-emerald-200/80'}">${ASSET_TICKERS[a] || a}</button>`).join('')
+    + ['BTC', 'ETH', 'BNB'].map(t => `<div class="px-2 py-2.5 rounded-xl border border-emerald-900/60 bg-[#08150d]/60 text-[11px] font-black text-emerald-200/30 text-center">${t} · soon</div>`).join('');
+  $('grAssets').innerHTML = chips;
+  $('grNet').innerHTML = grCfg.assets.map(a => `<option value="${a}">${ASSET_NAMES[a] || a}</option>`).join('');
+  $('wdAsset').innerHTML = grCfg.assets.map(a => `<option value="${a}">${ASSET_TICKERS[a] || a}</option>`).join('');
+  $('grMin').textContent = `${grCfg.minDepositUsd} USDT`;
+  $('grConf').textContent = `${GR_CONFIRMATIONS[grCfg.assets[0]] || 15} blocks`;
+  grPick = grCfg.assets[0];
+  paintGr();
+}
+function pickAsset(a) {
+  grPick = a;
+  document.querySelectorAll('#grAssets .gra').forEach(b => {
+    const on = b.dataset.ga === a;
+    b.className = `gra px-2 py-2.5 rounded-xl border text-[11px] font-black ${on ? 'border-grgold bg-amber-500/15 text-grgold' : 'border-emerald-900 bg-[#08150d] text-emerald-200/80'}`;
+  });
+  $('grConf').textContent = `${GR_CONFIRMATIONS[a] || 15} blocks`;
+}
+async function grDeposit() {
+  const d = await api('/gr/deposit', { amount: +$('grAmt').value, asset: $('grNet').value });
+  window._grIntent = d.id;
+  $('grSend').textContent = `${d.send} ${(ASSET_TICKERS[d.asset] || 'USDT')}`;
+  $('grNetName').textContent = ASSET_NAMES[d.asset] || d.asset;
+  $('grAddr').textContent = d.address;
+  $('grQr').src = qrUri(d.address);
+  $('grPay').hidden = false;
   showToast('Send the exact amount, then paste the TxID');
 }
-async function claim() {
-  const d = await api('/crypto/claim', { id: window._intent, txHash: $('tx').value });
-  showToast('Payment: ' + d.status + (d.status === 'credited' ? ' — wallet updated' : ''));
-  if (d.status === 'credited') { $('paybox').hidden = true; $('tx').value = ''; refresh(); }
+function qrUri(text) {
+  try {
+    const qr = qrcode(0, 'M');
+    qr.addData(text); qr.make();
+    return qr.createDataURL(4, 4);
+  } catch { return 'data:image/gif;base64,R0lGODlhAQABAAAAACw=AAAAAA=='; }
 }
-let myMatches = [];
+async function grClaim() {
+  const d = await api('/gr/deposit/claim', { id: window._grIntent, txHash: $('grTx').value });
+  showToast('Deposit: ' + d.status + (d.status === 'credited' ? ' — wallet updated' : d.note ? ` — ${d.note}` : ''));
+  if (d.status === 'credited') { $('grPay').hidden = true; $('grTx').value = ''; refresh(); }
+  paintGr();
+}
+async function grWithdraw() {
+  const box = $('wdStatus');
+  box.hidden = false;
+  box.className = 'text-[11px] font-bold text-amber-300';
+  box.textContent = 'Submitting…';
+  try {
+    const d = await api('/gr/withdraw', { amount: +$('wdAmt').value, asset: $('wdAsset').value, dest: $('wdDest').value, password: $('wdPass').value });
+    if (d.status === 'verification_required') {
+      box.className = 'text-[11px] font-bold text-red-300';
+      box.textContent = d.note;
+    } else {
+      box.className = 'text-[11px] font-bold text-emerald-300';
+      box.textContent = `Queued — payout ${fmt(d.payout)} UGX after ${d.tax ? fmt(d.tax) + ' UGX winnings tax' : 'no tax'} · admin approval then broadcast`;
+      $('wdAmt').value = ''; $('wdPass').value = '';
+    }
+    paintGr();
+  } catch (e) { box.className = 'text-[11px] font-bold text-red-300'; box.textContent = e.message; }
+}
+const GR_STATUS_PILL = s => ({ waiting: 'bg-amber-500/15 text-amber-300', credited: 'bg-emerald-500/15 text-emerald-300', paid: 'bg-emerald-500/15 text-emerald-300', review: 'bg-sky-500/15 text-sky-300', verification_required: 'bg-red-500/15 text-red-300', rejected: 'bg-red-500/15 text-red-300' }[s] || 'bg-slate-700/40 text-slate-300');
+async function paintGr() {
+  try {
+    const m = await api('/gr/mine');
+    $('grDeps').innerHTML = m.deposits.map(d => `<div class="flex justify-between items-center rounded-lg bg-[#08150d] px-3 py-2">
+      <span class="font-bold text-emerald-200">+${fmt(d.ugx)} UGX <span class="text-[10px] text-emerald-200/50">${d.asset}</span></span>
+      <span class="px-2 py-0.5 rounded-full text-[9px] font-black ${GR_STATUS_PILL(d.status)}">${d.status}</span></div>`).join('')
+      || '<p class="text-emerald-200/50">No deposits yet</p>';
+    $('grWds').innerHTML = m.withdrawals.map(w => `<div class="flex justify-between items-center rounded-lg bg-[#08150d] px-3 py-2">
+      <span class="font-bold text-emerald-200">−${fmt(w.ugx)} UGX <span class="text-[10px] text-emerald-200/50">${w.tx ? 'tx ' + w.tx.slice(0, 10) + '…' : (w.tax ? 'tax ' + fmt(w.tax) : '')}</span></span>
+      <span class="px-2 py-0.5 rounded-full text-[9px] font-black ${GR_STATUS_PILL(w.status)}">${w.status}</span></div>`).join('')
+      || '<p class="text-emerald-200/50">No withdrawals yet</p>';
+  } catch {}
+}
+let myMatches = [], histFilter = 'all';
+function setHistFilter(f) {
+  histFilter = f;
+  document.querySelectorAll('#histFilters .hfb').forEach(b => {
+    const on = b.dataset.f === f;
+    b.className = `hfb px-3 py-1 rounded-full text-[10px] font-black ${on ? 'gr-play' : 'text-emerald-200/70'}`;
+  });
+  refreshHistory();
+}
+const HIST_KIND = t => t === 'deposit' ? 'deposit' : (t === 'withdraw' || t.startsWith('gr_w') || t === 'gr_tax') ? 'withdraw' : (t === 'refund' || t === 'demo_credit') ? 'other' : 'game';
 async function refreshHistory() {
   await loadMe();
-  $('hist').innerHTML = me.ledger.map(l => `<div class="flex justify-between rounded-lg bg-[#08150d] px-3 py-2">
+  const rows = me.ledger.filter(l => histFilter === 'all' || HIST_KIND(l.type) === histFilter);
+  $('hist').innerHTML = rows.map(l => `<div class="flex justify-between rounded-lg bg-[#08150d] px-3 py-2">
     <span class="${l.amount < 0 ? 'text-red-300' : 'text-emerald-300'} font-bold">${l.type}</span>
     <span class="tabular-nums font-black">${l.amount < 0 ? '' : '+'}${fmt(l.amount)}</span></div>`).join('')
     || '<p class="text-emerald-200/50">No transactions yet</p>';
@@ -321,13 +396,29 @@ async function queue() {
     const call = (p, b) => () => api(p, b).then(queue).catch(e => showToast(e.message));
     const mk = (label, btns) => `<div class="rounded-lg bg-[#08150d] px-2 py-1.5 flex items-center gap-2 flex-wrap"><span class="flex-1">${label}</span>${btns}</div>`;
     const ab = (txt, p, b, cls) => `<button class="${cls} px-2.5 py-1 rounded-lg text-[10px] font-black" data-admin="1">${txt}</button>`;
+    window._grActs = [];
+    const gab = (txt, fn, cls) => { window._grActs.push(fn); return `<button class="${cls} px-2.5 py-1 rounded-lg text-[10px] font-black" data-gr="${window._grActs.length - 1}">${txt}</button>`; };
+    let grRows = '';
+    try {
+      const g = await api('/admin/gr');
+      grRows = `<div class="text-[10px] font-black uppercase tracking-widest text-grgold pt-1">GREENROOM payments</div>`
+        + g.deposits.map(d => mk(`GR deposit #${d.id} · player ${d.user} · ${fmt(d.ugx)} UGX (${d.status}${d.tx ? ' · tx' : ''})`,
+          d.status === 'review'
+            ? gab('Credit', () => call('/admin/gr/deposit', { id: d.id, approve: true })(), 'gr-green-btn') + gab('Reject', () => call('/admin/gr/deposit', { id: d.id, approve: false })(), 'bg-red-600/80')
+            : '')).join('')
+        + g.withdrawals.map(w => mk(`GR withdraw #${w.id} · player ${w.user} · ${fmt(w.ugx)} UGX → <code class="text-[9px]">${String(w.dest).slice(0, 14)}…</code>${w.tax ? ` · tax ${fmt(w.tax)}` : ''}${w.note ? ` · <span class="text-amber-300">${w.note}</span>` : ''}`,
+          `<input id="grTx${w.id}" placeholder="broadcast tx hash" class="w-32 px-2 py-1 rounded-lg bg-black/40 border border-emerald-900 text-[9px]" />`
+          + gab('Paid', () => call('/admin/gr/withdraw', { id: w.id, approve: true, tx: document.getElementById('grTx' + w.id).value })(), 'gr-green-btn')
+          + gab('Reject', () => call('/admin/gr/withdraw', { id: w.id, approve: false })(), 'bg-red-600/80'))).join('');
+    } catch {}
     const rows = [
       ...q.users.map(u => mk(`${u.phone} · ID #${u.id}`, ab('Verify', '/admin/verify', { user: u.id }, 'gr-play'))),
       ...q.requests.map(r => mk(`${r.kind} · ${fmt(r.amount)} UGX`, ab('✓', '/admin/request', { id: r.id, approve: true }, 'gr-green-btn') + ab('✕', '/admin/request', { id: r.id, approve: false }, 'bg-red-600/80'))),
       ...q.disputes.map(m => mk(`#${m.id} ${m.game} (${m.status})`, ab('P1', '/admin/resolve', { id: m.id, winner: m.p1 }, 'gr-play') + ab('P2', '/admin/resolve', { id: m.id, winner: m.p2 }, 'gr-play') + ab('Refund', '/admin/resolve', { id: m.id, winner: 0 }, 'bg-[#0a1f14] border border-emerald-800'))),
+      grRows,
     ];
     $('admOut').innerHTML = rows.join('') || '<p class="text-emerald-200/50">Queue is empty</p>';
-    $('admOut').querySelectorAll('[data-admin]').forEach((b, i) => {}); // handlers bound below
+    $('admOut').querySelectorAll('[data-gr]').forEach(b => { b.onclick = window._grActs[Number(b.dataset.gr)]; });
     const flat = [
       ...q.users.map(u => ['/admin/verify', { user: u.id }]),
       ...q.requests.flatMap(r => [['/admin/request', { id: r.id, approve: true }], ['/admin/request', { id: r.id, approve: false }]]),
