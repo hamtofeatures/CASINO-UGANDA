@@ -370,7 +370,9 @@ async function refresh() {
     try { await loadMe(); $('auth').hidden = true; $('app').hidden = false; await refresh(); }
     catch { /* 401 handled by signOut */ }
   }
+  const route = location.hash.replace(/^#\/?/, '') || 'home';
+  if (route.startsWith('game/')) { openView('home', false); showGame(route.split('/')[1]); }
+  else openView(route, false);
   const deep = new URLSearchParams(location.search).get('game');
   if (deep) setTimeout(() => { if (!$('app').hidden) openGame(deep); }, 400);
-  startBanner();
 })();

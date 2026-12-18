@@ -130,8 +130,6 @@ function renderTiles() {
     (filterCat === 'all' || (filterCat === 'fav' ? favs.includes(g.id) : g.cat === filterCat)) &&
     (!q || g.name.toLowerCase().includes(q) || g.blurb.toLowerCase().includes(q)));
   $('gamesGrid').innerHTML = list.map(tile).join('') || '<p class="text-xs text-emerald-200/50 col-span-2">No games match.</p>';
-  $('rowUgandan').innerHTML = CATALOG.filter(g => g.cat === 'ugandan').map(tile).join('');
-  $('rowCasino').innerHTML = CATALOG.filter(g => g.cat === 'casino').map(tile).join('');
   $('rowRecent').innerHTML = recents.map(id => CATALOG.find(g => g.id === id)).filter(Boolean).map(tile).join('');
   $('recentWrap').hidden = !recents.length;
 }
@@ -144,30 +142,45 @@ function toggleFav(id) {
 $('gameSearch').addEventListener('input', renderTiles);
 document.querySelectorAll('.cat-chip').forEach(ch => ch.addEventListener('click', () => pickCat(ch.dataset.cat)));
 
-/* ============================ NAV ============================ */
-function go(v) {
-  buzz(8); sfx.tap();
-  ['home', 'leagues', 'wallet', 'settings'].forEach(x => $('view-' + x).hidden = x !== v);
+/* ============================ NAV — hash router (Hub → Full-Screen) ============================ */
+const SCREENS = ['home', 'games', 'wallet', 'leagues', 'rewards', 'settings'];
+const SUB_TITLES = {
+  games: { casino: 'Casino Games', ugandan: 'Ugandan Games', skill: '3D Skill Tables', fav: 'Favourites', all: 'All Games' },
+  wallet: 'Wallet', leagues: 'Weekly Leagues', rewards: 'Rewards & VIP', settings: 'Settings & Support',
+};
+function openView(route, push = true) {
+  const [name, param] = String(route).split('/');
+  const view = SCREENS.includes(name) ? name : 'home';
+  SCREENS.forEach(s => { const el = $('view-' + s); if (el) el.hidden = s !== view; });
+  if ($('subHeader')) $('subHeader').hidden = view === 'home';
+  if ($('subTitle')) $('subTitle').textContent = view === 'games' ? (SUB_TITLES.games[param] || SUB_TITLES.games.all) : (SUB_TITLES[view] || '');
   document.querySelectorAll('.nav').forEach(b => {
-    const on = b.dataset.v === v;
+    const on = b.dataset.v === view;
     b.classList.toggle('text-grgold', on); b.classList.toggle('bg-[#0a1f14]', on);
   });
+  if (view === 'games') { filterCat = param || 'all'; syncCatChips(); renderTiles(); }
+  if (view === 'wallet') { refreshHistory(); paintGr(); }
+  if (view === 'leagues') refreshLeagues();
+  if (view === 'rewards') paintRewardsAndVip();
+  if (view === 'settings' && !$('faq').children.length) renderFaq();
+  if (view === 'home') initHero3D(); else stopHero3D();
   window.scrollTo({ top: 0 });
-  if (v === 'home') initHero3D(); else stopHero3D();
-  if (v === 'wallet') refreshHistory();
-  if (v === 'leagues') refreshLeagues();
-  if (v === 'settings' && !$('faq').children.length) renderFaq();
+  if (push) location.hash = '#/' + route;
 }
-function pickCat(cat) {
-  filterCat = cat; buzz(); sfx.tap();
+const go = v => openView(v, true);
+window.addEventListener('hashchange', () => {
+  const route = location.hash.replace(/^#\/?/, '') || 'home';
+  if (route.startsWith('game/')) return showGame(route.split('/')[1]);
+  if (!$('gameScreen').hidden) closeGame(true);
+  openView(route, false);
+});
+function syncCatChips() {
   document.querySelectorAll('.cat-chip').forEach(c => {
     const on = c.dataset.cat === filterCat;
     c.className = `cat-chip px-3.5 py-1.5 rounded-full text-[11px] font-extrabold ${on ? 'bg-grgold text-[#1a1203]' : 'bg-[#0a1f14] border border-emerald-800 text-emerald-100'}`;
   });
-  renderTiles();
-  const grid = $('allGames');
-  if (grid && !$('view-home').hidden) grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+function pickCat(cat) { filterCat = cat; buzz(); sfx.tap(); syncCatChips(); renderTiles(); }
 /* Gold Lounge hero: 3D coin emblem, paused whenever Home is hidden or the tab is not visible. */
 let heroRaf = null, heroResize = null, heroRenderer = null, heroScene = null;
 function initHero3D() {
@@ -262,23 +275,11 @@ $('btnProfile').onclick = () => { buzz(); $('drawer').hidden = false; };
 $('btnWalletGo').onclick = $('btnWalletPlus').onclick = () => go('wallet');
 
 function sheet(kind) {
-  buzz(); const S = $('sheetBox'), B = $('sheetBody');
-  const rows = h => { B.innerHTML = h; S.hidden = false; };
-  if (kind === 'bonuses') return rows(`
-    <p class="text-emerald-200/80">Earn points every time you play:</p>
-    <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-3 space-y-1.5" id="bonusList"></div>
-    <p class="text-emerald-200/50">Every 1,000 UGX staked = 1 point. Points unlock bonuses at the VIP desk.</p>`);
-  if (kind === 'rewards') return rows(`
-    <p class="text-emerald-200/80">Daily challenges:</p>
-    <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-3 space-y-1.5" id="challengeList"></div>
-    <p class="text-emerald-200/50">Challenges reset every day at midnight EAT.</p>`);
-  if (kind === 'vip') return rows(`
-    <p class="text-emerald-200/80">VIP Club — three tiers by recent staked volume:</p>
-    <div class="space-y-2">
-      ${[['🥉 Bronze', 'under 50,000 UGX'], ['🥈 Silver', '50,000 – 499,999 UGX'], ['🥇 Gold', '500,000+ UGX']].map(([n, d]) => `<div class="flex justify-between rounded-xl bg-[#08150d] border border-emerald-900 p-3"><b>${n}</b><span class="text-emerald-200/60">${d}</span></div>`).join('')}
-      <div class="rounded-xl bg-[#08150d] border border-grgold/40 p-3" id="vipNow"></div>
-    </div>`);
+  buzz();
+  if (kind === 'bonuses' || kind === 'rewards' || kind === 'vip') return go('rewards');
   if (kind === 'settings') { $('drawer').hidden = false; return; }
+  const S = $('sheetBox'), B = $('sheetBody');
+  const rows = h => { B.innerHTML = h; S.hidden = false; };
   if (kind === 'responsible') return rows(`
     <p class="text-emerald-200/80">GREENROOM supports responsible play. 18+ only.</p>
     <div class="space-y-1.5">
@@ -619,11 +620,18 @@ const GAMES_UI = {
 
 let currentGame = null;
 function openGame(id) {
-  buzz(); sfx.tap();
   const g = CATALOG.find(x => x.id === id);
   if (!g) return;
-  recentsPush(id);
   if (g.lobby) { location.href = `/practice.html?game=${id}`; return; }
+  if (location.hash === '#/game/' + id) return showGame(id);
+  location.hash = '#/game/' + id;
+}
+function showGame(id) {
+  buzz(); sfx.tap();
+  const g = CATALOG.find(x => x.id === id);
+  if (!g || g.lobby) { location.hash = '#/home'; return; }
+  if (!$('gameScreen').hidden && gsStop) { gsStop(); gsStop = null; }
+  recentsPush(id);
   currentGame = id;
   $('gsTitle').textContent = g.name;
   $('gsBody').innerHTML = GAMES_UI[id]();
@@ -631,11 +639,15 @@ function openGame(id) {
   paintBalances();
   bindGame(id);
 }
-function closeGame() {
+function closeGame(fromHash = false) {
   if (gsStop) { gsStop(); gsStop = null; }
   $('gameScreen').hidden = true;
   currentGame = null;
   refresh().catch(() => {});
+  if (!fromHash && location.hash.startsWith('#/game/')) {
+    if (history.length > 1) history.back();
+    else location.hash = '#/home';
+  }
 }
 function recentsPush(id) {
   recents = [id, ...recents.filter(x => x !== id)].slice(0, 8);
