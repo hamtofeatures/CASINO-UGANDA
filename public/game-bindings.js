@@ -1,20 +1,35 @@
 /* GREENROOM — per-game bindings, session timer, auth, boot */
 function bindGame(id) {
   if (id === 'dice') {
+    let rolling = false;
     const upd = () => {
       const v = +$('dTarget').value; $('dTargetV').textContent = v;
       $('dCU').textContent = v + '%'; $('dCO').textContent = (99 - v) + '%';
+      $('dMultU').textContent = (Math.floor(9900 / v) / 100).toFixed(2) + '×';
+      $('dMultO').textContent = (Math.floor(9900 / (99 - v)) / 100).toFixed(2) + '×';
     };
     $('dTarget').oninput = upd; upd();
     const run = async dir => {
+      if (rolling) return;
       const s = stakeVal(); if (!s) return;
+      rolling = true;
+      $('dUnder').disabled = $('dOver').disabled = true;
+      $('dUnder').classList.add('opacity-50'); $('dOver').classList.add('opacity-50');
       $('dFace').classList.add('reel-spin'); buzz();
-      const d = await gsPlay('/play/dice', { stake: s, target: +$('dTarget').value, dir });
-      $('dFace').classList.remove('reel-spin');
-      if (!d) return;
-      $('dFace').textContent = d.roll;
-      if (d.won) celebrate(d.payout >= s * 3);
-      gsMsg(d.won, d.won ? `Rolled ${d.roll} — you won ${fmt(d.payout)} UGX!` : `Rolled ${d.roll} — no luck`);
+      try {
+        const d = await gsPlay('/play/dice', { stake: s, target: +$('dTarget').value, dir });
+        $('dFace').classList.remove('reel-spin');
+        if (d) {
+          $('dFace').textContent = d.roll;
+          if (d.won) celebrate(d.payout >= s * 3);
+          gsMsg(d.won, d.won ? `Rolled ${d.roll} — you won ${fmt(d.payout)} UGX!` : `Rolled ${d.roll} — no luck`);
+        }
+      } finally {
+        $('dFace').classList.remove('reel-spin');
+        $('dUnder').disabled = $('dOver').disabled = false;
+        $('dUnder').classList.remove('opacity-50'); $('dOver').classList.remove('opacity-50');
+        rolling = false;
+      }
     };
     $('dUnder').onclick = () => run('under');
     $('dOver').onclick = () => run('over');
@@ -192,32 +207,57 @@ function bindGame(id) {
   if (id === 'crash') {
     let roundId = null, raf = null, poll = null, startAt = 0, running = false;
     const growth = 0.25;
+    const KEY = 'gr_crash_round';
+    const saveRound = () => { try { localStorage.setItem(KEY, JSON.stringify({ id: roundId, start: startAt })); } catch {} };
+    const clearRound = () => { try { localStorage.removeItem(KEY); } catch {} };
+    const drawCurve = mult => {
+      const cv = $('cChart'); if (!cv) return;
+      const ctx = cv.getContext('2d'); const W = cv.width, H = cv.height;
+      ctx.clearRect(0, 0, W, H);
+      const TOP = Math.max(mult, 2.2);
+      const yOf = v => H - 14 - (Math.log(Math.max(v, 1)) / Math.log(TOP)) * (H - 30);
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.25)'; ctx.lineWidth = 1;
+      [1, 2, 5, 10].filter(v => v <= TOP).forEach(v => {
+        ctx.beginPath(); ctx.moveTo(10, yOf(v)); ctx.lineTo(W - 10, yOf(v)); ctx.stroke();
+        ctx.fillStyle = 'rgba(209, 250, 229, 0.4)'; ctx.font = '9px Inter, sans-serif'; ctx.fillText(v + '×', 4, yOf(v) - 2);
+      });
+      ctx.beginPath();
+      const N = 44;
+      for (let i = 0; i <= N; i++) {
+        const v = Math.pow(mult, i / N);
+        const x = 16 + (i / N) * (W - 34);
+        const y = yOf(v);
+        i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+      ctx.strokeStyle = '#f5b727'; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.beginPath(); ctx.arc(W - 18, yOf(mult), 5, 0, Math.PI * 2);
+      ctx.fillStyle = '#22c55e'; ctx.fill();
+    };
     const stopAll = () => { cancelAnimationFrame(raf); clearInterval(poll); running = false; };
-    gsStop = stopAll;
+    gsStop = () => { stopAll(); clearRound(); };
     const reset = () => {
       $('cRocket').textContent = '🚀'; $('cRocket').classList.remove('busted');
       $('cMult').classList.remove('busted'); $('cMult').textContent = '1.00×';
       $('cCash').hidden = true; $('cGo').hidden = false; $('cGo').textContent = 'LAUNCH';
+      drawCurve(1);
     };
     const bust = cp => {
-      stopAll();
+      stopAll(); clearRound();
       $('cRocket').textContent = '💥'; $('cRocket').classList.add('busted');
       $('cMult').classList.add('busted');
       $('cMult').textContent = cp.toFixed(2) + '×';
+      drawCurve(cp);
       gsMsg(false, `Busted at ${cp.toFixed(2)}× — new round required`);
       $('cCash').hidden = true; $('cGo').hidden = false; $('cGo').textContent = 'LAUNCH AGAIN';
     };
-    $('cAuto').oninput = () => { $('cAutoV').textContent = (+$('cAuto').value).toFixed(2) + '×'; };
-    $('cGo').onclick = async () => {
-      const s = stakeVal(); if (!s) return;
-      const d = await gsPlay('/play/crash', { stake: s });
-      if (!d) return;
-      reset(); roundId = d.id; startAt = d.start; running = true;
+    const fly = () => {
+      running = true;
       $('cGo').hidden = true; $('cCash').hidden = false;
       const tick = () => {
         if (!running) return;
         const mult = Math.exp(growth * (Date.now() - startAt) / 1000);
         $('cMult').textContent = mult.toFixed(2) + '×';
+        drawCurve(mult);
         if (mult >= +$('cAuto').value) { $('cCash').click(); return; } // auto cashout
         raf = requestAnimationFrame(tick);
       };
@@ -227,17 +267,34 @@ function bindGame(id) {
         if (st && st.busted) bust(st.cp);
       }, 400);
     };
+    $('cAuto').oninput = () => { $('cAutoV').textContent = (+$('cAuto').value).toFixed(2) + '×'; };
+    $('cGo').onclick = async () => {
+      if (running) return;
+      const s = stakeVal(); if (!s) return;
+      const d = await gsPlay('/play/crash', { stake: s });
+      if (!d) return;
+      reset(); roundId = d.id; startAt = d.start; saveRound();
+      fly();
+    };
     $('cCash').onclick = async () => {
       const d = await gsPlay('/play/crash/cashout', { id: roundId });
       if (!d) return;
       if (d.busted) return bust(d.cp);
-      stopAll();
+      stopAll(); clearRound();
       $('cMult').textContent = d.mult.toFixed(2) + '×';
+      drawCurve(d.mult);
       sfx.cash(); buzz(30);
       celebrate(d.mult >= 2);
       gsMsg(true, `Cashed out at ${d.mult.toFixed(2)}× — +${fmt(d.payout)} UGX!`);
       $('cCash').hidden = true; $('cGo').hidden = false; $('cGo').textContent = 'LAUNCH AGAIN';
     };
+    // Reconnect: a reload mid-flight resumes the round the server still holds live.
+    api('/play/crash/status', {}).then(st => {
+      if (!st || !st.live) { clearRound(); if (st && st.busted) bust(st.cp); return; }
+      reset(); roundId = st.id; startAt = st.start; saveRound();
+      gsMsg(true, 'Round resumed — cash out before the bust!');
+      fly();
+    }).catch(() => {});
   }
 }
 
