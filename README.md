@@ -78,7 +78,7 @@ docker compose up -d --build
 | `REAL_MONEY` | `1` = real money (default, licence required), `0` = demo credits |
 | `LICENCE_NUMBER` | Gaming licence number, required when `REAL_MONEY=1` |
 | `UGX_PER_USD` | Fallback USD/UGX rate — a live rate is fetched hourly (override source with `RATE_API_URL`) |
-| `GR_DEPOSIT_ADDRESS_*` | Deposit addresses per chain (BEP20 / XLayer / SOL) |
+| `AGRO_DEPOSIT_ADDRESS_*` | Deposit addresses per chain (BEP20 / XLayer / SOL) — your existing AGROTRADE env works as-is; `GR_DEPOSIT_ADDRESS_*` overrides when both are set |
 | `LEAGUE_DAYS` | League season length in days (default 7; 0 settles leagues as soon as they fill — test use) |
 
 Never commit `.env` — it is already in `.gitignore`.

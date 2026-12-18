@@ -7,13 +7,20 @@
 const crypto = require('node:crypto');
 const chain = require('./chaincheck');
 
-// Supported assets: each is enabled only when its own GR_ deposit address is
-// configured and validates for that network. USDT-BEP20 is the primary pair.
+// Supported assets: each is enabled only when its own deposit address is
+// configured and validates for that network. Addresses are read from the
+// operator's AGROTRADE environment first (AGRO_DEPOSIT_ADDRESS_*), with
+// GREENROOM-specific GR_DEPOSIT_ADDRESS_* taking precedence when both are set.
+// USDT-BEP20 is the primary pair.
 const ADDRESS_ENV = {
-  'USDT-BEP20': 'GR_DEPOSIT_ADDRESS_BEP20',
-  'USDT-XLAYER': 'GR_DEPOSIT_ADDRESS_XLAYER',
-  'USDT-SOL': 'GR_DEPOSIT_ADDRESS_SOL',
-  'USDT-ERC20': 'GR_DEPOSIT_ADDRESS_ERC20',
+  'USDT-BEP20': ['GR_DEPOSIT_ADDRESS_BEP20', 'AGRO_DEPOSIT_ADDRESS_BEP20'],
+  'USDT-XLAYER': ['GR_DEPOSIT_ADDRESS_XLAYER', 'AGRO_DEPOSIT_ADDRESS_XLAYER'],
+  'USDT-SOL': ['GR_DEPOSIT_ADDRESS_SOL', 'AGRO_DEPOSIT_ADDRESS_SOL'],
+  'USDT-ERC20': ['GR_DEPOSIT_ADDRESS_ERC20', 'AGRO_DEPOSIT_ADDRESS_ERC20'],
+};
+const envFirst = names => {
+  for (const n of names) { const v = String(process.env[n] || '').trim(); if (v) return v; }
+  return '';
 };
 const RATE_URL = process.env.RATE_API_URL || 'https://open.er-api.com/v6/latest/USD';
 let rate = Number(process.env.UGX_PER_USD) || 0;
@@ -39,7 +46,7 @@ const MAX_WITHDRAWALS_24H = 5;
 
 module.exports = ({ db, post, need, money, balance, canPlay, live, limits }, verify = chain.verifyCryptoDeposit) => {
   const assets = Object.keys(ADDRESS_ENV)
-    .map(a => ({ key: a, address: String(process.env[ADDRESS_ENV[a]] || '').trim() }))
+    .map(a => ({ key: a, address: envFirst(ADDRESS_ENV[a]) }))
     .filter(a => a.address && chain.isValidAddress(a.key, a.address));
   const has = a => assets.some(x => x.key === a);
   const addrOf = a => (assets.find(x => x.key === a) || {}).address;
