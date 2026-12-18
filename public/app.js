@@ -175,7 +175,7 @@ function openView(route, push = true) {
     b.classList.toggle('text-grgold', on); b.classList.toggle('bg-[#0a1f14]', on);
   });
   if (view === 'games') { if ($('gameSearch')) $('gameSearch').value = ''; filterCat = param || 'all'; syncCatChips(); renderTiles(); loadGameFlags(); }
-  if (view === 'wallet' || view === 'deposit' || view === 'withdraw') { paintGr(); if (view === 'wallet') refreshHistory(); }
+  if (view === 'wallet' || view === 'deposit' || view === 'withdraw') { paintCashierState(); paintGr(); if (!grCfg) loadGr(); if (view === 'wallet') refreshHistory(); }
   if (view === 'leagues') { refreshLeagues(); refreshQuickMatch(); }
   if (view === 'rewards') paintRewardsAndVip();
   if (view === 'profile') paintProfile();
@@ -398,8 +398,25 @@ const ASSET_TICKERS = { 'USDT-BEP20': 'USDT', 'USDT-XLAYER': 'USDT', 'USDT-SOL':
 const GR_CONFIRMATIONS = { 'USDT-BEP20': 15, 'USDT-XLAYER': 20, 'USDT-SOL': 1, 'USDT-ERC20': 12 };
 function copyText(id) { navigator.clipboard?.writeText($(id).textContent); showToast('Copied'); buzz(); }
 let grCfg = null, grPick = null;
+function paintCashierState() {
+  const on = grCfg ? !!grCfg.enabled : !!(cfg && cfg.live && (cfg.assets || []).length);
+  const box = $('cashier');
+  if (box) box.hidden = !on;
+  const note = $('grCashierNote');
+  if (note) {
+    note.hidden = on;
+    if (!on) {
+      const demo = cfg ? !cfg.live : !(grCfg && grCfg.live);
+      const body = $('grCashierNoteBody');
+      if (body) body.textContent = demo
+        ? 'Demo mode: the platform runs on free demo credits, so crypto deposits are switched off. Your demo balance works for every game — the cashier opens once the platform goes live.'
+        : 'The cashier is not accepting deposits right now — no deposit network is configured. Please try again shortly or reach us from Settings & Support.';
+    }
+  }
+}
 async function loadGr() {
   try { grCfg = await api('/gr/config'); } catch { return; }
+  paintCashierState();
   if (!grCfg.enabled) return;
   const chips = grCfg.assets.map((a, i) => `<button data-ga="${a}" onclick="pickAsset('${a}')" class="gra px-2 py-2.5 rounded-xl border text-[11px] font-black ${i === 0 ? 'border-grgold bg-amber-500/15 text-grgold' : 'border-emerald-900 bg-[#08150d] text-emerald-200/80'}">${ASSET_TICKERS[a] || a}</button>`).join('')
     + ['BTC', 'ETH', 'BNB'].map(t => `<div class="px-2 py-2.5 rounded-xl border border-emerald-900/60 bg-[#08150d]/60 text-[11px] font-black text-emerald-200/30 text-center">${t} · soon</div>`).join('');
