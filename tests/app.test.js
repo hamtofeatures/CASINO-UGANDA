@@ -131,13 +131,14 @@ test('greenroom payments: deposits credit once, underpayment reviews, withdrawal
   const post = (u, a, ty, r) => db.prepare('INSERT INTO ledger(user,amount,type,ref) VALUES(?,?,?,?)').run(u, a, ty, r);
   db.prepare('INSERT INTO users(id,phone) VALUES(1,\'player 1\')').run();
   post(1, 100000, 'demo_credit', 'welcome');
+  let dailyLimit = 150000;
   let result = { ok: true, confirmed: true, amountUsd: 0 };
   process.env.GR_DEPOSIT_ADDRESS_BEP20 = '0x1111111111111111111111111111111111111111';
   process.env.UGX_PER_USD = '3700';
   delete require.cache[require.resolve('../src/payments/greenroom')];
   const gr = require('../src/payments/greenroom')(
-    { db, post, need, money, balance, canPlay: () => {}, live: true, limits: () => ({ daily: 150000 }) },
-    async ({ txHash }) => ({ ok: true, confirmed: true, amountUsd: txHash[2] === 'b' ? 9.5 : result.amountUsd }));
+    { db, post, need, money, balance, canPlay: () => {}, live: true, limits: () => ({ daily: dailyLimit }) },
+    async ({ txHash }) => ({ ...result, ok: true, confirmed: true, amountUsd: txHash[2] === 'b' ? 9.5 : result.amountUsd }));
 
   const dep = gr.createDeposit(1, 'USDT-BEP20', 37000);
   result.amountUsd = Number(dep.send);
@@ -172,4 +173,52 @@ test('greenroom payments: deposits credit once, underpayment reviews, withdrawal
   gr.resolveWithdrawal(small.id, false);
   assert.equal(balance(1), 164100); // hold released on reject, paid one settled by its hold
   assert.throws(() => gr.requestWithdrawal(1, true, { amount: 5000, asset: 'USDT-BEP20', dest: 'SolanaAddress11111111111111111111111', password: 'x' }), /not a valid destination/);
+
+  // TxID overwrite guard: a manual (unreachable chain) claim locks the TxID in place
+  result = { ok: true, confirmed: true, amountUsd: 0, manual: true };
+  const dep3 = gr.createDeposit(1, 'USDT-BEP20', 37000);
+  const manual = await gr.claimDeposit(1, dep3.id, '0x' + 'd'.repeat(64));
+  assert.equal(manual.status, 'checking');
+  await assert.rejects(() => gr.claimDeposit(1, dep3.id, '0x' + 'e'.repeat(64)), /already submitted/);
+  result = { ok: true, confirmed: true, amountUsd: Number(dep3.send) };
+  const resub = await gr.claimDeposit(1, dep3.id, '0x' + 'd'.repeat(64)); // resubmitting the same TxID is fine
+  assert.equal(resub.status, 'credited');
+
+  // Cross-intent TxID reuse stays blocked by the unique constraint
+  result = { ok: true, confirmed: true, amountUsd: 0, manual: true };
+  const dep4 = gr.createDeposit(1, 'USDT-BEP20', 37000);
+  await gr.claimDeposit(1, dep4.id, '0x' + 'f'.repeat(64));
+  result = { ok: true, confirmed: true, amountUsd: Number(dep4.send) };
+  const dep5 = gr.createDeposit(1, 'USDT-BEP20', 37100);
+  await assert.rejects(() => gr.claimDeposit(1, dep5.id, '0x' + 'f'.repeat(64)), /TxID already used/);
+
+  // Auto-detect: an incoming transfer on the shared wallet matching a pending
+  // intent's exact micro-USDT amount is credited without any TxID claim.
+  const chain = require('../src/payments/chaincheck');
+  const detectTx = '0x' + '1'.repeat(64);
+  const origRpc = chain.rpcPost;
+  chain.rpcPost = async (url, method) => {
+    if (method === 'eth_blockNumber') return '0x1000';
+    if (method === 'eth_getLogs') return [{ transactionHash: detectTx }];
+    throw new Error('unexpected ' + method);
+  };
+  const dep6 = gr.createDeposit(1, 'USDT-BEP20', 37000);
+  result = { ok: true, confirmed: true, amountUsd: Number(dep6.send) };
+  assert.equal(db.prepare('SELECT status FROM gr_deposits WHERE id=?').get(dep6.id).status, 'waiting');
+  await gr.autoDetect();
+  assert.equal(db.prepare('SELECT status FROM gr_deposits WHERE id=?').get(dep6.id).status, 'credited');
+  assert.equal(db.prepare('SELECT tx FROM gr_deposits WHERE id=?').get(dep6.id).tx, detectTx);
+  chain.rpcPost = origRpc;
+  // An incoming payment with NO matching intent must never be credited
+  dailyLimit = 400000;
+  const orphan = gr.createDeposit(1, 'USDT-BEP20', 38000);
+  chain.rpcPost = async (url, method) => {
+    if (method === 'eth_blockNumber') return '0x1000';
+    if (method === 'eth_getLogs') return [{ transactionHash: '0x' + '2'.repeat(64) }];
+    throw new Error('unexpected ' + method);
+  };
+  result = { ok: true, confirmed: true, amountUsd: 123.45 }; // matches nothing pending
+  await gr.autoDetect();
+  assert.equal(db.prepare('SELECT status FROM gr_deposits WHERE id=?').get(orphan.id).status, 'waiting');
+  chain.rpcPost = origRpc;
 });

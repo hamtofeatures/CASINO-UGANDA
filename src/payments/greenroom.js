@@ -43,6 +43,11 @@ const VERIFY_THRESHOLD = Number(process.env.GR_VERIFY_THRESHOLD_UGX) || 100_000;
 const TAX_PCT = Math.min(50, Math.max(0, Number(process.env.GR_WITHHOLD_TAX_PCT ?? 15)));
 const MAX_OPEN_INTENTS = 5;
 const MAX_WITHDRAWALS_24H = 5;
+// Auto-detect: watch the shared wallet for incoming USDT and credit matching
+// deposits without a TxID — the same flow AgroTrade runs. AGRO_AUTO_DETECT=0 disables.
+const AUTO_DETECT = process.env.AGRO_AUTO_DETECT !== '0';
+const USDT_TOL = 5e-7; // half a micro-USDT — intents carry a unique random micro offset
+const normTx = (asset, tx) => (asset === 'USDT-SOL' ? String(tx).trim() : String(tx).trim().toLowerCase());
 
 module.exports = ({ db, post, need, money, balance, canPlay, live, limits }, verify = chain.verifyCryptoDeposit) => {
   const assets = Object.keys(ADDRESS_ENV)
@@ -101,7 +106,11 @@ CREATE TABLE IF NOT EXISTS gr_withdrawals(id INTEGER PRIMARY KEY, user INT, ugx 
     const r = await verify({ asset: d.asset, txHash: d.tx, address: addrOf(d.asset) });
     if (r.manual) return { status: 'checking', note: r.error };
     if (!r.ok || !r.confirmed) return { status: 'checking', note: r.error };
-    if (Math.abs(r.amountUsd - d.usd) > 5e-7) {
+    // Compare in integer micro-USDT when the chain verifier provides it, so an
+    // 18-decimal amount never drifts through a float before the match.
+    const wantMicro = BigInt(Math.max(0, Math.round(d.usd * 1e6)));
+    const mismatch = r.amountMicro !== undefined ? r.amountMicro !== wantMicro : Math.abs(r.amountUsd - d.usd) > USDT_TOL;
+    if (mismatch) {
       q("UPDATE gr_deposits SET status='review' WHERE id=? AND status='waiting'").run(id);
       return { status: 'review', note: 'Underpaid, overpaid or wrong asset — compliance review' };
     }
@@ -121,18 +130,67 @@ CREATE TABLE IF NOT EXISTS gr_withdrawals(id INTEGER PRIMARY KEY, user INT, ugx 
     let tx = String(hash).trim();
     need(chain.isValidTxHash(d.asset, tx), 'That is not a valid TxID');
     if (d.asset !== 'USDT-SOL') tx = tx.toLowerCase();
+    // Lock the first TxID submitted — a concurrent or later claim can never
+    // overwrite it (it may resubmit the same one while the chain is unreachable).
+    let okSet;
+    try { okSet = q('UPDATE gr_deposits SET tx=? WHERE id=? AND (tx IS NULL OR tx=?)').run(tx, id, tx).changes; }
+    catch { fail('TxID already used'); }
+    if (!okSet) fail('A TxID was already submitted for this deposit');
     const r = await verify({ asset: d.asset, txHash: tx, address: addrOf(d.asset) });
     if (r.manual) return { status: 'checking', note: r.error };
     if (!r.ok) fail(r.error || 'Could not verify yet, try again');
-    try { q('UPDATE gr_deposits SET tx=? WHERE id=?').run(tx, id); } catch { fail('TxID already used'); }
     return queued(() => checkDeposit(id));
   }
 
   setInterval(() => queued(async () => {
     if (!(rate > 0 && assets.length)) return;
+    // Expire abandoned intents (they hold no funds) so they stop counting anywhere.
+    q("UPDATE gr_deposits SET status='expired' WHERE status='waiting' AND at<?").run(Date.now() - 86400000);
     for (const r of q("SELECT id FROM gr_deposits WHERE status='waiting' AND tx IS NOT NULL ORDER BY random() LIMIT 20").all())
       await checkDeposit(r.id).catch(() => {});
+    await autoDetect();
   }), 60000).unref();
+
+  /* ---- auto-detect: watch the shared wallet for incoming transfers ---- */
+  const padTopic = a => '0x' + String(a).toLowerCase().replace(/^0x/, '').padStart(64, '0');
+  async function chainIncoming(asset) {
+    const cfg = chain.ASSETS[asset];
+    const address = addrOf(asset);
+    if (asset === 'USDT-SOL') {
+      const sigs = await chain.rpcPost(cfg.rpc, 'getSignaturesForAddress', [address, { limit: 12 }]);
+      return (Array.isArray(sigs) ? sigs : []).filter(s => s && !s.err).map(s => s.signature);
+    }
+    const head = Number(BigInt(await chain.rpcPost(cfg.rpc, 'eth_blockNumber', [])));
+    const from = '0x' + Math.max(0, head - 120).toString(16); // ~last 6 minutes of blocks
+    const logs = await chain.rpcPost(cfg.rpc, 'eth_getLogs', [{
+      fromBlock: from, toBlock: 'latest', address: cfg.contracts,
+      topics: [chain.TRANSFER_TOPIC, null, padTopic(address)],
+    }]);
+    return (Array.isArray(logs) ? logs : []).map(l => l.transactionHash).filter(Boolean);
+  }
+  async function autoDetect() {
+    if (!AUTO_DETECT) return;
+    const open = all("SELECT id, asset, usd FROM gr_deposits WHERE status='waiting' AND tx IS NULL AND at>? ORDER BY id", Date.now() - 86400000);
+    if (!open.length) return;
+    const byAsset = {};
+    for (const o of open) (byAsset[o.asset] = byAsset[o.asset] || []).push(o);
+    for (const [asset, list] of Object.entries(byAsset)) {
+      let hashes;
+      try { hashes = await chainIncoming(asset); } catch { continue; } // chain unreachable — TxID claim still works
+      for (const h of hashes) {
+        const tx = normTx(asset, h);
+        if (q('SELECT 1 FROM gr_deposits WHERE tx=?').get(tx)) continue; // already recorded
+        const r = await verify({ asset, txHash: tx, address: addrOf(asset) }).catch(() => null);
+        if (!r || r.manual || !r.ok || !r.confirmed || typeof r.amountUsd !== 'number') continue;
+        // Credit ONLY an exact match to a pending intent — random incoming
+        // payments on the shared wallet are never auto-credited.
+        const m = list.find(o => Math.abs(o.usd - r.amountUsd) <= USDT_TOL);
+        if (!m) continue;
+        try { q('UPDATE gr_deposits SET tx=? WHERE id=? AND tx IS NULL').run(tx, m.id); } catch { continue; }
+        await checkDeposit(m.id).catch(() => {});
+      }
+    }
+  }
 
   /* ---------------- withdrawal engine ---------------- */
   function requestWithdrawal(user, uverified, b) {
@@ -210,7 +268,7 @@ CREATE TABLE IF NOT EXISTS gr_withdrawals(id INTEGER PRIMARY KEY, user INT, ugx 
     get enabled() { return rate > 0 && assets.length > 0; },
     get rate() { return Math.round(rate * 10) / 10; },
     assets: assets.map(a => a.key),
-    config: { minDepositUsd: MIN_DEPOSIT_USD, verifyThreshold: VERIFY_THRESHOLD, taxPct: TAX_PCT },
-    createDeposit, claimDeposit, requestWithdrawal, adminQueue, resolveDeposit, resolveWithdrawal, mine,
+    config: { minDepositUsd: MIN_DEPOSIT_USD, verifyThreshold: VERIFY_THRESHOLD, taxPct: TAX_PCT, autoDetect: AUTO_DETECT },
+    createDeposit, claimDeposit, requestWithdrawal, adminQueue, resolveDeposit, resolveWithdrawal, mine, autoDetect,
   };
 };

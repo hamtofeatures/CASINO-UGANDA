@@ -179,4 +179,4 @@ async function verifyCryptoDeposit({ asset, txHash, address }) {
   }
 }
 
-module.exports = { ASSETS, verifyCryptoDeposit, isValidAddress, isValidTxHash };
+module.exports = { ASSETS, verifyCryptoDeposit, isValidAddress, isValidTxHash, rpcPost, TRANSFER_TOPIC };
