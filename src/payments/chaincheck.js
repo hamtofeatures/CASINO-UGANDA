@@ -180,7 +180,7 @@ async function verifyCryptoDeposit({ asset, txHash, address }) {
       ? await verifySolUsdt(txHash, address)
       : await verifyEvmUsdt(asset, txHash, address);
     if (r.error && !r.amountUsd) return { ok: false, confirmed: false, error: r.error, retryable: !!r.retryable };
-    return { ok: true, confirmed: !!r.confirmed, amountUsd: r.amountUsd };
+    return { ok: true, confirmed: !!r.confirmed, amountUsd: r.amountUsd, ...(r.amountMicro !== undefined ? { amountMicro: r.amountMicro } : {}) };
   } catch (e) {
     return { manual: true, error: String(e.message || e).slice(0, 140) };
   }

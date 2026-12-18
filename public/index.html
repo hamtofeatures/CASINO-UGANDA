@@ -58,6 +58,126 @@
     .busted { color: #f87171 !important; text-shadow: 0 0 24px rgba(248, 113, 113, 0.6) !important; }
     @media (orientation: landscape) { .game-stage-landscape { flex-direction: row; flex-wrap: wrap; } }
     #app > nav { padding-bottom: env(safe-area-inset-bottom, 0px); }
+
+    /* === 3D Swipe & Drag-Down Animated Card Deck === */
+    .deck-stage {
+      position: relative;
+      background:
+        radial-gradient(ellipse 90% 55% at 50% 108%, rgba(245, 183, 39, 0.34), transparent 62%),
+        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(16, 185, 129, 0.18), transparent 60%),
+        linear-gradient(180deg, #07170f 0%, #040d08 100%);
+      border: 1px solid rgba(245, 183, 39, 0.32);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      overflow: hidden;
+      touch-action: pan-y;
+    }
+    .deck-viewport { position: relative; height: 224px; perspective: 950px; user-select: none; -webkit-user-select: none; touch-action: none; }
+    .deck-card {
+      position: absolute;
+      left: 50%; top: 10px;
+      width: 162px; height: 196px;
+      margin-left: -81px;
+      border-radius: 22px;
+      border: 1px solid rgba(255, 224, 130, 0.45);
+      background: linear-gradient(160deg, #1b4d33 0%, #0a2417 55%, #05130c 100%);
+      box-shadow: 0 22px 38px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+      padding: 14px 12px;
+      transform-origin: center center;
+      transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease, filter 0.32s ease, box-shadow 0.25s ease;
+      overflow: hidden;
+      cursor: grab;
+      will-change: transform, opacity;
+    }
+    .deck-card.is-dragging { transition: none !important; cursor: grabbing; }
+    .deck-card[data-theme="gold"] { background: linear-gradient(160deg, #4b3207 0%, #241704 55%, #0b0a07 100%); border-color: rgba(253, 224, 71, 0.65); }
+    .deck-card[data-theme="emerald"] { background: linear-gradient(160deg, #0d5a3b 0%, #07291b 55%, #04110b 100%); border-color: rgba(110, 231, 183, 0.55); }
+    .deck-card[data-theme="crimson"] { background: linear-gradient(160deg, #5c121e 0%, #2a080e 55%, #0f0507 100%); border-color: rgba(251, 113, 133, 0.5); }
+    .deck-card[data-theme="sapphire"] { background: linear-gradient(160deg, #0e3a5c 0%, #071e30 55%, #040d16 100%); border-color: rgba(125, 211, 252, 0.5); }
+    .deck-card::after {
+      content: "";
+      position: absolute; inset: -40% -60%;
+      background: linear-gradient(115deg, transparent 36%, rgba(255, 238, 175, 0.28) 49%, transparent 62%);
+      transform: translateX(-60%);
+      pointer-events: none;
+    }
+    .deck-card.is-center::after { animation: foilSweep 3.8s ease-in-out infinite; }
+    .deck-card.is-center { box-shadow: 0 26px 46px rgba(0, 0, 0, 0.72), 0 0 26px rgba(245, 183, 39, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28); }
+    @keyframes foilSweep {
+      0%, 100% { transform: translateX(-75%) rotate(2deg); opacity: 0; }
+      18% { opacity: 1; }
+      52% { transform: translateX(75%) rotate(2deg); opacity: 0; }
+    }
+    .deck-drop {
+      margin: 2px auto 0;
+      width: 92%;
+      border-radius: 16px;
+      padding: 9px 12px;
+      border: 1px dashed rgba(245, 183, 39, 0.42);
+      background: rgba(245, 183, 39, 0.06);
+      text-align: center;
+      transition: all 0.22s ease;
+    }
+    .deck-drop.is-armed {
+      border-style: solid;
+      border-color: rgba(253, 224, 71, 0.95);
+      background: rgba(245, 183, 39, 0.22);
+      box-shadow: 0 0 26px rgba(245, 183, 39, 0.48);
+      transform: scale(1.02);
+    }
+    .deck-overlay {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+      background: radial-gradient(circle at 50% 60%, rgba(245, 183, 39, 0.28), rgba(4, 13, 8, 0.95) 68%);
+      backdrop-filter: blur(8px);
+      z-index: 30;
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+    .deck-overlay.is-on { opacity: 1; pointer-events: auto; }
+    .deck-pulse { animation: deckPulse 0.9s ease-in-out infinite; }
+    @keyframes deckPulse {
+      0%, 100% { transform: scale(1); filter: drop-shadow(0 0 8px rgba(245, 183, 39, 0.55)); }
+      50% { transform: scale(1.12); filter: drop-shadow(0 0 22px rgba(253, 224, 71, 0.9)); }
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.7); opacity: 0.4; }
+      70% { transform: scale(1.12); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .pop-in { animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+    .card-lift { transform: translateY(-6px); }
+    .btn-busy { opacity: 0.55; pointer-events: none; }
+
+    /* === Animated Promo Banner Carousel === */
+    .promo-wrap { position: relative; overflow: hidden; border-radius: 18px; border: 1px solid rgba(245, 183, 39, 0.35); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48); }
+    .promo-track { display: flex; transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1); will-change: transform; }
+    .promo-slide {
+      min-width: 100%; position: relative; overflow: hidden;
+      padding: 12px 14px; display: flex; align-items: center; gap: 12px;
+    }
+    .promo-slide[data-p="gold"] { background: linear-gradient(125deg, #3c2604 0%, #1c1304 52%, #0a2015 100%); }
+    .promo-slide[data-p="emerald"] { background: linear-gradient(125deg, #0b4a31 0%, #062417 55%, #1d1503 100%); }
+    .promo-slide[data-p="crimson"] { background: linear-gradient(125deg, #4b101b 0%, #1e080c 55%, #071910 100%); }
+    .promo-slide[data-p="sapphire"] { background: linear-gradient(125deg, #0d3554 0%, #071b2b 55%, #071f14 100%); }
+    .promo-slide::before {
+      content: ""; position: absolute; inset: -30% -50%;
+      background: linear-gradient(110deg, transparent 38%, rgba(255, 226, 130, 0.22) 50%, transparent 62%);
+      animation: promoSweep 4.2s ease-in-out infinite;
+      pointer-events: none;
+    }
+    @keyframes promoSweep {
+      0%, 100% { transform: translateX(-65%); opacity: 0; }
+      22% { opacity: 1; }
+      56% { transform: translateX(65%); opacity: 0; }
+    }
+    .promo-ico { font-size: 28px; flex-shrink: 0; animation: promoBob 2.6s ease-in-out infinite; filter: drop-shadow(0 0 10px rgba(245, 183, 39, 0.45)); }
+    @keyframes promoBob {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-3px) scale(1.06); }
+    }
+    .promo-bar { position: absolute; bottom: 0; left: 0; height: 2px; background: linear-gradient(90deg, #f5b727, #fde68a); width: 0%; animation: promoFill 4.5s linear infinite; }
+    @keyframes promoFill { from { width: 0%; } to { width: 100%; } }
   </style>
 </head>
 <body class="min-h-screen antialiased selection:bg-lime-400/30">
@@ -124,30 +244,75 @@
         <button id="btnWalletPlus" class="w-10 h-10 rounded-full gr-green-btn text-xl font-black">+</button>
       </div>
 
-      <div class="lounge-hero rounded-3xl p-4 flex items-center gap-3">
-        <div class="relative w-20 h-20 shrink-0 rounded-2xl overflow-hidden bg-gradient-to-br from-[#0d3320] to-[#020a06] border border-amber-400/30">
-          <canvas id="hero3d"></canvas>
+      <div id="promoBanner" class="promo-wrap" aria-label="Promotions">
+        <div id="promoTrack" class="promo-track">
+          <div class="promo-slide" data-p="gold">
+            <span class="promo-ico">🎁</span>
+            <div class="flex-1 min-w-0">
+              <div class="text-[9px] font-black uppercase tracking-widest text-amber-300">Welcome Bonus</div>
+              <div class="text-xs font-black text-white leading-tight">2,000 UGX ready to play</div>
+              <div class="text-[10px] text-emerald-100/75 truncate">Stake now · Withdraw after first deposit</div>
+            </div>
+            <button type="button" onclick="go('games/casino')" class="shrink-0 px-3 py-1.5 rounded-full gr-play text-[10px] font-black">Play</button>
+          </div>
+          <div class="promo-slide" data-p="emerald">
+            <span class="promo-ico">🏆</span>
+            <div class="flex-1 min-w-0">
+              <div class="text-[9px] font-black uppercase tracking-widest text-emerald-300">Weekly Leagues</div>
+              <div class="text-xs font-black text-white leading-tight">7-day seasons · Top 3 paid</div>
+              <div class="text-[10px] text-emerald-100/75 truncate">Prize pot splits 50% / 30% / 20%</div>
+            </div>
+            <button type="button" onclick="go('leagues')" class="shrink-0 px-3 py-1.5 rounded-full gr-play text-[10px] font-black">Join</button>
+          </div>
+          <div class="promo-slide" data-p="crimson">
+            <span class="promo-ico">⚔️</span>
+            <div class="flex-1 min-w-0">
+              <div class="text-[9px] font-black uppercase tracking-widest text-rose-300">Quick Match PvP</div>
+              <div class="text-xs font-black text-white leading-tight">Play real opponents live</div>
+              <div class="text-[10px] text-emerald-100/75 truncate">Omweso · Matatu · Drafts · Chess · Ludo</div>
+            </div>
+            <button type="button" onclick="go('leagues')" class="shrink-0 px-3 py-1.5 rounded-full gr-play text-[10px] font-black">Match</button>
+          </div>
+          <div class="promo-slide" data-p="sapphire">
+            <span class="promo-ico">💳</span>
+            <div class="flex-1 min-w-0">
+              <div class="text-[9px] font-black uppercase tracking-widest text-sky-300">USDT Cashier</div>
+              <div class="text-xs font-black text-white leading-tight">Fast deposits & withdrawals</div>
+              <div class="text-[10px] text-emerald-100/75 truncate">BNB Chain (BEP20) · X Layer · Solana</div>
+            </div>
+            <button type="button" onclick="go('wallet')" class="shrink-0 px-3 py-1.5 rounded-full gr-play text-[10px] font-black">Wallet</button>
+          </div>
         </div>
-        <div class="flex-1 min-w-0">
-          <div class="flex items-center gap-2 flex-wrap">
-            <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-[9px] font-bold text-emerald-300">18+ · Play responsibly</span>
-            <span class="px-2 py-0.5 rounded-full bg-amber-400/10 border border-amber-400/25 text-[9px] font-bold text-amber-300" id="bannerRate">Live USDT rate —</span>
-          </div>
-          <div class="text-lg font-black gold-text leading-tight mt-1">Kampala Rocket</div>
-          <div class="flex items-center gap-3 text-[10px] font-bold text-emerald-200/70 mt-1">
-            <span>Played <b id="statRounds" class="text-white tabular-nums">0</b></span>
-            <span>Won <b id="statWins" class="text-emerald-300 tabular-nums">0</b></span>
-            <span>Best <b id="statBest" class="gold-text tabular-nums">0</b></span>
-            <button onclick="openGame('crash')" class="ml-auto px-3 py-1.5 rounded-full gr-play text-[10px] font-black">Play ▸</button>
-          </div>
+        <div id="promoDots" class="absolute bottom-1.5 right-3 flex items-center gap-1"></div>
+        <div id="promoBar" class="promo-bar"></div>
+      </div>
+
+      <div class="deck-stage rounded-3xl px-3 pt-3 pb-3.5">
+        <div class="flex items-center justify-between gap-2 px-1 mb-1">
+          <div class="text-[11px] font-black tracking-wide text-amber-200/90">Choose your game</div>
+          <span class="px-2 py-0.5 rounded-full bg-amber-400/10 border border-amber-400/25 text-[9px] font-bold text-amber-300" id="bannerRate">Live USDT rate —</span>
+        </div>
+        <div id="deckViewport" class="deck-viewport" aria-label="Swipe featured games"></div>
+        <div id="deckDots" class="flex items-center justify-center gap-1.5 mb-2"></div>
+        <div id="deckDrop" class="deck-drop">
+          <span id="deckDropText" class="text-[10px] font-black uppercase tracking-wider text-amber-200/80">↓ Drag card down to play · or tap center card</span>
+        </div>
+        <div class="flex items-center justify-center gap-4 text-[10px] font-bold text-emerald-200/70 mt-2.5">
+          <span>Played <b id="statRounds" class="text-white tabular-nums">0</b></span>
+          <span>Won <b id="statWins" class="text-emerald-300 tabular-nums">0</b></span>
+          <span>Best <b id="statBest" class="gold-text tabular-nums">0</b></span>
+        </div>
+        <div id="deckOverlay" class="deck-overlay">
+          <div id="deckOvIcon" class="text-5xl deck-pulse">🚀</div>
+          <div id="deckOvText" class="text-sm font-black gold-text tracking-wide">Launching game…</div>
         </div>
       </div>
 
       <div class="grid grid-cols-2 gap-3">
         <button class="gr-tile rounded-2xl p-4 text-left" onclick="go('games/casino')">
           <span class="text-3xl">🎰</span>
-          <div class="text-sm font-black mt-1.5">Casino Games</div>
-          <div class="text-[10px] text-emerald-200/60">9 instant games · Crash, Dice, Slots…</div>
+          <div class="text-sm font-black mt-1.5" data-i18n="casino_games">Casino Games</div>
+          <div class="text-[10px] text-emerald-200/60">6 instant games · Crash, Dice, Slots…</div>
         </button>
         <button class="gr-tile rounded-2xl p-4 text-left" onclick="go('games/ugandan')">
           <span class="text-3xl">🇺🇬</span>
@@ -156,7 +321,7 @@
         </button>
         <button class="gr-tile rounded-2xl p-4 text-left" onclick="go('games/skill')">
           <span class="text-3xl">🕹️</span>
-          <div class="text-sm font-black mt-1.5">3D Skill Tables</div>
+          <div class="text-sm font-black mt-1.5" data-i18n="skill_tables">3D Skill Tables</div>
           <div class="text-[10px] text-emerald-200/60">Matatu · Drafts · Chess · Ludo · Pool</div>
         </button>
         <button class="gr-tile rounded-2xl p-4 text-left" onclick="go('leagues')">
@@ -171,7 +336,7 @@
         </button>
         <button class="gr-tile rounded-2xl p-4 text-left" onclick="go('rewards')">
           <span class="text-3xl">🎁</span>
-          <div class="text-sm font-black mt-1.5">Rewards &amp; VIP</div>
+          <div class="text-sm font-black mt-1.5" data-i18n="rewards_vip">Rewards &amp; VIP</div>
           <div class="text-[10px] text-emerald-200/60">Challenges · Bonuses · VIP tiers</div>
         </button>
       </div>
@@ -227,13 +392,82 @@
         <div id="playerTag" class="text-[11px] text-emerald-200/50 mt-1"></div>
         <div id="rateLine" hidden class="text-[11px] font-bold text-grgold mt-2"></div>
         <div class="grid grid-cols-2 gap-3 mt-4">
-          <button onclick="document.getElementById('cashier').scrollIntoView({behavior:'smooth'})" class="rounded-2xl bg-black/60 border border-emerald-800 py-3.5 flex flex-col items-center gap-0.5">
+          <button onclick="go('deposit')" class="rounded-2xl bg-black/60 border border-emerald-800 py-3.5 flex flex-col items-center gap-0.5 active:scale-95 transition-transform">
             <span class="text-emerald-400 text-lg leading-none">↓</span><span class="text-sm font-extrabold text-white" data-i18n="deposit">⬆️ Deposit</span></button>
-          <button onclick="document.getElementById('wdCard').scrollIntoView({behavior:'smooth'})" class="rounded-2xl bg-black/60 border border-emerald-800 py-3.5 flex flex-col items-center gap-0.5">
+          <button onclick="go('withdraw')" class="rounded-2xl bg-black/60 border border-emerald-800 py-3.5 flex flex-col items-center gap-0.5 active:scale-95 transition-transform">
             <span class="text-emerald-400 text-lg leading-none">↑</span><span class="text-sm font-extrabold text-white" data-i18n="withdraw">⬇️ Withdraw</span></button>
         </div>
       </div>
 
+      <div class="gr-card rounded-2xl p-4 space-y-2.5 text-xs">
+        <h3 class="text-sm font-black" data-i18n="limits">🛡️ Limits & self-exclusion</h3>
+        <div class="flex gap-2"><input id="limDaily" type="number" placeholder="New daily deposit limit UGX" class="flex-1 px-3 py-2.5 rounded-xl bg-[#08150d] border border-emerald-900 font-semibold" />
+        <button class="px-4 rounded-xl gr-play font-black" onclick="act('/limit',{daily:+limDaily.value})" data-i18n="save">Save</button></div>
+        <div class="flex gap-2"><select id="excDays" class="flex-1 px-3 py-2.5 rounded-xl bg-[#08150d] border border-emerald-900 font-semibold">
+          <option value="1">Cool-off 1 day</option><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option><option value="365">1 year</option></select>
+        <button class="px-4 rounded-xl bg-red-600/90 text-white font-black" onclick="act('/exclude',{days:+excDays.value})" data-i18n="exclude">Exclude</button></div>
+      </div>
+
+      <div class="gr-card rounded-2xl p-4">
+        <h3 class="text-sm font-black mb-2" data-i18n="transactions">Payment history</h3>
+        <div class="flex gap-1.5 mb-2" id="histFilters">
+          <button data-f="all" class="hfb px-3 py-1 rounded-full text-[10px] font-black gr-play" onclick="setHistFilter('all')">All</button>
+          <button data-f="deposit" class="hfb px-3 py-1 rounded-full text-[10px] font-black text-emerald-200/70" onclick="setHistFilter('deposit')">Deposits</button>
+          <button data-f="withdraw" class="hfb px-3 py-1 rounded-full text-[10px] font-black text-emerald-200/70" onclick="setHistFilter('withdraw')">Withdrawals</button>
+          <button data-f="game" class="hfb px-3 py-1 rounded-full text-[10px] font-black text-emerald-200/70" onclick="setHistFilter('game')">Games</button>
+          <button data-f="other" class="hfb px-3 py-1 rounded-full text-[10px] font-black text-emerald-200/70" onclick="setHistFilter('other')">Other</button>
+        </div>
+        <div id="hist" class="space-y-1.5 text-xs max-h-72 overflow-y-auto no-scrollbar"></div>
+      </div>
+    </main>
+
+    <!-- ============ LEAGUES ============ -->
+    <main id="view-leagues" hidden class="px-4 pt-4 space-y-4 pb-24">
+      <div class="gr-card rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-black">⚔️ Quick Match</h3>
+          <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-[9px] font-bold text-emerald-300">Bonus usable</span>
+        </div>
+        <p class="text-[11px] text-emerald-200/70">Get matched with another player automatically. Your 2,000 UGX signup bonus can be staked to play; withdrawals unlock after your first deposit.</p>
+        <div class="grid grid-cols-2 gap-2">
+          <select id="qmGame" class="px-3 py-2.5 rounded-xl bg-[#08150d] border border-emerald-900 text-xs font-bold">
+            <option value="omweso">Omweso</option>
+            <option value="matatu">Matatu</option>
+            <option value="drafts">Drafts</option>
+            <option value="chess">Mini Chess</option>
+            <option value="ludo">Quick Ludo</option>
+            <option value="pool">8-Ball Pool</option>
+          </select>
+          <select id="qmStake" class="px-3 py-2.5 rounded-xl bg-[#08150d] border border-emerald-900 text-xs font-bold">
+            <option value="1000">1,000 UGX</option>
+            <option value="2000" selected>2,000 UGX</option>
+            <option value="5000">5,000 UGX</option>
+          </select>
+        </div>
+        <button id="qmFindBtn" class="w-full py-3 rounded-xl gr-play text-sm font-black" onclick="quickMatchFind()">Find Opponent</button>
+        <div id="qmActive" class="space-y-2 text-xs"></div>
+        <div id="qmOpen" class="space-y-1.5 text-xs"></div>
+      </div>
+      <div id="leagueMine" class="gr-card rounded-2xl p-4 space-y-3"></div>
+      <div class="gr-card rounded-2xl p-4 space-y-3">
+        <h3 class="text-sm font-black">🏆 Start a league</h3>
+        <p class="text-[11px] text-emerald-200/60">Choose a size and pay the preset entry fee for your tier. The season starts the moment the league fills, runs for <b class="text-grgold">7 days</b>, then the top 3 split the pot 50% / 30% / 20% after a 10% rake (2-player leagues pay 70/30). Unfilled leagues expire after 48h with a full refund. Top finishers move up a tier, the bottom finishers move down.</p>
+        <div id="leagueSizes" class="grid grid-cols-4 gap-2"></div>
+        <button class="w-full py-3 rounded-xl gr-green-btn text-sm font-black" onclick="leagueCreate()">Create & pay entry</button>
+      </div>
+      <div class="gr-card rounded-2xl p-4 space-y-3">
+        <h3 class="text-sm font-black">🔍 Open leagues at your tier</h3>
+        <div id="leagueOpen" class="space-y-2"></div>
+      </div>
+      <div class="gr-card rounded-2xl p-4">
+        <h3 class="text-sm font-black mb-2">📈 How you are ranked</h3>
+        <p class="text-[11px] text-emerald-200/60">+3 per win &middot; speed bonus: +2 for a win under 1 minute, +1 under 3 &middot; +1 per win in your streak (max 3) &middot; +1 activity per 5 rounds played (max 5) &middot; &minus;1 per loss. Ties break by wins, then fastest win, then engagement.</p>
+      </div>
+    </main>
+
+    <!-- ============ PROFILE ============ -->
+    <!-- ============ DEPOSIT (Dedicated Window) ============ -->
+    <main id="view-deposit" hidden class="px-4 pt-4 space-y-4 pb-24">
       <div id="cashier" class="gr-card rounded-2xl p-4 space-y-3">
         <h3 class="text-sm font-black">🪙 Deposit with Crypto</h3>
         <p class="text-[11px] text-emerald-200/60">Send the exact amount shown to the address — your deposit is <b class="text-grgold">detected automatically</b> and credited once confirmed. Pasting the TxID speeds it up.</p>
@@ -266,7 +500,10 @@
           <div id="grDeps" class="space-y-1 text-xs"></div>
         </div>
       </div>
+    </main>
 
+    <!-- ============ WITHDRAW (Dedicated Window) ============ -->
+    <main id="view-withdraw" hidden class="px-4 pt-4 space-y-4 pb-24">
       <div id="wdCard" class="gr-card rounded-2xl p-4 space-y-3">
         <h3 class="text-sm font-black" data-i18n="withdraw">⬇️ Withdraw</h3>
         <p class="text-[11px] text-emerald-200/60">Crypto payouts · automatic broadcast once checks pass · minimum withdrawal <b class="text-grgold">UGX 5,000</b> · withdrawals of <b class="text-grgold">UGX 100,000+</b> require ID verification · 15% withholding tax applies to winnings.</p>
@@ -283,49 +520,8 @@
           <div id="grWds" class="space-y-1 text-xs"></div>
         </div>
       </div>
-
-      <div class="gr-card rounded-2xl p-4 space-y-2.5 text-xs">
-        <h3 class="text-sm font-black" data-i18n="limits">🛡️ Limits & self-exclusion</h3>
-        <div class="flex gap-2"><input id="limDaily" type="number" placeholder="New daily deposit limit UGX" class="flex-1 px-3 py-2.5 rounded-xl bg-[#08150d] border border-emerald-900 font-semibold" />
-        <button class="px-4 rounded-xl gr-play font-black" onclick="act('/limit',{daily:+limDaily.value})" data-i18n="save">Save</button></div>
-        <div class="flex gap-2"><select id="excDays" class="flex-1 px-3 py-2.5 rounded-xl bg-[#08150d] border border-emerald-900 font-semibold">
-          <option value="1">Cool-off 1 day</option><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option><option value="365">1 year</option></select>
-        <button class="px-4 rounded-xl bg-red-600/90 text-white font-black" onclick="act('/exclude',{days:+excDays.value})" data-i18n="exclude">Exclude</button></div>
-      </div>
-
-      <div class="gr-card rounded-2xl p-4">
-        <h3 class="text-sm font-black mb-2" data-i18n="transactions">Payment history</h3>
-        <div class="flex gap-1.5 mb-2" id="histFilters">
-          <button data-f="all" class="hfb px-3 py-1 rounded-full text-[10px] font-black gr-play" onclick="setHistFilter('all')">All</button>
-          <button data-f="deposit" class="hfb px-3 py-1 rounded-full text-[10px] font-black text-emerald-200/70" onclick="setHistFilter('deposit')">Deposits</button>
-          <button data-f="withdraw" class="hfb px-3 py-1 rounded-full text-[10px] font-black text-emerald-200/70" onclick="setHistFilter('withdraw')">Withdrawals</button>
-          <button data-f="game" class="hfb px-3 py-1 rounded-full text-[10px] font-black text-emerald-200/70" onclick="setHistFilter('game')">Games</button>
-          <button data-f="other" class="hfb px-3 py-1 rounded-full text-[10px] font-black text-emerald-200/70" onclick="setHistFilter('other')">Other</button>
-        </div>
-        <div id="hist" class="space-y-1.5 text-xs max-h-72 overflow-y-auto no-scrollbar"></div>
-      </div>
     </main>
 
-    <!-- ============ LEAGUES ============ -->
-    <main id="view-leagues" hidden class="px-4 pt-4 space-y-4 pb-24">
-      <div id="leagueMine" class="gr-card rounded-2xl p-4 space-y-3"></div>
-      <div class="gr-card rounded-2xl p-4 space-y-3">
-        <h3 class="text-sm font-black">🏆 Start a league</h3>
-        <p class="text-[11px] text-emerald-200/60">Choose a size and pay the preset entry fee for your tier. The season starts the moment the league fills, runs for <b class="text-grgold">7 days</b>, then the top 3 split the pot 50% / 30% / 20% after a 10% rake (2-player leagues pay 70/30). Unfilled leagues expire after 48h with a full refund. Top finishers move up a tier, the bottom finishers move down.</p>
-        <div id="leagueSizes" class="grid grid-cols-4 gap-2"></div>
-        <button class="w-full py-3 rounded-xl gr-green-btn text-sm font-black" onclick="leagueCreate()">Create & pay entry</button>
-      </div>
-      <div class="gr-card rounded-2xl p-4 space-y-3">
-        <h3 class="text-sm font-black">🔍 Open leagues at your tier</h3>
-        <div id="leagueOpen" class="space-y-2"></div>
-      </div>
-      <div class="gr-card rounded-2xl p-4">
-        <h3 class="text-sm font-black mb-2">📈 How you are ranked</h3>
-        <p class="text-[11px] text-emerald-200/60">+3 per win &middot; speed bonus: +2 for a win under 1 minute, +1 under 3 &middot; +1 per win in your streak (max 3) &middot; +1 activity per 5 rounds played (max 5) &middot; &minus;1 per loss. Ties break by wins, then fastest win, then engagement.</p>
-      </div>
-    </main>
-
-    <!-- ============ PROFILE ============ -->
     <main id="view-profile" hidden class="px-4 pt-4 space-y-3 pb-24">
       <section class="gr-card rounded-2xl p-4">
         <div class="flex items-center gap-3">
@@ -348,6 +544,14 @@
           <span id="pfTier" class="px-2 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[10px] font-black">Tier</span>
           <span id="pfVip" class="px-2 py-1 rounded-full bg-emerald-500/10 border border-emerald-800 text-emerald-200 text-[10px] font-black">VIP 1</span>
         </div>
+      </section>
+
+      <section class="gr-card rounded-2xl p-4 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="text-xs font-black tracking-wide">Choose your avatar</h3>
+          <span class="text-[10px] text-emerald-200/60">Shown in header &amp; leagues</span>
+        </div>
+        <div id="avatarGrid" class="grid grid-cols-6 gap-2"></div>
       </section>
 
       <section class="grid grid-cols-3 gap-2">

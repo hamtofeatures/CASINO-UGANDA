@@ -20,7 +20,7 @@ require('node:fs').mkdirSync(DATA, { recursive: true });
 // Separate files so demo credits can never turn into real money.
 const db = new DatabaseSync(`${DATA}/${LIVE ? 'arena-live.db' : 'arena-demo.db'}`);
 const fs = require('node:fs');
-const pages = { '/': 'index.html', '/practice.html': 'practice.html', '/showcase.html': 'showcase.html' };
+const pages = { '/': 'index.html', '/practice.html': 'practice.html', '/showcase.html': 'showcase.html', '/admin.html': 'admin.html', '/admin': 'admin.html' };
 const JS = { '/app.js': 'app.js', '/game-bindings.js': 'game-bindings.js', '/qr.js': 'qr.js' };
 const PWA = {
   '/manifest.json': ['manifest.json', 'application/manifest+json; charset=utf-8'],
@@ -69,8 +69,42 @@ CREATE TABLE IF NOT EXISTS league_members(league_id INT, user INT, score INT DEF
 `);
 
 try { db.exec('ALTER TABLE users ADD COLUMN tier INT DEFAULT 1'); } catch {}
+try { db.exec("ALTER TABLE users ADD COLUMN avatar TEXT DEFAULT ''"); } catch {}
+const AVATAR_IDS = ['lion', 'crown', 'crane', 'gorilla', 'rocket', 'diamond', 'tiger', 'dice', 'trophy', 'flame', 'star', 'chip'];
 try { db.exec('ALTER TABLE matches ADD COLUMN created INT DEFAULT 0'); } catch {}
 try { db.exec('ALTER TABLE leagues ADD COLUMN expires INT'); } catch {}
+try { db.exec("ALTER TABLE matches ADD COLUMN state TEXT DEFAULT '{}'"); } catch {}
+try { db.exec('ALTER TABLE matches ADD COLUMN turn INT'); } catch {}
+try { db.exec('ALTER TABLE matches ADD COLUMN winner INT'); } catch {}
+// Per-game Open/Close switch controlled live from /admin.html
+db.exec("CREATE TABLE IF NOT EXISTS game_flags(game TEXT PRIMARY KEY, enabled INT DEFAULT 1, note TEXT DEFAULT '', updated_at INT DEFAULT 0)");
+const ALL_GAMES = [
+  ['crash', 'Casino'], ['dice', 'Casino'], ['slots', 'Casino'], ['roulette', 'Casino'], ['blackjack', 'Casino'], ['poker', 'Casino'],
+  ['lotto', 'Ugandan'], ['keno', 'Ugandan'], ['numbers', 'Ugandan'], ['omweso', 'Ugandan (3D Skill)'],
+  ['matatu', '3D Skill'], ['drafts', '3D Skill'], ['chess', '3D Skill'], ['ludo', '3D Skill'], ['pool', '3D Skill'],
+];
+for (const [g] of ALL_GAMES) {
+  db.prepare("INSERT OR IGNORE INTO game_flags(game,enabled,note,updated_at) VALUES(?,1,'',?)").run(g, Date.now());
+}
+const isGameOpen = g => {
+  const row = db.prepare('SELECT enabled FROM game_flags WHERE game=?').get(String(g || '').toLowerCase());
+  return !row || row.enabled !== 0;
+};
+const needGameOpen = g => {
+  if (!isGameOpen(g)) {
+    const row = db.prepare('SELECT note FROM game_flags WHERE game=?').get(String(g || '').toLowerCase());
+    fail((row && row.note) ? `${g} is closed: ${row.note}` : `${g} is temporarily closed`, 403);
+  }
+};
+// Backfill the 2,000 UGX signup bonus for existing accounts that never received it.
+// Idempotent via ledger.ref UNIQUE constraint; bonus plays games/matches but cannot
+// be withdrawn until the player makes a real deposit (enforced in greenroom.js).
+if (SIGNUP_BONUS) {
+  for (const u of db.prepare('SELECT id FROM users').all()) {
+    db.prepare("INSERT OR IGNORE INTO ledger(user,amount,type,ref) VALUES(?,?,'bonus',?)")
+      .run(u.id, SIGNUP_BONUS, `signup:${u.id}`);
+  }
+}
 
 const get = (q, ...a) => db.prepare(q).get(...a);
 const all = (q, ...a) => db.prepare(q).all(...a);
@@ -214,6 +248,11 @@ async function changePassword(u, b) { // hashing awaits before the tx, like regi
 
 const open = {
   'GET /config': () => ({ assets: LIVE && gr.enabled ? gr.assets : [], live: LIVE, licence: LIVE ? LICENCE : null, rate: LIVE && gr.enabled ? gr.rate : null }),
+  'GET /games/status': () => {
+    const flags = {};
+    for (const r of all('SELECT game, enabled, note FROM game_flags')) flags[r.game] = { enabled: !!r.enabled, note: r.note || '' };
+    return { flags };
+  },
 };
 
 const player = {
@@ -224,14 +263,14 @@ const player = {
     run('INSERT INTO limits(user,daily) VALUES(?,?) ON CONFLICT(user) DO UPDATE SET daily=excluded.daily', u.id, b.daily);
     return { status: 'limit saved' };
   },
-  'GET /me': (b, u) => ({ id: u.id, name: u.phone, phone: u.phone, tier: u.tier || 1, verified: !!u.verified, balance: balance(u.id),
+  'GET /me': (b, u) => ({ id: u.id, name: u.phone, phone: u.phone, avatar: u.avatar || '', tier: u.tier || 1, verified: !!u.verified, balance: balance(u.id),
     ledger: all('SELECT amount,type,at FROM ledger WHERE user=? ORDER BY id DESC LIMIT 50', u.id) }),
   'GET /profile': (b, u) => { // everything the Profile screen shows, from data already tracked
     const winTypes = `type='win' OR type LIKE '%\\_win' ESCAPE '\\' OR type='league_prize'`;
     const stakeTypes = `type IN ('stake','casino_stake','dice_stake','league_entry')`;
     const lim = limits(u.id);
     return {
-      id: u.id, name: u.phone, tier: u.tier || 1, verified: !!u.verified,
+      id: u.id, name: u.phone, avatar: u.avatar || '', tier: u.tier || 1, verified: !!u.verified,
       joined: get('SELECT MIN(at) j FROM ledger WHERE user=?', u.id).j || null,
       rounds: get(`SELECT COUNT(*) n FROM ledger WHERE user=? AND (${stakeTypes})`, u.id).n,
       wins: get(`SELECT COUNT(*) n FROM ledger WHERE user=? AND amount>0 AND (${winTypes})`, u.id).n,
@@ -240,6 +279,12 @@ const player = {
       excludedUntil: lim.excluded_until || 0,
       sessions: get('SELECT COUNT(*) n FROM sessions WHERE user=? AND expires>?', u.id, Date.now()).n,
     };
+  },
+  'POST /profile/avatar': (b, u) => {
+    const id = String(b.avatar || '').trim().toLowerCase();
+    need(AVATAR_IDS.includes(id), 'Choose a valid avatar');
+    run('UPDATE users SET avatar=? WHERE id=?', id, u.id);
+    return { ok: true, avatar: id };
   },
   'POST /profile/name': (b, u) => {
     const name = normName(b.name);
@@ -308,6 +353,81 @@ const player = {
     need(m, 'Cannot cancel');
     post(u.id, m.stake, 'refund', `refund:${m.id}:${u.id}`);
     run("UPDATE matches SET status='cancelled' WHERE id=?", m.id);
+    return { ok: true };
+  },
+  'GET /match/mine': (b, u) => {
+    const active = get(
+      `SELECT m.id, m.game, m.stake, m.p1, m.p2, m.status, m.created,
+              u1.phone AS p1_name, u2.phone AS p2_name
+       FROM matches m
+       LEFT JOIN users u1 ON u1.id=m.p1
+       LEFT JOIN users u2 ON u2.id=m.p2
+       WHERE m.status IN ('open','playing') AND (m.p1=? OR m.p2=?)
+       ORDER BY m.id DESC LIMIT 1`, u.id, u.id);
+    const openList = all(
+      `SELECT m.id, m.game, m.stake, m.created, u1.phone AS host
+       FROM matches m JOIN users u1 ON u1.id=m.p1
+       WHERE m.status='open' AND m.p2 IS NULL AND m.p1!=?
+       ORDER BY m.id DESC LIMIT 20`, u.id);
+    return { active: active || null, open: openList, games: GAMES };
+  },
+  'POST /match/find': (b, u) => {
+    canPlay(u.id);
+    const game = String(b.game || '').toLowerCase();
+    need(GAMES.includes(game), 'Unknown game');
+    needGameOpen(game);
+    const stake = money(Math.floor(Number(b.stake) || 1000));
+    const existing = get("SELECT id, status, game, stake FROM matches WHERE status IN ('open','playing') AND (p1=? OR p2=?) LIMIT 1", u.id, u.id);
+    need(!existing, 'You already have an active or waiting match');
+    need(balance(u.id) >= stake, 'Insufficient balance — deposit or use your bonus');
+    const waiting = get("SELECT * FROM matches WHERE status='open' AND p2 IS NULL AND game=? AND stake=? AND p1!=? ORDER BY id ASC LIMIT 1", game, stake, u.id);
+    if (waiting) {
+      run("UPDATE matches SET p2=?, status='playing' WHERE id=? AND status='open' AND p2 IS NULL", u.id, waiting.id);
+      post(u.id, -stake, 'stake', `match_stake:${waiting.id}:${u.id}`);
+      const opp = get('SELECT phone FROM users WHERE id=?', waiting.p1);
+      return { id: waiting.id, status: 'playing', game, stake, opponent: opp ? opp.phone : 'Player' };
+    }
+    const id = Number(run("INSERT INTO matches(game,stake,p1,p2,status,created) VALUES(?,?,?,NULL,'open',?)", game, stake, u.id, Date.now()).lastInsertRowid);
+    post(u.id, -stake, 'stake', `match_stake:${id}:${u.id}`);
+    return { id, status: 'open', game, stake };
+  },
+  'GET /match/state': (b, u) => {
+    const m = get('SELECT * FROM matches WHERE id=? AND (p1=? OR p2=?)', Number(b.id), u.id, u.id);
+    need(m, 'Match not found', 404);
+    let state = {};
+    try { state = JSON.parse(m.state || '{}'); } catch {}
+    return { id: m.id, game: m.game, stake: m.stake, p1: m.p1, p2: m.p2, status: m.status, turn: m.turn || m.p1, winner: m.winner || null, state };
+  },
+  'POST /match/move': (b, u) => {
+    const m = get("SELECT * FROM matches WHERE id=? AND status='playing' AND (p1=? OR p2=?)", Number(b.id), u.id, u.id);
+    need(m, 'Match not active');
+    const curTurn = m.turn || m.p1;
+    need(curTurn === u.id, 'Not your turn');
+    let state = {};
+    try { state = JSON.parse(m.state || '{}'); } catch {}
+    const moves = Array.isArray(state.moves) ? state.moves : [];
+    moves.push({ by: u.id, move: b.move, at: Date.now() });
+    state.moves = moves.slice(-200);
+    if (b.board !== undefined) state.board = b.board;
+    const nextTurn = u.id === m.p1 ? m.p2 : m.p1;
+    run('UPDATE matches SET state=?, turn=? WHERE id=?', JSON.stringify(state), nextTurn, m.id);
+    return { ok: true, turn: nextTurn, moveCount: state.moves.length };
+  },
+  'POST /match/forfeit': (b, u) => {
+    const m = get("SELECT * FROM matches WHERE id=? AND status='playing' AND (p1=? OR p2=?)", Number(b.id), u.id, u.id);
+    need(m, 'Match not active');
+    const winner = u.id === m.p1 ? m.p2 : m.p1;
+    const payout = Math.floor(m.stake * 2 * 0.9); // 10% rake
+    if (winner && run("UPDATE matches SET status='settled', winner=? WHERE id=? AND status='playing'", winner, m.id).changes) {
+      post(winner, payout, 'win', `match_win:${m.id}:${winner}`);
+    }
+    return { status: 'settled', winner, payout };
+  },
+  'POST /match/cancel': (b, u) => {
+    const m = get("SELECT * FROM matches WHERE id=? AND p1=? AND p2 IS NULL AND status='open'", b.id, u.id);
+    need(m, 'No waiting match to cancel');
+    run("UPDATE matches SET status='cancelled' WHERE id=? AND status='open' AND p2 IS NULL", m.id);
+    post(u.id, m.stake, 'refund', `match_refund:${m.id}:${u.id}`);
     return { ok: true };
   },
   'GET /leagues': (b, u) => {
@@ -389,6 +509,20 @@ Object.assign(player, {
 });
 
 const admin = {
+  'GET /admin/games': () => ({
+    games: ALL_GAMES.map(([game, group]) => {
+      const r = get('SELECT enabled, note, updated_at FROM game_flags WHERE game=?', game) || { enabled: 1, note: '', updated_at: 0 };
+      return { game, group, enabled: !!r.enabled, note: r.note || '', updated_at: r.updated_at || 0 };
+    }),
+  }),
+  'POST /admin/games/toggle': b => {
+    const game = String(b.game || '').toLowerCase();
+    need(ALL_GAMES.some(([g]) => g === game), 'Unknown game');
+    const enabled = b.enabled ? 1 : 0;
+    const note = String(b.note || '').trim().slice(0, 140);
+    run('INSERT INTO game_flags(game,enabled,note,updated_at) VALUES(?,?,?,?) ON CONFLICT(game) DO UPDATE SET enabled=excluded.enabled, note=excluded.note, updated_at=excluded.updated_at', game, enabled, note, Date.now());
+    return { game, enabled: !!enabled, note };
+  },
   'POST /admin/suspend': b => { exclude(b.user, b.days); run('DELETE FROM sessions WHERE user=?', b.user); return { ok: true }; },
   'GET /admin/audit': () => all('SELECT * FROM audit ORDER BY id DESC LIMIT 200'),
   'GET /admin/queue': () => ({
@@ -499,6 +633,9 @@ const server = http.createServer((req, res) => {
       db.exec('BEGIN IMMEDIATE');
       inRequestTx = true;
       try {
+        if (req.method === 'POST' && path.startsWith('/play/')) {
+          needGameOpen(path.split('/')[2]);
+        }
         out = await handler(body, user, ip);
         if (admin[route] && req.method === 'POST') {
           run('INSERT INTO audit(action,detail,ip) VALUES(?,?,?)', route, raw, ip);
