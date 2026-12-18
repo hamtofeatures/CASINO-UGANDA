@@ -34,6 +34,18 @@
     .gr-card { background: linear-gradient(165deg, rgba(16, 42, 28, 0.92), rgba(7, 20, 13, 0.96)); border: 1px solid rgba(34, 197, 94, 0.22); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
     .gr-tile { background: linear-gradient(170deg, #123524 0%, #081c11 100%); border: 1px solid rgba(245, 183, 39, 0.35); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06); transition: transform .15s ease; min-width: 0; overflow-wrap: anywhere; }
     .tile-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); }
+    /* Big slideshow tiles for the Games screen — same look as the home deck cards. */
+    .duel-deck { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px 7% 12px; -webkit-overflow-scrolling: touch; }
+    .duel-card {
+      scroll-snap-align: center; flex: 0 0 86%; min-width: 0; position: relative;
+      min-height: 252px; border-radius: 24px; padding: 20px 16px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+      border: 1px solid rgba(245, 183, 39, 0.45);
+      background: linear-gradient(160deg, #1b4d33 0%, #0a2417 55%, #05130c 100%);
+      box-shadow: 0 18px 36px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      overflow: hidden;
+    }
+    .duel-card.is-closed { opacity: 0.55; }
     .gr-tile:active { transform: scale(0.96); }
     .gr-play { background: linear-gradient(135deg, #fde047, #f5b727 60%, #d97706); color: #1a1203; box-shadow: 0 6px 16px rgba(245, 183, 39, 0.35); }
     .gr-green-btn { background: linear-gradient(135deg, #22c55e, #16a34a 65%, #15803d); color: #04170c; box-shadow: 0 6px 16px rgba(34, 197, 94, 0.3); }
@@ -356,13 +368,9 @@
         <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="ugandan">🇺🇬 Ugandan</button>
         <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="casino">Casino</button>
         <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="skill">3D Skill</button>
-        <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="fav">★ <span data-i18n="favourites">Favourites</span></button>
       </div>
-      <section id="recentWrap" hidden>
-        <h2 class="text-sm font-black tracking-wide mb-2.5" data-i18n="recent_games">🕐 RECENT GAMES</h2>
-        <div class="swipe-row no-scrollbar" id="rowRecent"></div>
-      </section>
-      <div id="gamesGrid" class="tile-grid"></div>
+      <div id="gamesShelf" class="duel-deck no-scrollbar"></div>
+      <div id="gamesDots" class="flex justify-center items-center gap-1.5 pt-1.5"></div>
     </main>
 
     <!-- ============ REWARDS & VIP ============ -->

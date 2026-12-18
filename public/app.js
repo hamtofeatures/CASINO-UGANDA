@@ -6,8 +6,6 @@ let token = sget('gr_token') || '', me = null, cfg = null;
 let filterCat = 'all';
 let soundOn = lget('gr_sound') !== '0', hapticOn = lget('gr_haptic') !== '0';
 let lang = lget('gr_lang') || 'en';
-let favs = JSON.parse(lget('gr_favs') || '[]');
-let recents = JSON.parse(lget('gr_recents') || '[]');
 let sessionStart = Number(sget('gr_session') || 0) || Date.now();
 let lastBreakHour = 0;
 function resetSessionTimer() {
@@ -126,42 +124,61 @@ async function loadGameFlags() {
 }
 const isGameClosed = id => GAME_FLAGS[id] && GAME_FLAGS[id].enabled === false;
 loadGameFlags();
-const tile = (g, compact = false) => {
+const duelCard = g => {
   const closed = isGameClosed(g.id);
+  const badge = closed
+    ? '<span class="px-2 py-0.5 rounded-full bg-red-950/90 border border-red-700/70 text-[9px] font-black text-red-300 uppercase tracking-wide">Closed</span>'
+    : g.lobby ? '<span class="px-2 py-0.5 rounded-full bg-emerald-950/90 border border-emerald-700/70 text-[9px] font-black text-emerald-300 uppercase tracking-wide">Practice</span>' : '';
   return `
-  <div class="gr-tile rounded-2xl p-3 flex flex-col gap-2 relative${compact ? ' w-36' : ''}${closed ? ' opacity-55' : ''}" data-tile="${g.id}">
-    <button class="absolute top-2 right-2 text-sm ${favs.includes(g.id) ? 'text-grgold' : 'text-emerald-200/30'}" onclick="toggleFav('${g.id}')">★</button>
-    <div class="flex items-center gap-1.5">
-      <div class="text-3xl">${g.icon}</div>
-      ${closed ? '<span class="px-1.5 py-0.5 rounded-full bg-red-950/90 border border-red-700/70 text-[9px] font-black text-red-300 uppercase tracking-wide">Closed</span>' : g.lobby ? '<span class="px-1.5 py-0.5 rounded-full bg-emerald-950/90 border border-emerald-700/70 text-[9px] font-black text-emerald-300 uppercase tracking-wide">Practice</span>' : ''}
+  <div class="duel-card${closed ? ' is-closed' : ''}" data-tile="${g.id}">
+    <div class="absolute top-3 right-3">${badge}</div>
+    <div class="text-6xl drop-shadow-lg">${g.icon}</div>
+    <div class="text-center px-2">
+      <div class="text-lg font-black text-white leading-tight">${g.name}</div>
+      <div class="text-[11px] text-emerald-100/70 leading-snug mt-1">${closed && GAME_FLAGS[g.id].note ? GAME_FLAGS[g.id].note : g.blurb}</div>
     </div>
-    <div class="text-sm font-black leading-tight">${g.name}</div>
-    <div class="text-[10px] text-emerald-200/60 leading-snug">${closed && GAME_FLAGS[g.id].note ? GAME_FLAGS[g.id].note : g.blurb}</div>
-    <button class="mt-auto py-2 rounded-xl ${closed ? 'bg-slate-800 text-slate-400' : 'gr-play'} text-[11px] font-black" onclick="openGame('${g.id}')">${closed ? 'Closed' : t('play') + ' ▸'}</button>
+    <button class="w-4/5 py-2.5 rounded-xl ${closed ? 'bg-slate-800 text-slate-400' : 'gr-play'} text-xs font-black" onclick="openGame('${g.id}')">${closed ? 'Closed' : t('play') + ' ▸'}</button>
   </div>`;
 };
 function renderTiles() {
+  const shelf = $('gamesShelf');
+  if (!shelf) return;
   const q = ($('gameSearch').value || '').toLowerCase();
   const list = CATALOG.filter(g =>
-    (filterCat === 'all' || (filterCat === 'fav' ? favs.includes(g.id) : g.cat === filterCat)) &&
+    (filterCat === 'all' || g.cat === filterCat) &&
     (!q || g.name.toLowerCase().includes(q) || g.blurb.toLowerCase().includes(q)));
-  $('gamesGrid').innerHTML = list.map(g => tile(g, false)).join('') || '<p class="text-xs text-emerald-200/50 col-span-2">No games match.</p>';
-  $('rowRecent').innerHTML = recents.map(id => CATALOG.find(g => g.id === id)).filter(Boolean).map(g => tile(g, true)).join('');
-  $('recentWrap').hidden = !recents.length;
+  shelf.innerHTML = list.map(duelCard).join('') || '<div class="duel-card"><p class="text-sm text-emerald-200/60">No games match.</p></div>';
+  $('gamesDots').innerHTML = list.map((_, i) =>
+    `<button type="button" aria-label="Show game ${i + 1}" data-dot="${i}" class="h-1.5 rounded-full transition-all ${i === 0 ? 'w-5 bg-grgold' : 'w-1.5 bg-emerald-500/35'}"></button>`).join('');
+  shelf.scrollLeft = 0;
+  syncDots();
 }
-function toggleFav(id) {
-  buzz(); sfx.tap();
-  favs = favs.includes(id) ? favs.filter(x => x !== id) : [...favs, id];
-  lset('gr_favs', JSON.stringify(favs));
-  renderTiles();
+function shelfStep() {
+  const shelf = $('gamesShelf');
+  return shelf.children.length ? shelf.children[0].offsetWidth + 12 : 0;
 }
+function syncDots() {
+  const shelf = $('gamesShelf');
+  if (!shelf || !shelf.children.length) return;
+  const idx = Math.min(shelf.children.length - 1, Math.max(0, Math.round(shelf.scrollLeft / shelfStep())));
+  $('gamesDots').querySelectorAll('[data-dot]').forEach((b, i) => {
+    b.className = 'h-1.5 rounded-full transition-all ' + (i === idx ? 'w-5 bg-grgold' : 'w-1.5 bg-emerald-500/35');
+  });
+}
+$('gamesShelf').addEventListener('scroll', () => requestAnimationFrame(syncDots), { passive: true });
+$('gamesDots').addEventListener('click', e => {
+  const b = e.target.closest('[data-dot]');
+  if (!b) return;
+  buzz(6); sfx.tap();
+  $('gamesShelf').scrollTo({ left: +b.dataset.dot * shelfStep(), behavior: 'smooth' });
+});
 $('gameSearch').addEventListener('input', renderTiles);
 document.querySelectorAll('.cat-chip').forEach(ch => ch.addEventListener('click', () => pickCat(ch.dataset.cat)));
 
 /* ============================ NAV — hash router (Hub → Full-Screen) ============================ */
 const SCREENS = ['home', 'games', 'wallet', 'deposit', 'withdraw', 'leagues', 'rewards', 'settings', 'profile'];
 const SUB_TITLES = {
-  games: { casino: 'Casino Games', ugandan: 'Ugandan Games', skill: '3D Skill Tables', fav: 'Favourites', all: 'All Games' },
+  games: { casino: 'Casino Games', ugandan: 'Ugandan Games', skill: '3D Skill Tables', all: 'All Games' },
   wallet: 'Wallet', deposit: 'Deposit Crypto', withdraw: 'Withdraw Funds', leagues: 'Weekly Leagues', rewards: 'Rewards & VIP', settings: 'Settings & Support', profile: 'Profile',
 };
 function openView(route, push = true) {
@@ -788,7 +805,7 @@ function openGame(id) {
   const g = CATALOG.find(x => x.id === id);
   if (!g) return;
   if (isGameClosed(id)) { showToast(GAME_FLAGS[id].note ? `${g.name} closed: ${GAME_FLAGS[id].note}` : `${g.name} is temporarily closed`); return; }
-  if (g.lobby) { recentsPush(id); location.href = `/practice.html?game=${id}`; return; }
+  if (g.lobby) { location.href = `/practice.html?game=${id}`; return; }
   if (location.hash === '#/game/' + id) return showGame(id);
   location.hash = '#/game/' + id;
 }
@@ -797,7 +814,6 @@ function showGame(id) {
   const g = CATALOG.find(x => x.id === id);
   if (!g || g.lobby) { location.hash = '#/home'; return; }
   if (!$('gameScreen').hidden && gsStop) { gsStop(); gsStop = null; }
-  recentsPush(id);
   currentGame = id;
   $('gsTitle').textContent = g.name;
   $('gsBody').innerHTML = GAMES_UI[id]();
@@ -814,11 +830,6 @@ function closeGame(fromHash = false) {
     if (history.length > 1) history.back();
     else location.hash = '#/home';
   }
-}
-function recentsPush(id) {
-  recents = [id, ...recents.filter(x => x !== id)].slice(0, 8);
-  lset('gr_recents', JSON.stringify(recents));
-  renderTiles();
 }
 const stakeVal = () => { const v = Math.floor(+$('gStake').value); if (!(v >= 1000)) { showToast('Minimum stake is 1,000 UGX'); return 0; } return v; };
 async function gsPlay(path, body) {
