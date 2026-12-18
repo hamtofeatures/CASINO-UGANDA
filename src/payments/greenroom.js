@@ -6,6 +6,7 @@
 
 const crypto = require('node:crypto');
 const chain = require('./chaincheck');
+const hd = require('./hdwallet');
 
 // Supported assets: each is enabled only when its own deposit address is
 // configured and validates for that network. Addresses are read from the
@@ -22,6 +23,21 @@ const envFirst = names => {
   for (const n of names) { const v = String(process.env[n] || '').trim(); if (v) return v; }
   return '';
 };
+
+// Personal deposit addresses: when the operator's watch-only xpub is set
+// (GR_EVM_XPUB, falling back to the shared AGRO_EVM_XPUB), every EVM asset
+// gets a unique per-player address derived at m/0/{playerId}. Deposits are
+// credited by recipient address, so no amount-offset matching is needed and
+// players effectively own their deposit address. The app NEVER holds a
+// private key — the xpub alone derives the addresses.
+const XPUB = envFirst(['GR_EVM_XPUB', 'AGRO_EVM_XPUB']);
+const PERSONAL = XPUB && hd.isValidXpub(XPUB) ? XPUB : '';
+if (XPUB && !PERSONAL) console.warn('[greenroom] GR_EVM_XPUB is not a valid BIP32 xpub — per-user deposit addresses disabled, falling back to the shared address');
+const isEvmAsset = a => a !== 'USDT-SOL';
+const userAddr = u => { try { return PERSONAL ? hd.deriveAddress(PERSONAL, u) : ''; } catch { return ''; } };
+// Treasury wallet: receives the swept 15% winnings withholding and house fees
+// (the counter below tracks what the payout operator owes it).
+const TREASURY = String(process.env.GR_TREASURY_ADDRESS || '').trim();
 const RATE_URL = process.env.RATE_API_URL || 'https://open.er-api.com/v6/latest/USD';
 let rate = Number(process.env.UGX_PER_USD) || 0;
 async function refreshRate() {
@@ -59,17 +75,19 @@ const normTx = (asset, tx) => (asset === 'USDT-SOL' ? String(tx).trim() : String
 module.exports = ({ db, post, need, money, balance, canPlay, live, limits }, verify = chain.verifyCryptoDeposit) => {
   const assets = Object.keys(ADDRESS_ENV)
     .map(a => ({ key: a, address: envFirst(ADDRESS_ENV[a]) }))
-    .filter(a => a.address && chain.isValidAddress(a.key, a.address));
+    .filter(a => (a.address && chain.isValidAddress(a.key, a.address)) || (!a.address && PERSONAL && isEvmAsset(a.key) && chain.ASSETS[a.key]));
   const has = a => assets.some(x => x.key === a);
   const addrOf = a => (assets.find(x => x.key === a) || {}).address;
   const blocklist = new Set(String(process.env.GR_BLOCKLIST || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
 
   db.exec(`
 CREATE TABLE IF NOT EXISTS gr_deposits(id INTEGER PRIMARY KEY, user INT, asset TEXT, usd REAL, ugx INT,
-  tx TEXT UNIQUE, status TEXT DEFAULT 'waiting', at INT);
+  tx TEXT UNIQUE, status TEXT DEFAULT 'waiting', at INT, addr TEXT);
 CREATE TABLE IF NOT EXISTS gr_withdrawals(id INTEGER PRIMARY KEY, user INT, ugx INT, asset TEXT, dest TEXT,
   tax INT DEFAULT 0, taxable INT DEFAULT 0, status TEXT DEFAULT 'review', note TEXT, tx TEXT, at INT);
-CREATE TABLE IF NOT EXISTS gr_scan(asset TEXT PRIMARY KEY, block INT)`);
+CREATE TABLE IF NOT EXISTS gr_scan(asset TEXT PRIMARY KEY, block INT);
+CREATE TABLE IF NOT EXISTS gr_treasury(id INTEGER PRIMARY KEY CHECK(id=1), ugx INT DEFAULT 0, n INT DEFAULT 0)`);
+  try { db.exec('ALTER TABLE gr_deposits ADD COLUMN addr TEXT'); } catch {} // pre-personal installs
 
   const q = s => db.prepare(s);
   const all = (s, ...a) => db.prepare(s).all(...a);
@@ -90,6 +108,11 @@ CREATE TABLE IF NOT EXISTS gr_scan(asset TEXT PRIMARY KEY, block INT)`);
     need(live, 'Crypto deposits are off in demo mode', 403);
     canPlay(user);
     need(has(asset), 'Network not available');
+    // EVM assets prefer the player's own derived address; Solana and shared
+    // wallets (xpub unset) fall back to the operator's pinned address.
+    const personal = PERSONAL && isEvmAsset(asset) ? userAddr(user) : '';
+    const address = personal || addrOf(asset);
+    need(address, 'Network not available');
     need(Number.isSafeInteger(ugx) && ugx >= 1000, 'Amount must be UGX 1,000 or more');
     need(rate > 0, 'Exchange rate not ready, try again shortly', 503);
     if (limits) { // one shared daily deposit allowance across every cashier path
@@ -101,8 +124,9 @@ CREATE TABLE IF NOT EXISTS gr_scan(asset TEXT PRIMARY KEY, block INT)`);
     need(open < MAX_OPEN_INTENTS, 'You have too many open deposits. Complete or wait for them to expire.');
     const usd = Math.round((Math.ceil((ugx / rate) * 100) / 100 + crypto.randomInt(DUST_MIN, DUST_MAX + 1) / 1e6) * 1e6) / 1e6;
     need(usd >= MIN_DEPOSIT_USD, `Minimum deposit is ${MIN_DEPOSIT_USD} USDT`);
-    const id = Number(q('INSERT INTO gr_deposits(user,asset,usd,ugx,at) VALUES(?,?,?,?,?)').run(user, asset, usd, ugx, Date.now()).lastInsertRowid);
-    return { id, asset, address: addrOf(asset), send: usd.toFixed(6), ugx, minDepositUsd: MIN_DEPOSIT_USD };
+    const id = Number(q('INSERT INTO gr_deposits(user,asset,usd,ugx,at,addr) VALUES(?,?,?,?,?,?)')
+      .run(user, asset, usd, ugx, Date.now(), personal || null).lastInsertRowid);
+    return { id, asset, address, send: usd.toFixed(6), ugx, minDepositUsd: MIN_DEPOSIT_USD, personal: !!personal };
   }
 
   let chainQ = Promise.resolve();
@@ -111,16 +135,22 @@ CREATE TABLE IF NOT EXISTS gr_scan(asset TEXT PRIMARY KEY, block INT)`);
   async function checkDeposit(id) {
     const d = q("SELECT * FROM gr_deposits WHERE id=? AND status='waiting' AND tx IS NOT NULL").get(id);
     if (!d) return { status: 'closed' };
-    const r = await verify({ asset: d.asset, txHash: d.tx, address: addrOf(d.asset) });
+    const r = await verify({ asset: d.asset, txHash: d.tx, address: d.addr || addrOf(d.asset) });
     if (r.manual) return { status: 'checking', note: r.error };
     if (!r.ok || !r.confirmed) return { status: 'checking', note: r.error };
     // Compare in integer micro-USDT when the chain verifier provides it, so an
     // 18-decimal amount never drifts through a float before the match.
     const wantMicro = BigInt(Math.max(0, Math.round(d.usd * 1e6)));
-    const mismatch = r.amountMicro !== undefined ? r.amountMicro !== wantMicro : Math.abs(r.amountUsd - d.usd) > USDT_TOL;
+    // Personal address: the payment is unmistakably the player's, so an
+    // overpayment still credits the declared amount (the surplus stays on
+    // their own address). A shared address keeps the exact-match rule —
+    // a wrong amount there is ambiguous and must not be guessed.
+    const mismatch = d.addr
+      ? (r.amountMicro !== undefined ? r.amountMicro < wantMicro : r.amountUsd + USDT_TOL < d.usd)
+      : (r.amountMicro !== undefined ? r.amountMicro !== wantMicro : Math.abs(r.amountUsd - d.usd) > USDT_TOL);
     if (mismatch) {
       q("UPDATE gr_deposits SET status='review' WHERE id=? AND status='waiting'").run(id);
-      return { status: 'review', note: 'Underpaid, overpaid or wrong asset — compliance review' };
+      return { status: 'review', note: d.addr ? 'Underpaid — the verified amount is below the declared amount' : 'Underpaid, overpaid or wrong asset — compliance review' };
     }
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -140,7 +170,7 @@ CREATE TABLE IF NOT EXISTS gr_scan(asset TEXT PRIMARY KEY, block INT)`);
     if (d.asset !== 'USDT-SOL') tx = tx.toLowerCase();
     // Verify FIRST, then lock: a typo or on-chain-failed TxID must never
     // permanently occupy the slot on a pending intent.
-    const r = await verify({ asset: d.asset, txHash: tx, address: addrOf(d.asset) });
+    const r = await verify({ asset: d.asset, txHash: tx, address: d.addr || addrOf(d.asset) });
     if (r.manual) {
       // Chain unreachable — record it so the 60s checker retries it. While the
       // intent is still waiting, the player may replace it with the real TxID.
@@ -180,13 +210,12 @@ CREATE TABLE IF NOT EXISTS gr_scan(asset TEXT PRIMARY KEY, block INT)`);
   if (AUTO_DETECT) { // a shared AGRO_* address risks cross-app double-crediting
     for (const a of assets) {
       const envKeys = ADDRESS_ENV[a.key] || [];
-      const agroOnly = envKeys.slice(1).some(n => String(process.env[n] || '').trim() === a.address) && !envKeys.slice(0, 1).some(n => String(process.env[n] || '').trim());
+      const agroOnly = a.address && envKeys.slice(1).some(n => String(process.env[n] || '').trim() === a.address) && !envKeys.slice(0, 1).some(n => String(process.env[n] || '').trim());
       if (agroOnly) console.warn(`[greenroom] ${a.key} deposits use AGRO_DEPOSIT_ADDRESS_* (shared with AgroTrade) — set ${envKeys[0]} to a dedicated GREENROOM address to avoid cross-app credit collisions`);
     }
   }
-  async function chainIncoming(asset) {
+  async function chainIncoming(asset, address) {
     const cfg = chain.ASSETS[asset];
-    const address = addrOf(asset);
     if (asset === 'USDT-SOL') {
       // Signature-based scan with no cursor: gr_deposits.tx uniqueness already
       // dedupes anything seen on a previous pass.
@@ -214,28 +243,49 @@ CREATE TABLE IF NOT EXISTS gr_scan(asset TEXT PRIMARY KEY, block INT)`);
   }
   async function autoDetect() {
     if (!AUTO_DETECT) return;
-    const open = all("SELECT id, asset, usd FROM gr_deposits WHERE status='waiting' AND tx IS NULL AND at>? ORDER BY id", Date.now() - 86400000);
+    const open = all("SELECT id, user, asset, usd, addr FROM gr_deposits WHERE status='waiting' AND tx IS NULL AND at>? ORDER BY id", Date.now() - 86400000);
     if (!open.length) return;
     const byAsset = {};
     for (const o of open) (byAsset[o.asset] = byAsset[o.asset] || []).push(o);
     for (const [asset, list] of Object.entries(byAsset)) {
-      let hashes;
-      try { hashes = await chainIncoming(asset); }
-      catch (e) { console.warn('[greenroom] autoDetect', asset, e.message); continue; } // TxID claim still works
-      for (const h of hashes) {
-        const tx = normTx(asset, h);
-        if (q('SELECT 1 FROM gr_deposits WHERE tx=?').get(tx)) continue; // already recorded
-        const r = await verify({ asset, txHash: tx, address: addrOf(asset) })
-          .catch(e => { console.warn('[greenroom] autoDetect verify', asset, e.message); return null; });
-        if (!r || r.manual || !r.ok || !r.confirmed) continue;
-        // Credit ONLY an exact integer micro-USDT match to a pending intent —
-        // random incoming payments on the deposit wallet are never credited.
-        const m = r.amountMicro !== undefined
-          ? list.find(o => r.amountMicro === BigInt(Math.max(0, Math.round(o.usd * 1e6))))
-          : (typeof r.amountUsd === 'number' ? list.find(o => Math.abs(o.usd - r.amountUsd) <= USDT_TOL) : null);
-        if (!m) continue;
-        try { q('UPDATE gr_deposits SET tx=? WHERE id=? AND tx IS NULL').run(tx, m.id); } catch { continue; }
-        await checkDeposit(m.id).catch(() => {});
+      // Scan the shared address once and each player's personal address (the
+      // cursor is per asset, so every address sees the same block window).
+      const personal = [...new Set(list.filter(o => o.addr).map(o => o.addr))].slice(0, 25);
+      const shared = addrOf(asset) || '';
+      const addresses = [...(shared ? [shared] : []), ...personal];
+      for (const address of addresses) {
+        let hashes;
+        try { hashes = await chainIncoming(asset, address); }
+        catch (e) { console.warn('[greenroom] autoDetect', asset, e.message); continue; } // TxID claim still works
+        const isShared = address === shared && !list.some(o => o.addr === address);
+        const mine = isShared ? list.filter(o => !o.addr) : list.filter(o => o.addr === address);
+        if (!mine.length) continue;
+        for (const h of hashes) {
+          const tx = normTx(asset, h);
+          if (q('SELECT 1 FROM gr_deposits WHERE tx=?').get(tx)) continue; // already recorded
+          const r = await verify({ asset, txHash: tx, address })
+            .catch(e => { console.warn('[greenroom] autoDetect verify', asset, e.message); return null; });
+          if (!r || r.manual || !r.ok || !r.confirmed) continue;
+          // Shared address: credit ONLY an exact integer micro-USDT match to a
+          // pending intent — random incoming payments are never credited.
+          // Personal address: exact match first, else a lone intent this
+          // payment covers (the recipient address already proves ownership).
+          const wantMicro = o => BigInt(Math.max(0, Math.round(o.usd * 1e6)));
+          let m;
+          if (isShared) {
+            m = r.amountMicro !== undefined
+              ? mine.find(o => r.amountMicro === wantMicro(o))
+              : (typeof r.amountUsd === 'number' ? mine.find(o => Math.abs(o.usd - r.amountUsd) <= USDT_TOL) : null);
+          } else {
+            m = r.amountMicro !== undefined ? mine.find(o => r.amountMicro === wantMicro(o)) : undefined;
+            if (!m && mine.length === 1 && (r.amountMicro !== undefined
+              ? r.amountMicro >= wantMicro(mine[0])
+              : typeof r.amountUsd === 'number' && r.amountUsd + USDT_TOL >= mine[0].usd)) m = mine[0];
+          }
+          if (!m) continue;
+          try { q('UPDATE gr_deposits SET tx=? WHERE id=? AND tx IS NULL').run(tx, m.id); } catch { continue; }
+          await checkDeposit(m.id).catch(() => {});
+        }
       }
     }
   }
@@ -271,8 +321,13 @@ CREATE TABLE IF NOT EXISTS gr_scan(asset TEXT PRIMARY KEY, block INT)`);
 
   /* ---------------- admin (payment operations) ---------------- */
   const adminQueue = () => ({
-    deposits: all("SELECT id,user,asset,usd,ugx,status,tx,at FROM gr_deposits WHERE status IN ('waiting','review') ORDER BY id DESC LIMIT 50"),
+    deposits: all("SELECT id,user,asset,usd,ugx,status,tx,addr,at FROM gr_deposits WHERE status IN ('waiting','review') ORDER BY id DESC LIMIT 50"),
     withdrawals: all("SELECT id,user,ugx,asset,dest,tax,taxable,status,note,at FROM gr_withdrawals WHERE status='review' ORDER BY id DESC LIMIT 50"),
+    treasury: {
+      address: TREASURY || '',
+      sweepOwedUgx: Number(q('SELECT COALESCE(ugx,0) s FROM gr_treasury WHERE id=1').get()?.s || 0),
+      taxEvents: Number(q('SELECT COALESCE(n,0) s FROM gr_treasury WHERE id=1').get()?.s || 0),
+    },
   });
 
   function resolveDeposit(id, approve) {
@@ -298,7 +353,10 @@ CREATE TABLE IF NOT EXISTS gr_scan(asset TEXT PRIMARY KEY, block INT)`);
       need(typeof tx === 'string' && chain.isValidTxHash(w.asset, tx.trim()), 'Broadcast transaction hash required to mark as paid');
       const t = w.asset === 'USDT-SOL' ? tx.trim() : tx.trim().toLowerCase(); // Base58 is case-sensitive
       try { q("UPDATE gr_withdrawals SET status='paid', tx=?, note='' WHERE id=?").run(t, id); } catch { fail('That tx hash is already recorded'); }
-      if (w.tax > 0) post(w.user, 0, 'gr_tax', `grtax:${w.id}:${w.tax}`); // 15% winnings withholding record
+      if (w.tax > 0) {
+        post(w.user, 0, 'gr_tax', `grtax:${w.id}:${w.tax}`); // 15% winnings withholding record
+        q('INSERT INTO gr_treasury(id,ugx,n) VALUES(1,?,1) ON CONFLICT(id) DO UPDATE SET ugx=ugx+excluded.ugx, n=n+1').run(w.tax);
+      }
       return { status: 'paid' };
     }
     q("UPDATE gr_withdrawals SET status='rejected' WHERE id=?").run(id);
@@ -316,7 +374,7 @@ CREATE TABLE IF NOT EXISTS gr_scan(asset TEXT PRIMARY KEY, block INT)`);
     get enabled() { return rate > 0 && assets.length > 0; },
     get rate() { return Math.round(rate * 10) / 10; },
     assets: assets.map(a => a.key),
-    config: { minDepositUsd: MIN_DEPOSIT_USD, verifyThreshold: VERIFY_THRESHOLD, taxPct: TAX_PCT, autoDetect: AUTO_DETECT },
-    createDeposit, claimDeposit, requestWithdrawal, adminQueue, resolveDeposit, resolveWithdrawal, mine, autoDetect,
+    config: { minDepositUsd: MIN_DEPOSIT_USD, verifyThreshold: VERIFY_THRESHOLD, taxPct: TAX_PCT, autoDetect: AUTO_DETECT, personalAddresses: !!PERSONAL, treasuryAddress: TREASURY || '' },
+    createDeposit, claimDeposit, requestWithdrawal, adminQueue, resolveDeposit, resolveWithdrawal, mine, autoDetect, userAddr,
   };
 };
