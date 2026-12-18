@@ -28,10 +28,12 @@
         repeating-linear-gradient(-45deg, rgba(34, 197, 94, 0.02) 0, rgba(34, 197, 94, 0.02) 1px, transparent 1px, transparent 14px),
         #05130c;
       color: #f0fdf4; font-family: 'Inter', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+    html, body { overflow-x: hidden; }
     .gold-text { background: linear-gradient(135deg, #fde68a 0%, #f5b727 45%, #b45309 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
     .gr-crest { background: linear-gradient(145deg, #fde68a, #f5b727 55%, #b45309); color: #0a0f0a; box-shadow: 0 4px 14px rgba(245, 183, 39, 0.35); }
     .gr-card { background: linear-gradient(165deg, rgba(16, 42, 28, 0.92), rgba(7, 20, 13, 0.96)); border: 1px solid rgba(34, 197, 94, 0.22); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
-    .gr-tile { background: linear-gradient(170deg, #123524 0%, #081c11 100%); border: 1px solid rgba(245, 183, 39, 0.35); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06); transition: transform .15s ease; }
+    .gr-tile { background: linear-gradient(170deg, #123524 0%, #081c11 100%); border: 1px solid rgba(245, 183, 39, 0.35); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06); transition: transform .15s ease; min-width: 0; overflow-wrap: anywhere; }
+    .tile-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); }
     .gr-tile:active { transform: scale(0.96); }
     .gr-play { background: linear-gradient(135deg, #fde047, #f5b727 60%, #d97706); color: #1a1203; box-shadow: 0 6px 16px rgba(245, 183, 39, 0.35); }
     .gr-green-btn { background: linear-gradient(135deg, #22c55e, #16a34a 65%, #15803d); color: #04170c; box-shadow: 0 6px 16px rgba(34, 197, 94, 0.3); }
@@ -57,7 +59,8 @@
     .rocket-glow { text-shadow: 0 0 24px rgba(245, 183, 39, 0.7), 0 0 60px rgba(245, 183, 39, 0.35); }
     .busted { color: #f87171 !important; text-shadow: 0 0 24px rgba(248, 113, 113, 0.6) !important; }
     @media (orientation: landscape) { .game-stage-landscape { flex-direction: row; flex-wrap: wrap; } }
-    #app > nav { padding-bottom: env(safe-area-inset-bottom, 0px); }
+    /* Bottom nav pinned to the viewport with plain CSS so it stays fixed even if the Tailwind CDN fails to load. */
+    #app > nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; padding-bottom: env(safe-area-inset-bottom, 0px); }
 
     /* === 3D Swipe & Drag-Down Animated Card Deck === */
     .deck-stage {
@@ -308,7 +311,7 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-2 gap-3">
+      <div class="tile-grid">
         <button class="gr-tile rounded-2xl p-4 text-left" onclick="go('games/casino')">
           <span class="text-3xl">🎰</span>
           <div class="text-sm font-black mt-1.5" data-i18n="casino_games">Casino Games</div>
@@ -358,7 +361,7 @@
         <h2 class="text-sm font-black tracking-wide mb-2.5" data-i18n="recent_games">🕐 RECENT GAMES</h2>
         <div class="swipe-row no-scrollbar" id="rowRecent"></div>
       </section>
-      <div id="gamesGrid" class="grid grid-cols-2 gap-3"></div>
+      <div id="gamesGrid" class="tile-grid"></div>
     </main>
 
     <!-- ============ REWARDS & VIP ============ -->
