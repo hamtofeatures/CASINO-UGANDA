@@ -88,20 +88,18 @@
       overflow: hidden;
       touch-action: pan-y;
     }
-    .deck-viewport { position: relative; height: 302px; perspective: 1100px; user-select: none; -webkit-user-select: none; touch-action: none; }
+    .deck-viewport { position: relative; height: 224px; perspective: 950px; user-select: none; -webkit-user-select: none; touch-action: none; }
     .deck-card {
       position: absolute;
       left: 50%; top: 10px;
-      width: min(232px, 72vw); height: 282px;
-      margin-left: calc(min(232px, 72vw) / -2);
-      border-radius: 26px;
-      border: 1.5px solid rgba(245, 183, 39, 0.3);
-      background:
-        radial-gradient(circle at 50% 0%, rgba(255, 214, 92, 0.16) 0%, transparent 56%),
-        linear-gradient(165deg, #16442c 0%, #0d2b1b 58%, #07190f 100%);
-      box-shadow: 0 24px 44px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      width: 162px; height: 196px;
+      margin-left: -81px;
+      border-radius: 22px;
+      border: 1px solid rgba(255, 224, 130, 0.45);
+      background: linear-gradient(160deg, #1b4d33 0%, #0a2417 55%, #05130c 100%);
+      box-shadow: 0 22px 38px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.2);
       display: flex; flex-direction: column; align-items: center; justify-content: space-between;
-      padding: 18px 16px 16px;
+      padding: 14px 12px;
       transform-origin: center center;
       transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease, filter 0.32s ease, box-shadow 0.25s ease;
       overflow: hidden;
@@ -119,11 +117,6 @@
       box-shadow: 0 14px 28px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.16);
       transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .deck-card.is-center .deck-icon-stage { animation: floatIcon 3.2s ease-in-out infinite; }
-    @keyframes floatIcon {
-      0%, 100% { transform: translateY(0px) scale(1); }
-      50% { transform: translateY(-5px) scale(1.03); }
-    }
     .deck-card[data-theme="gold"] { background: linear-gradient(160deg, #4b3207 0%, #241704 55%, #0b0a07 100%); border-color: rgba(253, 224, 71, 0.65); }
     .deck-card[data-theme="emerald"] { background: linear-gradient(160deg, #0d5a3b 0%, #07291b 55%, #04110b 100%); border-color: rgba(110, 231, 183, 0.55); }
     .deck-card[data-theme="crimson"] { background: linear-gradient(160deg, #5c121e 0%, #2a080e 55%, #0f0507 100%); border-color: rgba(251, 113, 133, 0.5); }
@@ -136,18 +129,14 @@
       pointer-events: none;
     }
     .deck-card.is-center::after { animation: foilSweep 3.8s ease-in-out infinite; }
-    .deck-card.is-center { border-color: rgba(255, 214, 92, 0.65); box-shadow: 0 26px 55px rgba(0, 0, 0, 0.7), 0 0 38px rgba(245, 183, 39, 0.22), inset 0 1px 1px rgba(255, 240, 175, 0.35); }
+    .deck-card.is-center { box-shadow: 0 26px 46px rgba(0, 0, 0, 0.72), 0 0 26px rgba(245, 183, 39, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.28); }
     .deck-prompt { text-align: center; padding-top: 8px; }
     .deck-prompt .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: 0.18em; font-weight: 700; color: rgba(167, 216, 190, 0.6); }
     .deck-prompt h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; color: #fff; margin: 2px 0 0; line-height: 1.15; }
-    @keyframes foilSweep {
-      0%, 100% { transform: translateX(-75%) rotate(2deg); opacity: 0; }
-      18% { opacity: 1; }
-      52% { transform: translateX(75%) rotate(2deg); opacity: 0; }
-    }
-    .deck-drop {
-      margin: 6px auto 0;
-      width: min(240px, 86%);
+    /* Games-screen slideshow (mockup format): prompt header + gold Launch Dock. */
+    .games-dock {
+      margin: 4px auto 0;
+      width: min(260px, 88%);
       border-radius: 18px;
       padding: 12px 16px;
       min-height: 54px;
@@ -158,16 +147,31 @@
       text-align: center;
       transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
     }
+    .games-dock:active { transform: scale(0.97); border-color: rgba(253, 224, 71, 0.9); }
+    .games-dock-label { font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #ffe270; }
+    .games-dock-hint { font-size: 11px; font-weight: 600; color: #98b8a4; }
+    @keyframes foilSweep {
+      0%, 100% { transform: translateX(-75%) rotate(2deg); opacity: 0; }
+      18% { opacity: 1; }
+      52% { transform: translateX(75%) rotate(2deg); opacity: 0; }
+    }
+    .deck-drop {
+      margin: 2px auto 0;
+      width: 92%;
+      border-radius: 16px;
+      padding: 9px 12px;
+      border: 1px dashed rgba(245, 183, 39, 0.42);
+      background: rgba(245, 183, 39, 0.06);
+      text-align: center;
+      transition: all 0.22s ease;
+    }
     .deck-drop.is-armed {
       border-style: solid;
       border-color: rgba(253, 224, 71, 0.95);
       background: rgba(245, 183, 39, 0.22);
-      box-shadow: 0 0 34px rgba(245, 183, 39, 0.55), inset 0 0 18px rgba(253, 224, 71, 0.25);
-      transform: scale(1.04);
+      box-shadow: 0 0 26px rgba(245, 183, 39, 0.48);
+      transform: scale(1.02);
     }
-    .deck-drop-label { font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #ffe270; }
-    .deck-drop-hint { font-size: 11px; font-weight: 600; color: #98b8a4; transition: color 0.2s ease, transform 0.2s ease; }
-    .deck-drop.is-armed .deck-drop-hint { color: #ffe270; transform: scale(1.06); }
     .deck-overlay {
       position: absolute; inset: 0;
       display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
@@ -332,24 +336,15 @@
       </div>
 
       <div class="deck-stage rounded-3xl px-3 pt-3 pb-3.5">
-        <div class="deck-prompt">
-          <p class="eyebrow">Swipe deck · Pull down to launch</p>
-          <h2>Choose your game</h2>
-        </div>
-        <div class="flex items-center justify-center px-1 mt-1">
+        <div class="flex items-center justify-between gap-2 px-1 mb-1">
+          <div class="text-[11px] font-black tracking-wide text-amber-200/90">Choose your game</div>
           <span class="px-2 py-0.5 rounded-full bg-amber-400/10 border border-amber-400/25 text-[9px] font-bold text-amber-300" id="bannerRate">Live USDT rate —</span>
         </div>
         <div id="deckViewport" class="deck-viewport" aria-label="Swipe featured games"></div>
         <div id="deckDots" class="flex items-center justify-center gap-1.5 mb-2"></div>
-        <button type="button" id="deckDrop" class="deck-drop" title="Drag the card here or tap to launch">
-          <span class="flex items-center gap-2">
-            <span class="text-base" id="deckDropIcon">✨</span>
-            <span class="flex flex-col items-center leading-tight">
-              <span class="deck-drop-label">Launch Dock</span>
-              <span id="deckDropText" class="deck-drop-hint">Drag the card down to play · or tap to launch</span>
-            </span>
-          </span>
-        </button>
+        <div id="deckDrop" class="deck-drop">
+          <span id="deckDropText" class="text-[10px] font-black uppercase tracking-wider text-amber-200/80">↓ Drag card down to play · or tap center card</span>
+        </div>
         <div class="flex items-center justify-center gap-4 text-[10px] font-bold text-emerald-200/70 mt-2.5">
           <span>Played <b id="statRounds" class="text-white tabular-nums">0</b></span>
           <span>Won <b id="statWins" class="text-emerald-300 tabular-nums">0</b></span>
@@ -399,6 +394,10 @@
 
     <!-- ============ GAMES — one dedicated category screen ============ -->
     <main id="view-games" hidden class="px-4 pt-4 space-y-4">
+      <div class="deck-prompt">
+        <p class="eyebrow">Swipe deck · Pull down to launch</p>
+        <h2 id="gamesPrompt">Choose your game</h2>
+      </div>
       <input id="gameSearch" type="search" placeholder="Search games…" class="w-full px-4 py-3 rounded-xl bg-[#0a1f14] border border-emerald-800 text-sm font-semibold placeholder-emerald-200/30 focus:border-grgold focus:outline-none" />
       <div class="flex gap-2 text-[11px] font-extrabold flex-wrap">
         <button class="cat-chip px-3.5 py-1.5 rounded-full bg-grgold text-[#1a1203]" data-cat="all">All</button>
@@ -408,6 +407,15 @@
       </div>
       <div id="gamesShelf" class="duel-deck no-scrollbar"></div>
       <div id="gamesDots" class="flex justify-center items-center gap-1.5 pt-1.5"></div>
+      <button type="button" id="gamesDock" class="games-dock" title="Tap to launch the centered game">
+        <span class="flex items-center gap-2">
+          <span class="text-base">✨</span>
+          <span class="flex flex-col items-center leading-tight">
+            <span class="games-dock-label">Launch Dock</span>
+            <span id="gamesDockHint" class="games-dock-hint">Tap to launch the centered game</span>
+          </span>
+        </span>
+      </button>
     </main>
 
     <!-- ============ REWARDS & VIP ============ -->
