@@ -18,3 +18,23 @@ Update: replace the files and run step 4 again. Data is kept. Never run `docker 
 - Server-run games deciding winners
 - Real ID checks, admin two-factor login, password reset, winnings tax
 - Independent security audit and a tested backup restore
+
+## Admin console access (Render)
+
+The admin console lives at `/admin` and authenticates with your `ADMIN_KEY`
+exactly as set in the environment (16+ characters). If logins fail with
+"Forbidden":
+
+1. **Quotes** — if `ADMIN_KEY` was entered wrapped in quotes in the Render
+   dashboard, the quotes are part of the value and no typed key will match.
+   Remove them (the server now refuses to boot and explains this).
+2. **IP allowlist** — if `AGRO_ADMIN_IPS` is set, only requests from those IPs
+   are accepted. On Render the server trusts the proxy's `X-Forwarded-For`
+   automatically (and sets `TRUST_PROXY` behaviour for you), so the allowlist
+   must contain **your** public IP. On other hosts set `TRUST_PROXY=1` behind
+   the proxy or the proxy's IP is seen instead and every login is rejected.
+3. **Phrase** — if `AGRO_ADMIN_PHRASE` is set, the console shows a second
+   field; the phrase must match too.
+4. The exact rejection reason (IP not allowlisted / key mismatch / phrase
+   mismatch) is always written to the server logs, so `Render → Logs` shows
+   which check failed.
