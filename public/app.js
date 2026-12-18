@@ -3,7 +3,7 @@ const sget = k => { try { return sessionStorage.getItem(k); } catch { return nul
 const lget = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const lset = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 let token = sget('gr_token') || '', me = null, cfg = null;
-let filterCat = 'all', bannerIdx = 0, bannerTimer = null;
+let filterCat = 'all';
 let soundOn = lget('gr_sound') !== '0', hapticOn = lget('gr_haptic') !== '0';
 let lang = lget('gr_lang') || 'en';
 let favs = JSON.parse(lget('gr_favs') || '[]');
@@ -85,7 +85,7 @@ function signOut() {
   if (typeof breakBox !== 'undefined') breakBox.hidden = true;
   $('app').hidden = true; $('auth').hidden = false;
 }
-async function loadMe() { me = await api('/me'); paintBalances(); }
+async function loadMe() { me = await api('/me'); paintBalances(); paintHeroStats(); }
 function paintBalances() {
   const b = `${fmt(me.balance)} UGX`;
   $('walletBalance').textContent = b; $('walletBig').textContent = b; $('gsBalance').textContent = b;
@@ -158,21 +158,82 @@ function go(v) {
     b.classList.toggle('text-grgold', on); b.classList.toggle('bg-[#0a1f14]', on);
   });
   window.scrollTo({ top: 0 });
-  if (v === 'home') startBanner(); else stopBanner();
+  if (v === 'home') initHero3D(); else stopHero3D();
   if (v === 'history') refreshHistory();
   if (v === 'leagues') refreshLeagues();
   if (v === 'chat' && !$('faq').children.length) renderFaq();
 }
-function startBanner() {
-  stopBanner();
-  bannerTimer = setInterval(() => {
-    bannerIdx = (bannerIdx + 1) % 3;
-    $('bannerTrack').style.transform = `translateX(-${bannerIdx * 100}%)`;
-    document.querySelectorAll('#bannerDots span').forEach((d, i) => d.className = `w-1.5 h-1.5 rounded-full ${i === bannerIdx ? 'bg-grgold' : 'bg-white/30'}`);
-  }, 5000);
-  $('bannerDots').innerHTML = [0, 1, 2].map(i => `<span class="w-1.5 h-1.5 rounded-full ${i === 0 ? 'bg-grgold' : 'bg-white/30'}"></span>`).join('');
+/* Gold Lounge hero: 3D coin emblem, paused whenever Home is hidden or the tab is not visible. */
+let heroRaf = null;
+function initHero3D() {
+  const canvas = $('hero3d');
+  if (!canvas || typeof THREE === 'undefined') return;
+  stopHero3D();
+  const parent = canvas.parentElement;
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }); } catch { return; }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 50);
+  camera.position.set(0, 0.4, 5.2);
+  const amb = new THREE.AmbientLight(0xffffff, 0.75);
+  const key = new THREE.DirectionalLight(0xffe7a3, 1.4); key.position.set(3, 4, 5);
+  const rim = new THREE.PointLight(0x22c55e, 1.5, 16); rim.position.set(-3, -1, 3);
+  scene.add(amb, key, rim);
+  const group = new THREE.Group(); scene.add(group);
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xf5b727, metalness: 0.85, roughness: 0.22 });
+  const emeraldMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, metalness: 0.55, roughness: 0.28 });
+  const coin = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.22, 48), goldMat);
+  coin.rotation.x = Math.PI / 2; group.add(coin);
+  const innerDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.86, 0.25, 36), emeraldMat);
+  innerDisc.rotation.x = Math.PI / 2; group.add(innerDisc);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.58, 0.045, 16, 64), goldMat);
+  ring.rotation.x = 0.55; ring.rotation.y = 0.35; group.add(ring);
+  const gemGeo = new THREE.OctahedronGeometry(0.18, 0);
+  const gems = Array.from({ length: 4 }, (_, i) => {
+    const g = new THREE.Mesh(gemGeo, i % 2 === 0 ? goldMat : emeraldMat);
+    scene.add(g); return { mesh: g, angle: (i * Math.PI) / 2 };
+  });
+  const resize = () => {
+    const w = parent.clientWidth || 300, h = parent.clientHeight || 200;
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  };
+  resize();
+  window.addEventListener('resize', resize, { once: false });
+  const animate = t => {
+    if (document.hidden) { heroRaf = requestAnimationFrame(animate); return; }
+    const s = t * 0.001;
+    group.rotation.y = s * 0.65;
+    group.rotation.x = Math.sin(s * 0.8) * 0.14;
+    group.position.y = Math.sin(s * 1.4) * 0.12;
+    ring.rotation.z = -s * 0.45;
+    gems.forEach((g, idx) => {
+      const a = g.angle + s * 0.9;
+      g.mesh.position.set(Math.cos(a) * 1.85, Math.sin(a * 1.5 + idx) * 0.45, Math.sin(a) * 1.1);
+      g.mesh.rotation.y = s * 2;
+    });
+    renderer.render(scene, camera);
+    heroRaf = requestAnimationFrame(animate);
+  };
+  heroRaf = requestAnimationFrame(animate);
 }
-function stopBanner() { clearInterval(bannerTimer); bannerTimer = null; }
+function stopHero3D() {
+  if (heroRaf) { cancelAnimationFrame(heroRaf); heroRaf = null; }
+}
+function celebrate(big) {
+  if (typeof confetti !== 'function' || document.hidden) return;
+  confetti({ particleCount: big ? 130 : 60, spread: big ? 80 : 55, origin: { y: 0.65 },
+    colors: ['#fde047', '#f5b727', '#22c55e', '#ffffff'] });
+}
+function paintHeroStats() {
+  const ledger = (me && me.ledger) || [];
+  const wins = ledger.filter(l => (l.type.endsWith('_win') || l.type === 'win' || l.type === 'league_prize') && l.amount > 0);
+  const played = ledger.filter(l => l.type === 'casino_stake' || l.type === 'stake' || l.type === 'league_entry').length;
+  const best = wins.reduce((a, l) => Math.max(a, l.amount), 0);
+  if ($('statRounds')) $('statRounds').textContent = fmt(played);
+  if ($('statWins')) $('statWins').textContent = fmt(wins.length);
+  if ($('statBest')) $('statBest').textContent = fmt(best);
+}
 
 /* ============================ SETTINGS / SHEETS ============================ */
 $('setSound').checked = soundOn; $('setHaptic').checked = hapticOn;
@@ -437,7 +498,7 @@ const GAMES_UI = {
     ${stakeRow()}
     <div class="w-full max-w-xs space-y-2">
       <div class="flex justify-between text-xs font-bold"><span>Target</span><b id="dTargetV">50</b></div>
-      <input id="dTarget" type="range" min="2" max="98" value="50" class="w-full accent-lime-500">
+      <input id="dTarget" type="range" min="2" max="98" value="50" class="w-full range-gold">
       <div class="grid grid-cols-2 gap-2">
         <button id="dUnder" class="py-3 rounded-xl gr-green-btn text-xs font-black">Roll Under (<b id="dCU">50%</b>)</button>
         <button id="dOver" class="py-3 rounded-xl gr-play text-xs font-black">Roll Over (<b id="dCO">49%</b>)</button>
@@ -445,12 +506,17 @@ const GAMES_UI = {
     </div>
     <div id="gsMsg" class="text-sm font-black h-5"></div>`),
   slots: () => wrap(`
-    <div class="flex gap-2 bg-[#08150d] border-2 border-grgold/50 rounded-2xl p-4">
-      ${[0, 1, 2].map(i => `<div class="w-20 h-24 rounded-xl bg-[#041009] border border-emerald-800 flex items-center justify-center overflow-hidden"><div id="reel${i}" class="text-4xl">🍒</div></div>`).join('')}
+    <div class="flex gap-2.5">${[0, 1, 2].map(i => `<div class="reel-window w-20 h-24 sm:w-24 sm:h-28 rounded-2xl flex items-center justify-center overflow-hidden"><div id="reel${i}" class="text-4xl sm:text-5xl select-none">🍒</div></div>`).join('')}</div>
+    <div class="flex flex-wrap justify-center gap-1.5 text-[10px] font-bold text-emerald-200/75 max-w-xs">
+      <span class="px-2 py-0.5 rounded-full bg-white/5 border border-white/10">⭐ ×80</span>
+      <span class="px-2 py-0.5 rounded-full bg-white/5 border border-white/10">7️⃣ ×40</span>
+      <span class="px-2 py-0.5 rounded-full bg-white/5 border border-white/10">💎 ×20</span>
+      <span class="px-2 py-0.5 rounded-full bg-white/5 border border-white/10">🔔 ×10</span>
+      <span class="px-2 py-0.5 rounded-full bg-white/5 border border-white/10">🍋/🍒 ×6</span>
+      <span class="px-2 py-0.5 rounded-full bg-amber-400/10 border border-amber-400/25 text-amber-300">Pair 🍒/🔔 ×2</span>
     </div>
     ${stakeRow()}
-    <button id="spinBtn" class="px-8 py-3.5 rounded-xl gr-play text-sm font-black">SPIN</button>
-    <div class="text-[10px] text-emerald-200/50 text-center">⭐×80 · 7️⃣×40 · 💎×20 · 🔔×10 · 🍋/🍒×6 · pairs 🍒🔔×2</div>
+    <button id="spinBtn" class="w-full max-w-xs py-3.5 rounded-2xl gr-play text-sm font-black tracking-wide">SPIN REELS</button>
     <div id="gsMsg" class="text-sm font-black h-5"></div>`),
   roulette: () => wrap(`
     <div class="relative w-56 h-56">
@@ -522,6 +588,10 @@ const GAMES_UI = {
   crash: () => wrap(`
     <div class="text-7xl" id="cRocket">🚀</div>
     <div class="text-6xl font-black rocket-glow tabular-nums" id="cMult">1.00×</div>
+    <div class="w-full max-w-xs space-y-1.5">
+      <div class="flex justify-between text-[11px] font-bold"><span class="text-emerald-200/70">Auto cashout</span><b id="cAutoV" class="text-grgold tabular-nums">2.00×</b></div>
+      <input id="cAuto" type="range" min="1.2" max="10" step="0.1" value="2" class="w-full range-gold">
+    </div>
     ${stakeRow()}
     <button id="cGo" class="px-10 py-3.5 rounded-xl gr-play text-sm font-black">LAUNCH</button>
     <button id="cCash" class="px-10 py-3.5 rounded-xl gr-green-btn text-sm font-black" hidden>CASH OUT</button>
