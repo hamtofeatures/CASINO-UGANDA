@@ -2,7 +2,7 @@ services:
   app:
     build: .
     env_file: .env
-    environment: { HOST: 0.0.0.0, DATA_DIR: /app/data }
+    environment: { HOST: 0.0.0.0, DATA_DIR: /app/data, TRUST_PROXY: 1 }
     volumes: [ "arena-data:/app/data" ]
     restart: unless-stopped
   web:

@@ -217,12 +217,22 @@ async function registerAccount(b) {
   need(validName(name), 'Name must be 2 to 40 characters (letters, numbers, spaces, _ . -)');
   const pw = String(b.password || '');
   need(pw.length >= 8 && pw.length <= 128, 'Password needs 8 to 128 characters');
+  // Optional but validated date of birth: the 18+ check and the admin
+  // verification queue both need real age data.
+  let dob = null;
+  if (b.dob) {
+    need(typeof b.dob === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.dob), 'Date of birth must be YYYY-MM-DD');
+    const d = new Date(b.dob + 'T00:00:00Z');
+    const age = (Date.now() - d.getTime()) / (365.25 * 24 * 3600e3);
+    need(!isNaN(d.getTime()) && age >= 18 && age < 120, 'You must be 18 or older to register');
+    dob = b.dob;
+  }
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = await hashPw(pw, salt);
   db.exec('BEGIN IMMEDIATE');
   try {
     need(!get('SELECT 1 FROM users WHERE LOWER(phone)=?', name), 'Name already registered');
-    const id = run('INSERT INTO users(phone,salt,hash,dob) VALUES(?,?,?,?)', name, salt, hash, null).lastInsertRowid;
+    const id = run('INSERT INTO users(phone,salt,hash,dob) VALUES(?,?,?,?)', name, salt, hash, dob).lastInsertRowid;
     if (SIGNUP_BONUS) post(id, SIGNUP_BONUS, 'bonus', `signup:${id}`);
     if (!LIVE) { post(id, 50000, 'demo_credit', `welcome:${id}`); run('UPDATE users SET verified=1 WHERE id=?', id); }
     const out = login(id);
@@ -232,15 +242,17 @@ async function registerAccount(b) {
 }
 async function loginAccount(b, ip) {
   const name = normName(b.name || b.phone);
-  // 10 bad attempts per account per visitor IP (one attacker cannot lock a victim
-  // out from their own device), plus a 30-per-account hard cap against brute force.
-  throttle(`login:${name}:${ip}`, 10);
-  throttle(`login:${name}`, 30);
   const u = get('SELECT * FROM users WHERE LOWER(phone)=?', name);
   // A dummy hash on unknown names keeps the response time level.
   const ok = u ? await pwOk(String(b.password || ''), u.salt, u.hash)
     : await hashPw(String(b.password || ''), '00').then(() => false);
-  need(ok, 'Wrong name or password', 401);
+  // Lockout counters only count FAILURES: a shared IP (office, café) can log
+  // in all day, while wrong-password attempts build toward the caps.
+  if (!ok) {
+    throttle(`loginfail:${name}:${ip}`, 10); // one attacker cannot lock a victim out from their own device
+    throttle(`loginfail:${name}`, 30); // hard per-account cap against brute force
+    need(false, 'Wrong name or password', 401);
+  }
   db.exec('BEGIN IMMEDIATE');
   try { const out = login(u.id); db.exec('COMMIT'); return out; }
   catch (e) { db.exec('ROLLBACK'); throw e; }
@@ -604,10 +616,15 @@ const server = http.createServer((req, res) => {
     let status = 200, out;
     try {
       const raw = Buffer.concat(chunks).toString('utf8');
-      const route = `${req.method} ${path}`;
       const body = raw ? JSON.parse(raw) : {};
-      throttle(`all:${ip}`, 1000);
-      if (route === 'POST /register' || route === 'POST /login') throttle(`auth:${ip}`, 30);
+      // GET handlers read their arguments from the query string.
+      if (req.method === 'GET') for (const [k, v] of new URL(req.url, 'http://localhost').searchParams) body[k] = v;
+      // Per-IP budget for everything EXCEPT in-game polling: the crash client
+      // polls status every ~450ms, so counting it here would lock a player out
+      // (and cost them their stake) after ~8 minutes of play.
+      const route = `${req.method} ${path}`;
+      if (route !== 'POST /play/crash/status') throttle(`all:${ip}`, 1000);
+      if (route === 'POST /register' || route === 'POST /login') throttle(`auth:${ip}`, 100);
       if (route === 'POST /register' || route === 'POST /login') { // hashing awaits run before any transaction opens
         out = route === 'POST /register' ? await registerAccount(body) : await loginAccount(body, ip);
         res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -666,7 +683,9 @@ const server = http.createServer((req, res) => {
       db.exec('BEGIN IMMEDIATE');
       inRequestTx = true;
       try {
-        if (req.method === 'POST' && path.startsWith('/play/')) {
+        // Closing a game must only block NEW rounds — not strand a player who
+        // is mid-round (crash cashout, poker draw, blackjack action).
+        if (req.method === 'POST' && /^\/play\/[a-z0-9]+$/.test(path)) {
           needGameOpen(path.split('/')[2]);
         }
         out = await handler(body, user, ip);
@@ -734,9 +753,15 @@ function backup() {
   }
   fs.writeFileSync(`${dir}/${fname}`, out);
   if (process.env.R2_ENDPOINT && process.env.R2_BUCKET_NAME) { // off-site copy, best-effort
-    r2Put(`${LIVE ? 'live' : 'demo'}/${fname}`, out)
-      .then(() => console.log(`[backup] uploaded ${fname} to R2`))
-      .catch(e => console.warn('[backup] R2 upload failed:', e.message));
+    if (!BACKUP_KEY) {
+      // Never ship an unencrypted database (password hashes, sessions,
+      // payments) off-site — skip and tell the operator why.
+      console.error('[backup] R2 upload SKIPPED — set AGRO_BACKUP_KEY so backups are encrypted before upload');
+    } else {
+      r2Put(`${LIVE ? 'live' : 'demo'}/${fname}`, out)
+        .then(() => console.log(`[backup] uploaded ${fname} to R2`))
+        .catch(e => console.warn('[backup] R2 upload failed:', e.message));
+    }
   }
   const files = fs.readdirSync(dir).filter(f => f.endsWith('.db') || f.endsWith('.db.enc')).sort().reverse();
   for (const f of files.slice(28)) fs.unlinkSync(`${dir}/${f}`); // keep the newest 28
@@ -744,3 +769,21 @@ function backup() {
 backup();
 setInterval(backup, 6 * 3600000).unref();
 setInterval(() => { try { sweepLeagues(); } catch {} }, 60000).unref(); // settle expired weeks, refund dead leagues
+// Match sweeper: stakes must never lock forever. Waiting matches expire and
+// refund after 48h; stalled played matches settle as a draw (both refunded).
+setInterval(() => {
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    for (const m of all("SELECT * FROM matches WHERE status='open' AND created>0 AND created<?", Date.now() - 48 * 3600e3)) {
+      if (run("UPDATE matches SET status='cancelled' WHERE id=? AND status='open'", m.id).changes)
+        post(m.p1, m.stake, 'refund', `match_refund:${m.id}:${m.p1}`);
+    }
+    for (const m of all("SELECT * FROM matches WHERE status='playing' AND created>0 AND created<?", Date.now() - 30 * 60e3)) {
+      if (run("UPDATE matches SET status='settled', winner=NULL WHERE id=? AND status='playing'", m.id).changes) {
+        post(m.p1, m.stake, 'refund', `match_draw:${m.id}:${m.p1}`);
+        if (m.p2) post(m.p2, m.stake, 'refund', `match_draw:${m.id}:${m.p2}`);
+      }
+    }
+    db.exec('COMMIT');
+  } catch (e) { try { db.exec('ROLLBACK'); } catch {} console.warn('[matches] sweep failed:', e.message); }
+}, 60000).unref();

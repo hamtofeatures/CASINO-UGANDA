@@ -103,6 +103,9 @@ test('casino: instant games settle on the server with correct accounting', async
   assert.ok(dice.roll >= 0 && dice.roll <= 99);
   assert.equal(typeof dice.balance, 'number');
   assert.equal(dice.balance, me0.balance - 1000 + dice.payout);
+  if (dice.won) assert.ok(dice.payout >= 1000, 'a winning bet must never pay below the stake'); // rake hits profit only
+  assert.equal((await c('/play/keno', { stake: 1000, picks: [1, 1] }, a)).error, 'Numbers must be distinct, 1 to 40');
+  assert.equal((await c('/play/roulette', { stake: 1000, bet: { kind: 'dozen', n: 9 } }, a)).error, 'Dozen 1-3');
   assert.equal((await c('/play/lotto', { stake: 1000, picks: [1, 1, 2, 3, 4] }, a)).error, 'Numbers must be distinct, 1 to 36');
   assert.equal((await c('/play/keno', { stake: 1000, picks: [] }, a)).error, 'Pick 1 to 10 numbers');
   assert.equal((await c('/play/dice', { stake: 99999999, target: 50, dir: 'under' }, a)).error, 'Amount must be UGX 1,000 to 5,000,000');
@@ -119,7 +122,7 @@ test('casino: blackjack deal, stand and double-stake accounting', async t => {
   const c = await start(t, 3606, { REAL_MONEY: '0' }), a = await user(c, 6);
   const dealt = await c('/play/blackjack', { stake: 1000 }, a);
   assert.ok(dealt.id);
-  if (dealt.outcome === 'blackjack') assert.equal(dealt.payout, 2250); // 2.5x less the 10% platform rake
+  if (dealt.outcome === 'blackjack') assert.equal(dealt.payout, 2350); // 2.5x gross minus 10% of the 1.5x profit
   else {
     const stood = await c('/play/blackjack/action', { id: dealt.id, action: 'stand' }, a);
     assert.ok(['win', 'push', 'lose'].includes(stood.outcome));

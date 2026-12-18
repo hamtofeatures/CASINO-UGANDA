@@ -41,8 +41,13 @@ module.exports = ({ db, post, need, money, balance, canPlay }) => {
     post(u.id, -s, 'casino_stake', crypto.randomUUID());
     return s;
   };
-  const win = (u, game, amt) => {
-    const net = amt > 0 ? Math.min(Math.floor(amt * (1 - RAKE)), CAP) : 0;
+  const win = (u, game, amt, stake = 0) => {
+    // The platform charge applies to the PROFIT of a winning round only —
+    // never to the returned stake, so a winning bet can never pay out below
+    // the stake itself. Solo rounds, matches and leagues apply the same rake
+    // in their own settlement paths. Set PLATFORM_RAKE_PCT=0 to disable.
+    const profit = Math.max(0, amt - stake);
+    const net = amt > 0 ? Math.min(amt - Math.floor(profit * RAKE), CAP) : 0;
     if (net > 0) post(u.id, net, `${game}_win`, crypto.randomUUID());
     // The routes spread this last, so every response reports the charged payout.
     return { payout: net, balance: balance(u.id) };
@@ -75,7 +80,7 @@ module.exports = ({ db, post, need, money, balance, canPlay }) => {
       const stake = bet(u, b.stake);
       const roll = ri(100), won = b.dir === 'over' ? roll > b.target : roll < b.target;
       const payout = won ? Math.floor(stake * 99 / chance) : 0;
-      return { roll, won, payout, ...win(u, 'dice', payout) };
+      return { roll, won, payout, ...win(u, 'dice', payout, stake) };
     },
 
     'POST /play/slots': (b, u) => { // 3 weighted reels, ~92% RTP
@@ -91,13 +96,16 @@ module.exports = ({ db, post, need, money, balance, canPlay }) => {
         if (s) { mult = PAIR[s]; line = 'Pair!'; }
       }
       const payout = Math.min(Math.floor(stake * mult), CAP);
-      return { reels, line, payout, ...win(u, 'slots', payout) };
+      return { reels, line, payout, ...win(u, 'slots', payout, stake) };
     },
 
     'POST /play/roulette': (b, u) => { // European single-zero wheel
       const RED = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36];
       const kind = b.bet && b.bet.kind;
       need(['straight', 'red', 'black', 'odd', 'even', 'low', 'high', 'dozen'].includes(kind), 'Unknown bet');
+      // Validate the bet BEFORE the ball lands: a bad dozen can never be
+      // charged and then lost on a zero.
+      if (kind === 'dozen') need([1, 2, 3].includes(b.bet.n), 'Dozen 1-3');
       const pocket = ri(37);
       const isRed = RED.includes(pocket);
       let mult = 0;
@@ -109,11 +117,11 @@ module.exports = ({ db, post, need, money, balance, canPlay }) => {
         if (kind === 'even') mult = pocket % 2 ? 0 : 2;
         if (kind === 'low') mult = pocket <= 18 ? 2 : 0;
         if (kind === 'high') mult = pocket >= 19 ? 2 : 0;
-        if (kind === 'dozen') { need([1, 2, 3].includes(b.bet.n), 'Dozen 1-3'); mult = Math.ceil(pocket / 12) === b.bet.n ? 3 : 0; }
+        if (kind === 'dozen') mult = Math.ceil(pocket / 12) === b.bet.n ? 3 : 0;
       }
       const stake = bet(u, b.stake);
       const payout = Math.min(stake * mult, CAP);
-      return { pocket, isRed, payout, ...win(u, 'roulette', payout) };
+      return { pocket, isRed, payout, ...win(u, 'roulette', payout, stake) };
     },
 
     'POST /play/lotto': (b, u) => { // pick 5 of 36, house draws 5; ~83% RTP, wins capped
@@ -125,14 +133,16 @@ module.exports = ({ db, post, need, money, balance, canPlay }) => {
       const matches = picks.filter(n => drawn.includes(n)).length;
       const TBL = { 5: 100000, 4: 500, 3: 10, 2: 2 };
       const payout = Math.min(Math.floor(stake * (TBL[matches] || 0)), CAP);
-      return { drawn, matches, payout, ...win(u, 'lotto', payout) };
+      return { drawn, matches, payout, ...win(u, 'lotto', payout, stake) };
     },
 
     'POST /play/keno': (b, u) => { // pick 1-10 of 40, house draws 10; ~80-95% RTP
       need(Array.isArray(b.picks) && b.picks.length >= 1 && b.picks.length <= 10, 'Pick 1 to 10 numbers');
-      const picks = [...new Set(b.picks)];
+      // Duplicates must be rejected, not silently deduplicated into a smaller bet.
+      need(new Set(b.picks).size === b.picks.length, 'Numbers must be distinct, 1 to 40');
+      const picks = b.picks;
       const n = picks.length;
-      need(picks.length === n && picks.every(x => Number.isInteger(x) && x >= 1 && x <= 40), 'Numbers must be distinct, 1 to 40');
+      need(picks.every(x => Number.isInteger(x) && x >= 1 && x <= 40), 'Numbers must be distinct, 1 to 40');
       const TBL = {
         1: { 1: 3.8 }, 2: { 2: 14 }, 3: { 3: 42, 2: 2 }, 4: { 4: 130, 3: 8, 2: 1 },
         5: { 5: 800, 4: 15, 3: 2, 2: 1 }, 6: { 6: 2800, 5: 150, 4: 7, 3: 2 },
@@ -143,7 +153,7 @@ module.exports = ({ db, post, need, money, balance, canPlay }) => {
       const drawn = sample(40, 10);
       const matches = picks.filter(x => drawn.includes(x)).length;
       const payout = Math.min(Math.floor(stake * (TBL[n][matches] || 0)), CAP);
-      return { drawn, matches, payout, ...win(u, 'keno', payout) };
+      return { drawn, matches, payout, ...win(u, 'keno', payout, stake) };
     },
 
     'POST /play/numbers': (b, u) => { // local lucky-digit game: exact digit 8.5x, or odd/even coin flip 1.95x
@@ -152,13 +162,13 @@ module.exports = ({ db, post, need, money, balance, canPlay }) => {
         need(Number.isInteger(b.pick) && b.pick >= 0 && b.pick <= 9, 'Pick a digit 0-9');
         const drawn = ri(10), won = drawn === b.pick;
         const payout = won ? Math.floor(stake * 8.5) : 0;
-        return { drawn, won, payout, ...win(u, 'numbers', payout) };
+        return { drawn, won, payout, ...win(u, 'numbers', payout, stake) };
       }
       need(b.mode === 'oddEven' && ['odd', 'even'].includes(b.pick), 'Pick odd or even');
       const drawn = ri(10) + 1; // 1..10, five of each
       const won = (drawn % 2 === 1) === (b.pick === 'odd');
       const payout = won ? Math.floor(stake * 1.95) : 0;
-      return { drawn, won, payout, ...win(u, 'numbers', payout) };
+      return { drawn, won, payout, ...win(u, 'numbers', payout, stake) };
     },
 
     'POST /play/poker': (b, u) => { // Jacks-or-Better 5-card draw; deal
@@ -179,7 +189,7 @@ module.exports = ({ db, post, need, money, balance, canPlay }) => {
       const mult = pokerMult(cards);
       const payout = Math.min(Math.floor(r.stake * mult), CAP);
       settle({ ...r, state: { deck: r.state.deck, cards, hold } }, 'settled');
-      return { cards: cards.map(cardName), hand: pokerName(mult), payout, ...win(u, 'poker', payout) };
+      return { cards: cards.map(cardName), hand: pokerName(mult), payout, ...win(u, 'poker', payout, r.stake) };
     },
 
     'POST /play/blackjack': (b, u) => { // deal; dealer peeks for blackjack
@@ -197,7 +207,7 @@ module.exports = ({ db, post, need, money, balance, canPlay }) => {
       const id = round(u, 'blackjack', stake, { ...state, outcome }, status);
       // When the round ended immediately (natural/push/dealer blackjack) the
       // dealer's full hand is revealed — not just the up-card.
-      return { id, cards: cards.map(cardName), dealerUp: cardName(dealer[0]), ...(outcome ? { dealer: dealer.map(cardName) } : {}), outcome, payout, ...win(u, 'blackjack', payout) };
+      return { id, cards: cards.map(cardName), dealerUp: cardName(dealer[0]), ...(outcome ? { dealer: dealer.map(cardName) } : {}), outcome, payout, ...win(u, 'blackjack', payout, stake) };
     },
     'POST /play/blackjack/action': (b, u) => { // hit | stand | double
       const r = load(u, b.id, 'blackjack');
@@ -230,10 +240,12 @@ module.exports = ({ db, post, need, money, balance, canPlay }) => {
       else outcome = 'lose';
       payout = Math.min(Math.floor(payout), CAP);
       st('settled');
-      return { cards: s.cards.map(cardName), dealer: s.dealer.map(cardName), outcome, payout, ...win(u, 'blackjack', payout) };
+      return { cards: s.cards.map(cardName), dealer: s.dealer.map(cardName), outcome, payout, ...win(u, 'blackjack', payout, s.doubled ? r.stake * 2 : r.stake) };
     },
 
     'POST /play/crash': (b, u) => { // multiplier grows e^(0.25·t); house edge via the 1% instant bust
+      // keep the rounds table small: drop finished rounds older than a day on each crash start
+      db.exec("DELETE FROM casino_rounds WHERE status!='live' AND at < datetime('now','-1 day')");
       const swept = sweep(u);
       need(!swept, `Previous rocket busted at ${swept ? swept.cp : ''}x — new round required`, 409);
       need(!get("SELECT id FROM casino_rounds WHERE user=? AND game='crash' AND status='live'", u.id), 'A rocket is already in flight — cash out first', 409);
@@ -263,12 +275,10 @@ module.exports = ({ db, post, need, money, balance, canPlay }) => {
       const mult = Math.min(Math.exp(0.25 * (now - r.state.start) / 1000), r.state.cp);
       const payout = Math.min(Math.floor(r.stake * mult), CAP);
       settle({ ...r, state: { ...r.state, cashed: mult } }, 'cashed');
-      return { busted: false, mult: Math.round(mult * 100) / 100, payout, ...win(u, 'crash', payout) };
+      return { busted: false, mult: Math.round(mult * 100) / 100, payout, ...win(u, 'crash', payout, r.stake) };
     },
   };
 
-  // keep the rounds table small: drop finished rounds older than a day on each crash start
-  db.exec("DELETE FROM casino_rounds WHERE status!='live' AND at < datetime('now','-1 day')");
   return { routes };
 };
 
