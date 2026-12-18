@@ -142,6 +142,7 @@ const duelCard = g => {
     <button class="w-4/5 py-2.5 rounded-xl ${closed ? 'bg-slate-800 text-slate-400' : 'gr-play'} text-xs font-black" onclick="openGame('${g.id}')">${closed ? 'Closed' : t('play') + ' ▸'}</button>
   </div>`;
 };
+let shelfList = [], shelfIdx = 0;
 function renderTiles() {
   const shelf = $('gamesShelf');
   if (!shelf) return;
@@ -149,6 +150,8 @@ function renderTiles() {
   const list = CATALOG.filter(g =>
     (filterCat === 'all' || g.cat === filterCat) &&
     (!q || g.name.toLowerCase().includes(q) || g.blurb.toLowerCase().includes(q)));
+  shelfList = list;
+  shelfIdx = 0;
   shelf.innerHTML = list.map(duelCard).join('') || '<div class="duel-card"><p class="text-sm text-emerald-200/60">No games match.</p></div>';
   $('gamesDots').innerHTML = list.map((_, i) =>
     `<button type="button" aria-label="Show game ${i + 1}" data-dot="${i}" class="h-1.5 rounded-full transition-all ${i === 0 ? 'w-5 bg-grgold' : 'w-1.5 bg-emerald-500/35'}"></button>`).join('');
@@ -163,10 +166,19 @@ function syncDots() {
   const shelf = $('gamesShelf');
   if (!shelf || !shelf.children.length) return;
   const idx = Math.min(shelf.children.length - 1, Math.max(0, Math.round(shelf.scrollLeft / shelfStep())));
+  shelfIdx = idx;
   $('gamesDots').querySelectorAll('[data-dot]').forEach((b, i) => {
     b.className = 'h-1.5 rounded-full transition-all ' + (i === idx ? 'w-5 bg-grgold' : 'w-1.5 bg-emerald-500/35');
   });
+  const g = shelfList[idx];
+  if (g && $('gamesDockHint')) $('gamesDockHint').textContent = `Tap to launch ${g.name}`;
 }
+$('gamesDock').addEventListener('click', () => {
+  const g = shelfList[shelfIdx];
+  if (!g) return;
+  buzz(14); sfx.tap();
+  openGame(g.id);
+});
 $('gamesShelf').addEventListener('scroll', () => requestAnimationFrame(syncDots), { passive: true });
 $('gamesDots').addEventListener('click', e => {
   const b = e.target.closest('[data-dot]');
@@ -193,7 +205,11 @@ function openView(route, push = true) {
     const on = b.dataset.v === view;
     b.classList.toggle('text-grgold', on); b.classList.toggle('bg-[#0a1f14]', on);
   });
-  if (view === 'games') { if ($('gameSearch')) $('gameSearch').value = ''; filterCat = param || 'all'; syncCatChips(); renderTiles(); loadGameFlags(); }
+  if (view === 'games') {
+    if ($('gameSearch')) $('gameSearch').value = '';
+    filterCat = param || 'all'; syncCatChips(); renderTiles(); loadGameFlags();
+    if ($('gamesPrompt')) $('gamesPrompt').textContent = SUB_TITLES.games[filterCat] || SUB_TITLES.games.all;
+  }
   if (view === 'wallet' || view === 'deposit' || view === 'withdraw') { paintCashierState(); paintGr(); if (!grCfg) loadGr(); if (view === 'wallet') refreshHistory(); }
   if (view === 'leagues') { refreshLeagues(); refreshQuickMatch(); }
   if (view === 'rewards') paintRewardsAndVip();
@@ -866,20 +882,16 @@ let deckIdx = 0, deckLaunching = false, deckRelayout = () => {};
 function buildDeckCards() {
   const vp = $('deckViewport');
   if (!vp) return;
-  vp.innerHTML = DECK_CARDS.map((c, i) => {
-    const closed = isGameClosed(c.id);
-    const note = closed && GAME_FLAGS[c.id] && GAME_FLAGS[c.id].note ? GAME_FLAGS[c.id].note : c.sub;
-    return `
-    <div class="deck-card${closed ? ' is-closed' : ''}" data-di="${i}" data-theme="${c.theme}">
-      <span class="px-2 py-1 rounded-full ${closed ? 'bg-red-950/90 border border-red-700/70 text-red-300' : 'bg-amber-400/15 border border-amber-300/40 text-amber-200'} text-[9px] font-black tracking-[0.08em] uppercase">${closed ? 'Closed' : esc(c.badge)}</span>
-      <div class="deck-icon-stage">${c.icon}</div>
-      <div class="text-center px-1">
-        <div class="text-base font-black text-white leading-tight">${esc(c.title)}</div>
-        <div class="text-[10px] text-emerald-100/75 mt-1 leading-snug">${esc(note)}</div>
+  vp.innerHTML = DECK_CARDS.map((c, i) => `
+    <div class="deck-card" data-di="${i}" data-theme="${c.theme}">
+      <span class="px-2 py-0.5 rounded-full bg-black/40 border border-amber-300/30 text-[8px] font-black tracking-widest text-amber-200">${esc(c.badge)}</span>
+      <div class="text-5xl drop-shadow">${c.icon}</div>
+      <div class="text-center">
+        <div class="text-sm font-black text-white leading-tight">${esc(c.title)}</div>
+        <div class="text-[9px] text-emerald-100/75 mt-0.5">${esc(c.sub)}</div>
       </div>
-      <div class="w-full py-2 rounded-xl ${closed ? 'bg-slate-800 text-slate-400' : 'gr-play'} text-xs font-black text-center">${closed ? 'Closed' : t('play') + ' ▸'}</div>
-    </div>`;
-  }).join('');
+      <div class="w-full py-1.5 rounded-xl gr-play text-[10px] font-black text-center">Play ▸</div>
+    </div>`).join('');
 }
 function initDeck() {
   const vp = $('deckViewport'), dots = $('deckDots'), drop = $('deckDrop'), dropTxt = $('deckDropText');
@@ -888,7 +900,6 @@ function initDeck() {
   buildDeckCards();
   dots.innerHTML = DECK_CARDS.map((_, i) => `<button type="button" aria-label="Show card ${i + 1}" class="h-1.5 rounded-full transition-all" data-dot="${i}"></button>`).join('');
   dots.querySelectorAll('[data-dot]').forEach(b => b.onclick = () => { if (!deckLaunching) { deckIdx = +b.dataset.dot; buzz(6); sfx.tap(); layoutDeck(); } });
-  drop.onclick = () => { if (!deckLaunching) launchDeckCard(deckIdx); };
 
   function layoutDeck(dx = 0, dy = 0, dragging = false) {
     const cards = [...vp.querySelectorAll('.deck-card')];
@@ -907,7 +918,7 @@ function initDeck() {
         return;
       }
       el.style.pointerEvents = isCenter ? 'auto' : 'none';
-      const shiftX = isCenter ? dx * 0.85 : off * 116 + dx * 0.28;
+      const shiftX = isCenter ? dx * 0.85 : off * 108 + dx * 0.28;
       const shiftY = isCenter ? Math.max(-18, Math.min(110, dy)) : Math.abs(off) * 14;
       const rotY = isCenter ? Math.max(-22, Math.min(22, -dx * 0.14)) : off * -22;
       const rotZ = isCenter ? Math.max(-8, Math.min(8, dx * 0.04)) : off * 8;
@@ -958,7 +969,7 @@ function initDeck() {
       if (nowArmed !== armed) {
         armed = nowArmed;
         drop.classList.toggle('is-armed', armed);
-        dropTxt.textContent = armed ? 'Release to launch!' : 'Drag the card down to play · or tap to launch';
+        dropTxt.textContent = armed ? 'Release to launch!' : '↓ Drag card down to play · or tap center card';
         if (armed) buzz(10);
       }
     } else if (axis === 'x') {
@@ -970,7 +981,7 @@ function initDeck() {
     active = false;
     const dx = e.clientX - sx, dy = e.clientY - sy;
     drop.classList.remove('is-armed');
-    dropTxt.textContent = 'Drag the card down to play · or tap to launch';
+    dropTxt.textContent = '↓ Drag card down to play · or tap center card';
     if (axis === 'y' && dy >= 62) { launchDeckCard(deckIdx); return; }
     if (axis === 'x' && Math.abs(dx) > 42) {
       deckIdx = (deckIdx + (dx < 0 ? 1 : DECK_CARDS.length - 1)) % DECK_CARDS.length;
@@ -982,7 +993,7 @@ function initDeck() {
     if (!moved || (Math.abs(dx) < 12 && Math.abs(dy) < 12)) launchDeckCard(deckIdx);
   };
   vp.addEventListener('pointerup', endDrag);
-  vp.addEventListener('pointercancel', () => { active = false; drop.classList.remove('is-armed'); dropTxt.textContent = 'Drag the card down to play · or tap to launch'; layoutDeck(); });
+  vp.addEventListener('pointercancel', () => { active = false; drop.classList.remove('is-armed'); dropTxt.textContent = '↓ Drag card down to play · or tap center card'; layoutDeck(); });
 
   layoutDeck();
   deckRelayout = layoutDeck;
