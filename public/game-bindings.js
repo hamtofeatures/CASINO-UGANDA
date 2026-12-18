@@ -434,6 +434,7 @@ function authTab(m) {
   $('tabLogin').className = `flex-1 py-1.5 rounded-full text-xs font-extrabold ${m === 'login' ? 'gr-play' : 'text-emerald-200/70'}`;
   $('tabReg').className = `flex-1 py-1.5 rounded-full text-xs font-extrabold ${m === 'reg' ? 'gr-play' : 'text-emerald-200/70'}`;
   $('regExtra').hidden = m !== 'reg';
+  if ($('dob') && !$('dob').max) $('dob').max = new Date().toISOString().slice(0, 10);
   $('btnAuth').textContent = m === 'login' ? 'Log in' : 'Create account';
   $('authErr').classList.add('hidden');
 }
@@ -445,6 +446,11 @@ $('btnAuth').onclick = async () => {
   if (name.length < 2 || name.length > 40) return err('Name must be 2 to 40 characters');
   if (pw.length < 8) return err('Password needs at least 8 characters');
   const body = { name, password: pw };
+  if (authMode === 'reg') {
+    const dob = $('dob') ? $('dob').value : '';
+    if (!dob) return err('Enter your date of birth — you must be 18 or older');
+    body.dob = dob;
+  }
   try {
     const d = await api(authMode === 'login' ? '/login' : '/register', body);
     token = d.token;

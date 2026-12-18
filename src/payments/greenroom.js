@@ -122,8 +122,11 @@ CREATE TABLE IF NOT EXISTS deposit_flags(asset TEXT PRIMARY KEY, enabled INT DEF
     fail(`${a} deposits are temporarily closed${r && r.note ? ': ' + r.note : ''}`, 403);
   };
 
+  // Net winnings for the withholding tax. Withdrawal escrow movements
+  // (gr_whold holds and gr_wrefund releases) are excluded on BOTH sides, so
+  // a rejected withdrawal can never inflate the taxable base.
   const netWinnings = u => Number(q(`SELECT COALESCE(SUM(amount),0) s FROM ledger WHERE user=? AND
-    (type='win' OR type LIKE '%\\_win' ESCAPE '\\' OR type IN ('stake','casino_stake','dice_stake','refund','gr_wrefund','league_entry','league_prize'))`).get(u).s);
+    (type='win' OR type LIKE '%\\_win' ESCAPE '\\' OR type IN ('stake','casino_stake','dice_stake','refund','league_entry','league_prize'))`).get(u).s);
   const taxedBase = u => Number(q("SELECT COALESCE(SUM(taxable),0) s FROM gr_withdrawals WHERE user=? AND status!='rejected'").get(u).s);
   const taxFor = (u, amount) => {
     if (!TAX_PCT) return { tax: 0, taxable: 0 };
