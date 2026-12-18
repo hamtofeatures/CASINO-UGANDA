@@ -342,8 +342,8 @@
       <button type="button" id="btn-logo" class="flex items-center gap-3 text-left shrink-0 cursor-pointer">
         <span class="gold-crest w-9 h-9 rounded-xl flex items-center justify-center font-black text-sm tracking-tight">UA</span>
         <span class="leading-tight">
-          <span class="block text-sm sm:text-base font-black tracking-wide text-white">UGANDA ARENA</span>
-          <span class="block text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-400">3D Games Lobby</span>
+          <span class="block text-sm sm:text-base font-black tracking-wide text-white">GREENROOM</span>
+          <span class="block text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-400">3D Skill Games Lobby</span>
         </span>
       </button>
 
@@ -585,7 +585,7 @@
     ];
 
     let me = null;                 // /me: { id, balance, verified, ... }
-    let token = sessionStorage.getItem('ua_token') || '';
+    let token = sessionStorage.getItem('gr_token') || '';
     let selectedStake = 1000;
     let selectedGameId = 'matatu';
     let activeFilter = 'all';
@@ -613,7 +613,7 @@
       return d;
     }
     function signOut() {
-      token = ''; me = null; sessionStorage.removeItem('ua_token');
+      token = ''; me = null; sessionStorage.removeItem('gr_token');
       document.getElementById('auth-gate').classList.remove('hidden');
       document.getElementById('header-credits').textContent = '— UGX';
     }
@@ -1976,7 +1976,7 @@
       try {
         const d = await api(authMode === 'login' ? '/login' : '/register', body);
         token = d.token;
-        sessionStorage.setItem('ua_token', token);
+        sessionStorage.setItem('gr_token', token);
         document.getElementById('auth-gate').classList.add('hidden');
         await loadMe();
         showToast(`Welcome, player #${me.id} — balance ${fmt(me.balance)} UGX`);

@@ -13,6 +13,7 @@ require('node:fs').mkdirSync(DATA, { recursive: true });
 const db = new DatabaseSync(`${DATA}/${LIVE ? 'arena-live.db' : 'arena-demo.db'}`);
 const fs = require('node:fs');
 const pages = { '/': 'index.html', '/practice.html': 'practice.html', '/showcase.html': 'showcase.html' };
+const JS = { '/app.js': 'app.js', '/game-bindings.js': 'game-bindings.js' };
 const tries = new Map();
 const LICENCE = process.env.LICENCE_NUMBER;
 if (LIVE && !LICENCE) throw new Error('Real-money mode (the default) needs LICENCE_NUMBER. Set it, or set REAL_MONEY=0 for demo credits');
@@ -193,6 +194,9 @@ const player = {
   },
 };
 
+// Instant & round-based casino games, settled by server-side crypto RNG.
+Object.assign(player, require('./casino')({ db, post, need, money, balance, canPlay }).routes);
+
 const admin = {
   'POST /admin/suspend': b => { exclude(b.user, b.days); run('DELETE FROM sessions WHERE user=?', b.user); return { ok: true }; },
   'GET /admin/audit': () => all('SELECT * FROM audit ORDER BY id DESC LIMIT 200'),
@@ -231,9 +235,10 @@ const server = http.createServer((req, res) => {
   if (LIVE && req.headers['x-forwarded-proto'] !== 'https') { res.writeHead(403); return res.end('HTTPS required'); }
   if (LIVE) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   const ip = LIVE ? String(req.headers['x-forwarded-for'] || '').split(',').pop().trim() : req.socket.remoteAddress;
-  if (req.method === 'GET' && pages[path]) {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    return res.end(fs.readFileSync(`${__dirname}/../public/${pages[path]}`));
+  if (req.method === 'GET' && (pages[path] || JS[path])) {
+    const file = pages[path] || JS[path];
+    res.writeHead(200, { 'Content-Type': pages[path] ? 'text/html; charset=utf-8' : 'text/javascript; charset=utf-8' });
+    return res.end(fs.readFileSync(`${__dirname}/../public/${file}`));
   }
   const chunks = [];
   let size = 0;
