@@ -48,12 +48,13 @@ CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, user INT, expires INT
 CREATE TABLE IF NOT EXISTS limits(user INT PRIMARY KEY, excluded_until INT DEFAULT 0, daily INT DEFAULT 500000);
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, action TEXT, detail TEXT, ip TEXT, at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS matches(id INTEGER PRIMARY KEY, game TEXT, stake INT, p1 INT, p2 INT, r1 INT, r2 INT, status TEXT DEFAULT 'open');
-CREATE TABLE IF NOT EXISTS leagues(id INTEGER PRIMARY KEY, tier INT, entry INT, size INT, status TEXT DEFAULT 'open', starts_at INT, ends_at INT, creator INT);
+CREATE TABLE IF NOT EXISTS leagues(id INTEGER PRIMARY KEY, tier INT, entry INT, size INT, status TEXT DEFAULT 'open', starts_at INT, ends_at INT, expires INT, creator INT);
 CREATE TABLE IF NOT EXISTS league_members(league_id INT, user INT, score INT DEFAULT 0, wins INT DEFAULT 0, losses INT DEFAULT 0, games INT DEFAULT 0, streak INT DEFAULT 0, fastest_ms INT, activity INT DEFAULT 0, PRIMARY KEY(league_id, user));
 `);
 
 try { db.exec('ALTER TABLE users ADD COLUMN tier INT DEFAULT 1'); } catch {}
 try { db.exec('ALTER TABLE matches ADD COLUMN created INT DEFAULT 0'); } catch {}
+try { db.exec('ALTER TABLE leagues ADD COLUMN expires INT'); } catch {}
 
 const get = (q, ...a) => db.prepare(q).get(...a);
 const all = (q, ...a) => db.prepare(q).all(...a);
@@ -86,22 +87,36 @@ const exclude = (u, days) => {
 };
 
 // GREENROOM's own crypto cashier: deposits, withdrawals, compliance and tax.
-const gr = require('./payments/greenroom')({ db, post, need, money, balance, canPlay, live: LIVE });
+const gr = require('./payments/greenroom')({ db, post, need, money, balance, canPlay, limits, live: LIVE });
 
 // League standings: score, then wins, then fastest win, then activity.
 const leagueRanks = id => all(
   `SELECT m.*, u.phone AS name FROM league_members m JOIN users u ON u.id=m.user
    WHERE m.league_id=? ORDER BY m.score DESC, m.wins DESC, COALESCE(m.fastest_ms, 9e15) ASC, m.games DESC, m.activity DESC`, id);
-function settleLeagues() { // pot = size * entry; 10% rake; top 3 split the rest 50/30/20
+function settleLeagues() { // pot = size * entry; 10% rake; the rest goes 50/30/20 to the top 3
   for (const l of all("SELECT * FROM leagues WHERE status='running' AND ends_at<=?", Date.now())) {
     const ranks = leagueRanks(l.id);
-    const prizes = [0.45, 0.27, 0.18].map(p => Math.floor(l.size * l.entry * 0.9 * p));
-    ranks.slice(0, 3).forEach((r, i) => { if (prizes[i] > 0) post(r.user, prizes[i], 'league_prize', `league_prize:${l.id}:${i + 1}`); });
+    const netPot = Math.floor(l.size * l.entry * 0.9);
+    const splits = l.size >= 3 ? [0.5, 0.3, 0.2] : l.size === 2 ? [0.7, 0.3] : [1];
+    const prizes = splits.map(p => Math.floor(netPot * p));
+    ranks.slice(0, prizes.length).forEach((r, i) => { if (prizes[i] > 0) post(r.user, prizes[i], 'league_prize', `league_prize:${l.id}:${i + 1}`); });
     const moves = l.size >= 6 ? 2 : 1;
     ranks.slice(0, moves).forEach(r => run('UPDATE users SET tier=MIN(tier+1,4) WHERE id=?', r.user));
     ranks.slice(-moves).forEach(r => run('UPDATE users SET tier=MAX(tier-1,1) WHERE id=?', r.user));
     run("UPDATE leagues SET status='settled' WHERE id=?", l.id);
   }
+  for (const l of all("SELECT * FROM leagues WHERE status='open' AND expires<=?", Date.now())) {
+    for (const m of all('SELECT user FROM league_members WHERE league_id=?', l.id)) // never lock entries in a league that never filled
+      post(m.user, l.entry, 'refund', `league_refund:${l.id}:${m.user}`);
+    run("UPDATE leagues SET status='expired' WHERE id=?", l.id);
+  }
+}
+// The request handler already runs inside BEGIN IMMEDIATE; the timer sweeps on its own.
+let inRequestTx = false;
+function sweepLeagues() {
+  if (inRequestTx) return settleLeagues();
+  db.exec('BEGIN IMMEDIATE');
+  try { settleLeagues(); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
 const open = {
@@ -151,7 +166,9 @@ const player = {
   },
   // Wagered games are solo rounds against the built-in CPU. The stake is taken
   // up front; a win pays 90% of the pot, a draw refunds, a loss keeps the stake.
+  // Offline in real-money mode until round outcomes are verified server-side.
   'POST /solo/create': (b, u) => {
+    need(!LIVE, 'Wagered rounds are paused while outcomes are verified — free practice stays open', 403);
     canPlay(u.id);
     need(u.verified, 'ID verification required', 403);
     need(GAMES.includes(b.game), 'Unknown game');
@@ -177,12 +194,13 @@ const player = {
       const streak = b.outcome === 'win' ? lm.streak + 1 : 0;
       const speed = b.outcome === 'win' && dur > 0 ? (dur <= 60000 ? 2 : dur <= 180000 ? 1 : 0) : 0;
       const fastest = b.outcome === 'win' && dur > 0 ? (lm.fastest_ms == null ? dur : Math.min(lm.fastest_ms, dur)) : lm.fastest_ms;
+      const activity = Math.min(lm.activity + (games % 5 === 0 ? 1 : 0), 5);
+      const actBonus = activity > lm.activity ? 1 : 0; // engagement points stop at the cap too
       const score = Math.max(0, lm.score
         + (b.outcome === 'win' ? 3 + speed + Math.min(streak, 3) : b.outcome === 'loss' ? -1 : 0)
-        + (games % 5 === 0 ? 1 : 0));
+        + actBonus);
       run('UPDATE league_members SET score=?, wins=wins+?, losses=losses+?, games=?, streak=?, fastest_ms=?, activity=? WHERE league_id=? AND user=?',
-        score, b.outcome === 'win' ? 1 : 0, b.outcome === 'loss' ? 1 : 0, games, streak, fastest,
-        Math.min(lm.activity + (games % 5 === 0 ? 1 : 0), 5), lm.league_id, u.id);
+        score, b.outcome === 'win' ? 1 : 0, b.outcome === 'loss' ? 1 : 0, games, streak, fastest, activity, lm.league_id, u.id);
     }
     return { status: 'settled', payout };
   },
@@ -210,21 +228,29 @@ const player = {
     };
   },
   'POST /league/create': (b, u) => {
+    need(!LIVE, 'Leagues are paused in real-money mode until round outcomes are verified', 403);
     canPlay(u.id);
-    const tier = u.tier || 1;
+    const tier = get('SELECT tier FROM users WHERE id=?', u.id).tier || 1;
     need(LEAGUE_SIZES.includes(b.size), 'League size must be 2, 4, 8 or 16');
+    need(!get(`SELECT 1 FROM league_members m JOIN leagues l ON l.id=m.league_id
+      WHERE m.user=? AND l.status IN ('open','running')`, u.id), 'You are already in an active league');
     need(balance(u.id) >= TIERS[tier].entry, 'Insufficient balance');
-    const id = run('INSERT INTO leagues(tier,entry,size,creator) VALUES(?,?,?,?)', tier, TIERS[tier].entry, b.size, u.id).lastInsertRowid;
+    const id = run('INSERT INTO leagues(tier,entry,size,expires,creator) VALUES(?,?,?,?,?)',
+      tier, TIERS[tier].entry, b.size, Date.now() + 48 * 3600000, u.id).lastInsertRowid;
     run('INSERT INTO league_members(league_id,user) VALUES(?,?)', id, u.id);
     post(u.id, -TIERS[tier].entry, 'league_entry', `league_entry:${id}:${u.id}`);
     return { id, entry: TIERS[tier].entry };
   },
   'POST /league/join': (b, u) => {
+    need(!LIVE, 'Leagues are paused in real-money mode until round outcomes are verified', 403);
     canPlay(u.id);
+    const tier = get('SELECT tier FROM users WHERE id=?', u.id).tier || 1;
     const l = get("SELECT * FROM leagues WHERE id=? AND status='open'", b.id);
     need(l, 'League not available');
-    need(l.tier === (u.tier || 1), 'This league is for another tier');
+    need(l.tier === tier, 'This league is for another tier');
     need(!get('SELECT 1 FROM league_members WHERE league_id=? AND user=?', l.id, u.id), 'Already in this league');
+    need(!get(`SELECT 1 FROM league_members m JOIN leagues l2 ON l2.id=m.league_id
+      WHERE m.user=? AND l2.status IN ('open','running')`, u.id), 'You are already in an active league');
     need(get('SELECT COUNT(*) c FROM league_members WHERE league_id=?', l.id).c < l.size, 'League is full');
     need(balance(u.id) >= l.entry, 'Insufficient balance');
     run('INSERT INTO league_members(league_id,user) VALUES(?,?)', l.id, u.id);
@@ -236,6 +262,14 @@ const player = {
       return { status: 'running' };
     }
     return { status: 'waiting', filled };
+  },
+  'POST /league/cancel': (b, u) => { // the creator can call off an unfilled league; everyone gets their entry back
+    const l = get("SELECT * FROM leagues WHERE id=? AND creator=? AND status='open'", b.id, u.id);
+    need(l, 'Only the creator can cancel an unfilled league');
+    for (const m of all('SELECT user FROM league_members WHERE league_id=?', l.id))
+      post(m.user, l.entry, 'refund', `league_refund:${l.id}:${m.user}`);
+    run("UPDATE leagues SET status='cancelled' WHERE id=?", l.id);
+    return { ok: true };
   },
 };
 
@@ -311,9 +345,18 @@ const server = http.createServer((req, res) => {
         const u = get('SELECT u.* FROM users u JOIN sessions s ON s.user=u.id WHERE s.hash=? AND s.expires>?', sha((req.headers.authorization || '').replace('Bearer ', '')), Date.now());
         need(u, 'Log in first', 401);
         throttle(`pay:${u.id}`, 20);
-        if (route === 'POST /gr/deposit') out = gr.createDeposit(u.id, body.asset, money(body.amount));
-        else if (route === 'POST /gr/deposit/claim') out = await gr.claimDeposit(u.id, body.id, body.txHash);
-        else { need(pwOk(String(body.password), u.salt, u.hash), 'Password is wrong', 403); out = gr.requestWithdrawal(u.id, !!u.verified, body); }
+        if (route === 'POST /gr/deposit') {
+          db.exec('BEGIN IMMEDIATE');
+          try { out = gr.createDeposit(u.id, body.asset, money(body.amount)); db.exec('COMMIT'); }
+          catch (e) { db.exec('ROLLBACK'); throw e; }
+        } else if (route === 'POST /gr/deposit/claim') {
+          out = await gr.claimDeposit(u.id, body.id, body.txHash);
+        } else {
+          need(pwOk(String(body.password), u.salt, u.hash), 'Password is wrong', 403);
+          db.exec('BEGIN IMMEDIATE');
+          try { out = gr.requestWithdrawal(u.id, !!u.verified, body); db.exec('COMMIT'); }
+          catch (e) { db.exec('ROLLBACK'); throw e; }
+        }
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify(out));
       }
@@ -329,12 +372,14 @@ const server = http.createServer((req, res) => {
         need(user, 'Log in first', 401);
       }
       db.exec('BEGIN IMMEDIATE');
+      inRequestTx = true;
       try {
         out = await handler(body, user, ip);
         if (admin[route] && req.method === 'POST') run('INSERT INTO audit(action,detail,ip) VALUES(?,?,?)', route, raw, ip);
         db.exec('COMMIT');
       }
       catch (e) { db.exec('ROLLBACK'); throw e; }
+      finally { inRequestTx = false; }
     } catch (e) {
       status = Number.isInteger(e.code) ? e.code : 400;
       out = { error: Number.isInteger(e.code) ? e.message : 'Bad request' };
@@ -355,4 +400,4 @@ function backup() {
 }
 backup();
 setInterval(backup, 6 * 3600000).unref();
-setInterval(settleLeagues, 60000).unref(); // settle any league whose week has ended
+setInterval(() => { try { sweepLeagues(); } catch {} }, 60000).unref(); // settle expired weeks, refund dead leagues
