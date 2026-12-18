@@ -1,6 +1,8 @@
 /* GREENROOM service worker: app-shell caching so the casino opens instantly and works on flaky mobile data.
-   Only the static shell is cached — every wallet, game and league API call always goes to the network. */
-const CACHE = 'greenroom-v1';
+   The shell (HTML + JS) is NETWORK-FIRST — the cache is only the offline fallback, so a deployed
+   index.html can never run against a stale cached app.js. Every wallet, game and league API call
+   always goes to the network. Bump CACHE on every shell change to drop old caches on activate. */
+const CACHE = 'greenroom-v2';
 const SHELL = ['/', '/app.js', '/game-bindings.js', '/qr.js', '/manifest.json', '/icon.svg', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -18,24 +20,15 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
-  if (req.mode === 'navigate' || url.pathname === '/') {
-    e.respondWith(
-      fetch(req).then(r => {
-        const copy = r.clone();
-        caches.open(CACHE).then(c => c.put('/', copy));
-        return r;
-      }).catch(() => caches.match('/'))
-    );
-    return;
-  }
-  if (!SHELL.includes(url.pathname)) return;
+  const isNav = req.mode === 'navigate' || url.pathname === '/';
+  if (!isNav && !SHELL.includes(url.pathname)) return;
   e.respondWith(
-    caches.match(req).then(hit => hit || fetch(req).then(r => {
+    fetch(req).then(r => {
       if (r.ok) {
         const copy = r.clone();
-        caches.open(CACHE).then(c => c.put(req, copy));
+        caches.open(CACHE).then(c => c.put(isNav ? '/' : req, copy));
       }
       return r;
-    }))
+    }).catch(() => caches.match(isNav ? '/' : req))
   );
 });
