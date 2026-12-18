@@ -7,13 +7,18 @@ const { DatabaseSync } = require('node:sqlite');
 
 const ADMIN_KEY = process.env.ADMIN_KEY;
 if (!ADMIN_KEY || ADMIN_KEY.length < 16) throw new Error('Set ADMIN_KEY (16+ characters)');
+if (/^['"]|['"]$/.test(ADMIN_KEY)) throw new Error('ADMIN_KEY is wrapped in quotes — remove them in your environment settings (Render/Dashboards add the quotes literally)');
 const LIVE = process.env.REAL_MONEY !== '0';
 const SIGNUP_BONUS = Math.max(0, Number(process.env.GR_SIGNUP_BONUS ?? 2000));
 const DATA = process.env.DATA_DIR || 'data';
 // Operator env — the same keys already configured on the AgroTrade deployment.
-const TRUST_PROXY = /^(1|true|yes)$/i.test(process.env.TRUST_PROXY || '');
+// Render's proxy always sets X-Forwarded-For, so trust it automatically there
+// (RENDER_EXTERNAL_URL is injected into every Render service); otherwise an
+// AGRO_ADMIN_IPS allowlist can never match behind the proxy.
+const TRUST_PROXY = /^(1|true|yes)$/i.test(process.env.TRUST_PROXY || '') || !!process.env.RENDER_EXTERNAL_URL;
 const ADMIN_IPS = String(process.env.AGRO_ADMIN_IPS || '').split(',').map(s => s.trim()).filter(Boolean);
 const ADMIN_PHRASE = String(process.env.AGRO_ADMIN_PHRASE || '');
+if (ADMIN_IPS.length && !TRUST_PROXY && !process.env.RENDER_EXTERNAL_URL) console.warn('[admin] AGRO_ADMIN_IPS is set but TRUST_PROXY is off — behind a proxy every request shares the proxy IP and will be rejected. Set TRUST_PROXY=1.');
 const AUDIT_WEBHOOK = String(process.env.AGRO_AUDIT_WEBHOOK || '');
 const BACKUP_KEY = String(process.env.AGRO_BACKUP_KEY || '');
 require('node:fs').mkdirSync(DATA, { recursive: true });
@@ -620,8 +625,11 @@ const server = http.createServer((req, res) => {
       let handler = open[route], user;
       if (!handler && admin[route]) {
         throttle(`admin:${ip}`, 100);
+        if (ADMIN_IPS.length && !ADMIN_IPS.includes(ip)) console.warn('[admin] rejected', route, '— IP', ip, 'is not in AGRO_ADMIN_IPS');
         need(!ADMIN_IPS.length || ADMIN_IPS.includes(ip), 'Forbidden', 403);
+        if (!same(req.headers['x-admin-key'] || '', ADMIN_KEY)) console.warn('[admin] rejected', route, '— x-admin-key did not match ADMIN_KEY');
         need(same(req.headers['x-admin-key'] || '', ADMIN_KEY), 'Forbidden', 403);
+        if (ADMIN_PHRASE && !same(req.headers['x-admin-phrase'] || '', ADMIN_PHRASE)) console.warn('[admin] rejected', route, '— x-admin-phrase did not match AGRO_ADMIN_PHRASE');
         need(!ADMIN_PHRASE || same(req.headers['x-admin-phrase'] || '', ADMIN_PHRASE), 'Forbidden', 403);
         handler = admin[route];
       } else if (!handler) {
