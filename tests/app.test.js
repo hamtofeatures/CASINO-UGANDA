@@ -97,3 +97,56 @@ test('casino: blackjack deal, stand and double-stake accounting', async t => {
   const bal = (await c('/me', null, a)).balance;
   assert.equal(typeof bal, 'number');
 });
+
+test('greenroom payments: deposits credit once, underpayment reviews, withdrawals hold + 100k verification + tax', async t => {
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE ledger(id INTEGER PRIMARY KEY, user INT, amount INT, type TEXT, ref TEXT UNIQUE, at TEXT DEFAULT CURRENT_TIMESTAMP);
+    CREATE TABLE users(id INTEGER PRIMARY KEY, phone TEXT, salt TEXT, hash TEXT, dob TEXT, verified INT DEFAULT 0)`);
+  const need = (ok, m, c) => { if (!ok) throw Object.assign(new Error(m), { code: c }); };
+  const money = n => (Number.isSafeInteger(n) && n >= 1000 && n <= 5_000_000 ? n : need(false, 'bad amount'));
+  const balance = u => db.prepare('SELECT COALESCE(SUM(amount),0) b FROM ledger WHERE user=?').get(u).b;
+  const post = (u, a, ty, r) => db.prepare('INSERT INTO ledger(user,amount,type,ref) VALUES(?,?,?,?)').run(u, a, ty, r);
+  db.prepare('INSERT INTO users(id,phone) VALUES(1,\'player 1\')').run();
+  post(1, 100000, 'demo_credit', 'welcome');
+  let result = { ok: true, confirmed: true, amountUsd: 0 };
+  process.env.GR_DEPOSIT_ADDRESS_BEP20 = '0x1111111111111111111111111111111111111111';
+  process.env.UGX_PER_USD = '3700';
+  delete require.cache[require.resolve('../src/payments/greenroom')];
+  const gr = require('../src/payments/greenroom')(
+    { db, post, need, money, balance, canPlay: () => {}, live: true },
+    async ({ txHash }) => ({ ok: true, confirmed: true, amountUsd: txHash[2] === 'b' ? 9.5 : result.amountUsd }));
+
+  const dep = gr.createDeposit(1, 'USDT-BEP20', 37000);
+  result.amountUsd = Number(dep.send);
+  assert.ok(dep.send.startsWith('10.00'));
+  const claimed = await gr.claimDeposit(1, dep.id, '0x' + 'a'.repeat(64));
+  assert.equal(claimed.status, 'credited');
+  assert.equal(balance(1), 137000);
+  await assert.rejects(() => gr.claimDeposit(1, dep.id, '0x' + 'a'.repeat(64)), /not found or expired/);
+  assert.equal(balance(1), 137000); // credited exactly once
+
+  result = { ok: true, confirmed: true, amountUsd: 9.5 };
+  const dep2 = gr.createDeposit(1, 'USDT-BEP20', 37100);
+  const under = await gr.claimDeposit(1, dep2.id, '0x' + 'b'.repeat(64));
+  assert.equal(under.status, 'review');
+  gr.resolveDeposit(dep2.id, true);
+  assert.equal(db.prepare("SELECT status FROM gr_deposits WHERE id=?").get(dep2.id).status, 'credited');
+
+  const small = gr.requestWithdrawal(1, false, { amount: 50000, asset: 'USDT-BEP20', dest: '0x2222222222222222222222222222222222222222', password: 'x' });
+  assert.equal(small.status, 'review');
+  assert.equal(balance(1), 174100 - 50000);
+  const big = gr.requestWithdrawal(1, false, { amount: 100000, asset: 'USDT-BEP20', dest: '0x2222222222222222222222222222222222222222', password: 'x' });
+  assert.equal(big.status, 'verification_required');
+  assert.equal(balance(1), 124100);
+
+  post(1, 10000, 'casino_win', 'w1'); post(1, 0, 'casino_stake', 's1');
+  const taxed = gr.requestWithdrawal(1, true, { amount: 20000, asset: 'USDT-BEP20', dest: '0x3333333333333333333333333333333333333333', password: 'x' });
+  assert.equal(taxed.tax, 1500); // 15% of the 10,000 untaxed winnings
+  assert.equal(taxed.payout, 18500);
+  gr.resolveWithdrawal(taxed.id, true, '0x' + 'c'.repeat(64));
+  assert.equal(db.prepare('SELECT status FROM gr_withdrawals WHERE id=?').get(taxed.id).status, 'paid');
+  gr.resolveWithdrawal(small.id, false);
+  assert.equal(balance(1), 164100); // hold released on reject, paid one settled by its hold
+  assert.throws(() => gr.requestWithdrawal(1, true, { amount: 5000, asset: 'USDT-BEP20', dest: 'SolanaAddress11111111111111111111111', password: 'x' }), /not a valid destination/);
+});

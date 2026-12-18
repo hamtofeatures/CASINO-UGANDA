@@ -13,7 +13,7 @@ require('node:fs').mkdirSync(DATA, { recursive: true });
 const db = new DatabaseSync(`${DATA}/${LIVE ? 'arena-live.db' : 'arena-demo.db'}`);
 const fs = require('node:fs');
 const pages = { '/': 'index.html', '/practice.html': 'practice.html', '/showcase.html': 'showcase.html' };
-const JS = { '/app.js': 'app.js', '/game-bindings.js': 'game-bindings.js' };
+const JS = { '/app.js': 'app.js', '/game-bindings.js': 'game-bindings.js', '/qr.js': 'qr.js' };
 const tries = new Map();
 const LICENCE = process.env.LICENCE_NUMBER;
 if (LIVE && !LICENCE) throw new Error('Real-money mode (the default) needs LICENCE_NUMBER. Set it, or set REAL_MONEY=0 for demo credits');
@@ -82,7 +82,8 @@ function settle(m, winner) { // winner: user id, or 0 to refund both
   run("UPDATE matches SET status='settled' WHERE id=?", m.id);
 }
 
-const pay = require('./payments/deposits')({ db, post });
+// GREENROOM's own crypto cashier: deposits, withdrawals, compliance and tax.
+const gr = require('./payments/greenroom')({ db, post, need, money, balance, canPlay, live: LIVE });
 const open = {
   'POST /register': b => {
     const name = normName(b.name || b.phone);
@@ -94,7 +95,7 @@ const open = {
     if (!LIVE) { post(id, 50000, 'demo_credit', `welcome:${id}`); run('UPDATE users SET verified=1 WHERE id=?', id); }
     return login(id);
   },
-  'GET /config': () => ({ assets: LIVE && pay.enabled ? pay.assets : [], live: LIVE, licence: LIVE ? LICENCE : null, rate: LIVE && pay.enabled ? Math.round(pay.rate * 10) / 10 : null }),
+  'GET /config': () => ({ assets: LIVE && gr.enabled ? gr.assets : [], live: LIVE, licence: LIVE ? LICENCE : null, rate: LIVE && gr.enabled ? gr.rate : null }),
   'POST /login': (b, _u, ip) => {
     const name = normName(b.name || b.phone);
     // 10 bad attempts per account per visitor IP (one attacker cannot lock a victim
@@ -199,6 +200,11 @@ const player = {
 
 // Instant & round-based casino games, settled by server-side crypto RNG.
 Object.assign(player, require('./casino')({ db, post, need, money, balance, canPlay }).routes);
+// GREENROOM cashier read routes.
+Object.assign(player, {
+  'GET /gr/config': () => ({ live: LIVE, enabled: LIVE && gr.enabled, assets: LIVE ? gr.assets : [], rate: gr.rate, ...gr.config }),
+  'GET /gr/mine': (b, u) => gr.mine(u.id),
+});
 
 const admin = {
   'POST /admin/suspend': b => { exclude(b.user, b.days); run('DELETE FROM sessions WHERE user=?', b.user); return { ok: true }; },
@@ -208,6 +214,9 @@ const admin = {
     requests: all("SELECT * FROM requests WHERE status='pending'"),
     disputes: all("SELECT * FROM matches WHERE status IN ('disputed','playing')"),
   }),
+  'GET /admin/gr': () => gr.adminQueue(),
+  'POST /admin/gr/deposit': b => gr.resolveDeposit(b.id, b.approve === true),
+  'POST /admin/gr/withdraw': b => gr.resolveWithdrawal(b.id, b.approve === true, b.tx),
   'POST /admin/verify': b => { run('UPDATE users SET verified=1 WHERE id=?', b.user); return { ok: true }; },
   'POST /admin/request': b => {
     const r = get("SELECT * FROM requests WHERE id=? AND status='pending'", b.id);
@@ -264,13 +273,13 @@ const server = http.createServer((req, res) => {
       const body = raw ? JSON.parse(raw) : {};
       throttle(`all:${ip}`, 1000);
       if (route === 'POST /register' || route === 'POST /login') throttle(`auth:${ip}`, 30);
-      if (LIVE && pay.enabled && (route === 'POST /crypto/deposit' || route === 'POST /crypto/claim')) {
+      if (LIVE && (route === 'POST /gr/deposit' || route === 'POST /gr/deposit/claim' || route === 'POST /gr/withdraw')) {
         const u = get('SELECT u.* FROM users u JOIN sessions s ON s.user=u.id WHERE s.hash=? AND s.expires>?', sha((req.headers.authorization || '').replace('Bearer ', '')), Date.now());
         need(u, 'Log in first', 401);
-        need(u.verified, 'ID verification required', 403);
         throttle(`pay:${u.id}`, 20);
-        if (route === 'POST /crypto/deposit') { canPlay(u.id); out = pay.create(u.id, body.asset, money(body.amount), limits(u.id).daily - manualDepositsToday(u.id)); }
-        else out = await pay.claim(u.id, body.id, body.txHash);
+        if (route === 'POST /gr/deposit') out = gr.createDeposit(u.id, body.asset, money(body.amount));
+        else if (route === 'POST /gr/deposit/claim') out = await gr.claimDeposit(u.id, body.id, body.txHash);
+        else { need(pwOk(String(body.password), u.salt, u.hash), 'Password is wrong', 403); out = gr.requestWithdrawal(u.id, !!u.verified, body); }
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify(out));
       }
@@ -287,7 +296,7 @@ const server = http.createServer((req, res) => {
       }
       db.exec('BEGIN IMMEDIATE');
       try {
-        out = handler(body, user, ip);
+        out = await handler(body, user, ip);
         if (admin[route] && req.method === 'POST') run('INSERT INTO audit(action,detail,ip) VALUES(?,?,?)', route, raw, ip);
         db.exec('COMMIT');
       }
