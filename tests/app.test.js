@@ -6,7 +6,9 @@ async function start(t, port, env) {
   const s = spawn(process.execPath, ['--experimental-sqlite', 'src/server.js'],
     { env: { ...process.env, PORT: port, ADMIN_KEY: KEY, DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'ua-')), ...env } });
   t.after(() => s.kill());
-  await new Promise(r => setTimeout(r, 1200));
+  for (let i = 0; i < 50; i++) { // poll until the port answers instead of a fixed sleep
+    try { await fetch(`http://localhost:${port}/`); break; } catch { await new Promise(r => setTimeout(r, 100)); }
+  }
   return async (url, body, token) => (await fetch(`http://localhost:${port}${url}`, { method: body ? 'POST' : 'GET',
     headers: { 'x-forwarded-proto': 'https', 'x-admin-key': KEY, Authorization: `Bearer ${token}` }, body: body && JSON.stringify(body) })).json();
 }
@@ -34,4 +36,28 @@ test('live: rejected withdrawal is refunded', async t => {
   assert.equal((await c('/me', null, a)).balance, 2000);
   await c('/admin/request', { id: 2, approve: false });
   assert.equal((await c('/me', null, a)).balance, 5000);
+});
+
+test('pages: deep links with query strings serve; age gate rejects under-18 and bad dates', async t => {
+  const c = await start(t, 3603, { REAL_MONEY: '0' });
+  for (const p of ['/practice.html?game=matatu', '/showcase.html', '/?x=1']) {
+    const r = await fetch(`http://localhost:3603${p}`, { headers: { 'x-forwarded-proto': 'https' } });
+    assert.equal(r.status, 200, p);
+  }
+  assert.equal((await c('/register', { phone: '+256700000003', password: 'password1', dob: '2015-01-01' })).error, 'You must be 18 or older');
+  assert.equal((await c('/register', { phone: '+256700000003', password: 'password1', dob: '1990-02-31' })).error, 'Invalid date of birth');
+  assert.equal((await c('/register', { phone: '+256700000003', password: 'password1', dob: '1' })).error, 'Date of birth must be YYYY-MM-DD');
+});
+
+test('matches: my-matches lists own matches with report and cancel flow', async t => {
+  const c = await start(t, 3604, { REAL_MONEY: '0' }), a = await user(c, 3), b = await user(c, 4);
+  const { id } = await c('/match/create', { game: 'chess', stake: 1000 }, a);
+  await c('/match/join', { id }, b);
+  const my = await c('/my-matches', null, b);
+  assert.equal(my.length, 1);
+  assert.equal(my[0].id, id);
+  assert.equal(my[0].status, 'playing');
+  await c('/match/result', { id, winner: 0 }, a);
+  await c('/match/result', { id, winner: 0 }, b);
+  assert.equal((await c('/my-matches', null, a))[0].status, 'settled');
 });

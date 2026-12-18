@@ -150,7 +150,7 @@
             <div class="min-w-0">
               <div class="flex items-center gap-1.5">
                 <span class="text-sm font-black tracking-tight text-white truncate">UGANDA ARENA</span>
-                <span class="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-[9px] font-black text-amber-300 shrink-0">25+</span>
+                <span class="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-[9px] font-black text-amber-300 shrink-0">18+</span>
                 <span id="header-kyc-badge" class="px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-500/40 text-[9px] font-extrabold text-amber-300 shrink-0">KYC Pending</span>
               </div>
               <div id="header-bal-pnl" class="text-[11px] font-bold text-emerald-400 tabular-nums truncate">
@@ -334,10 +334,9 @@
               <span id="crypto-rate-hint" class="text-[11px] font-bold text-emerald-400 tabular-nums">1 USDT = 3,720 UGX</span>
             </div>
             <select id="crypto-asset-select" onchange="updateCryptoCalc()" class="w-full rounded-xl bg-[#0a0c10] border border-slate-700 px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-amber-400">
-              <option value="USDT TRC-20">USDT (TRC-20)</option>
-              <option value="USDT Polygon">USDT (Polygon)</option>
-              <option value="USDC Arbitrum">USDC (Arbitrum)</option>
-              <option value="BTC">BTC (Bitcoin)</option>
+              <option value="USDT-BEP20">USDT (BNB Chain BEP-20)</option>
+              <option value="USDT-XLAYER">USDT (X Layer)</option>
+              <option value="USDT-SOL">USDT (Solana)</option>
             </select>
 
             <div>
@@ -378,17 +377,17 @@
           </div>
         </section>
 
-        <!-- ==================== TAB 4: MORE (25+, KYC, RG LIMITS, COOL-OFF & TERMS) ==================== -->
+        <!-- ==================== TAB 4: MORE (18+, KYC, RG LIMITS, COOL-OFF & TERMS) ==================== -->
         <section id="view-more" class="hidden space-y-4">
           <div class="hud-card rounded-2xl p-4 space-y-3 border border-emerald-500/30">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-black uppercase tracking-wider text-emerald-400">25+ Age Gate &amp; KYC</span>
+              <span class="text-xs font-black uppercase tracking-wider text-emerald-400">18+ Age Gate &amp; KYC</span>
               <span id="more-kyc-badge" class="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-[10px] font-extrabold text-amber-300">KYC Pending</span>
             </div>
 
             <label class="flex items-center gap-2.5 text-xs text-slate-200 cursor-pointer">
-              <input id="more-age-25" type="checkbox" checked onchange="age25Verified = this.checked; showToast(this.checked ? '25+ verified' : '25+ unchecked');" class="w-4 h-4 rounded accent-amber-400 cursor-pointer" />
-              <span>I confirm I am <strong>25+ years old</strong>.</span>
+              <input id="more-age-25" type="checkbox" onchange="age25Verified = this.checked; showToast(this.checked ? '18+ verified' : '18+ unchecked');" class="w-4 h-4 rounded accent-amber-400 cursor-pointer" />
+              <span>I confirm I am <strong>18+ years old</strong>.</span>
             </label>
 
             <button type="button" onclick="toggleKycVerified()" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-extrabold text-emerald-300 cursor-pointer">
@@ -423,7 +422,7 @@
           <div class="hud-card rounded-2xl p-4 space-y-2 border border-slate-700">
             <div class="text-xs font-black uppercase tracking-wider text-amber-400">Terms &amp; Conditions</div>
             <div class="text-xs text-slate-300 space-y-2 max-h-52 overflow-y-auto pr-1 leading-relaxed">
-              <p><strong class="text-white">1. 25+ Eligibility:</strong> Players must be 25+ with one account per user.</p>
+              <p><strong class="text-white">1. 18+ Eligibility:</strong> Players must be 18+ with one account per user.</p>
               <p><strong class="text-white">2. Rake &amp; Settlement:</strong> P2P and crash rounds settle with a 10% platform rake and 90% winning pot share in sandbox mode.</p>
               <p><strong class="text-white">3. Crypto Deposits &amp; Withdrawals:</strong> You are solely responsible for selecting the exact supported asset, blockchain network, and destination wallet address. Transfers sent on the wrong network, to an invalid address, or below minimums risk permanent loss; confirmed blockchain transfers are irreversible.</p>
               <p><strong class="text-white">4. Fair Play &amp; Responsible Gaming:</strong> No bots, collusion, or exploits. Use limits, 24h cool-off, or self-exclusion anytime.</p>
@@ -490,7 +489,7 @@
     let activeMatchesCount = 0;
     let cryptoCreditedUGX = 0;
     let selectedStake = 1000;
-    let age25Verified = true;
+    let age25Verified = false;
     let kycVerified = false;
     let selfExcluded = false;
     let coolOffUntil = 0;
@@ -541,7 +540,7 @@
 
     function canPlayStake(amount) {
       if (amount <= 0) return true;
-      if (!age25Verified) { showToast('Confirm 25+ in More tab first.'); return false; }
+      if (!age25Verified) { showToast('Confirm 18+ in More tab first.'); return false; }
       if (selfExcluded) { showToast('Self-exclusion is active.'); return false; }
       if (Date.now() < coolOffUntil) { showToast('24h cool-off is active.'); return false; }
       const lossLimit = Number(document.getElementById('rg-loss-limit')?.value) || 100000;
@@ -572,8 +571,8 @@
         : 'mt-1.5 px-3 py-0.5 rounded-full bg-[#15171c] border border-red-500/40 text-[11px] font-extrabold text-red-400 tabular-nums';
 
       const pot = selectedStake * 2;
-      const rake = Math.round(pot * 0.1);
-      const payout = pot - rake;
+      const payout = Math.floor(pot * 0.9);
+      const rake = pot - payout;
       document.getElementById('home-stake-rule').textContent =
         selectedStake === 0 ? 'Free Practice' : `Pot ${fmtNum(pot)} • Rake ${fmtNum(rake)} • Win ${fmtNum(payout)}`;
       document.getElementById('games-stake-payout-preview').textContent =
@@ -630,6 +629,7 @@
     }));
 
     function drawRing(t) {
+      if (document.hidden) { requestAnimationFrame(drawRing); return; }
       ringCtx.clearRect(0, 0, ringCanvas.width, ringCanvas.height);
       const cx = ringCanvas.width / 2;
       const cy = ringCanvas.height / 2;
@@ -663,7 +663,7 @@
       activeMatchesCount += 1;
       crashStake = stake;
       crashMult = 1.0;
-      crashBust = Number((1.2 + Math.pow(Math.random(), 2) * 4).toFixed(2));
+      crashBust = Number((1 + Math.pow(Math.random(), 2) * 4).toFixed(2));
       crashActive = true;
 
       addLedger('Crash Stake Lock', -stake, 'Active');
@@ -782,7 +782,7 @@
     }
 
     function renderLedger() {
-      document.getElementById('wallet-ledger-list').innerHTML = ledger.map(item => {
+      document.getElementById('wallet-ledger-list').innerHTML = ledger.slice(0, 50).map(item => {
         const pos = item.delta >= 0;
         return `
           <div class="rounded-xl bg-[#0a0c10] border border-slate-800 px-3 py-2 flex items-center justify-between text-xs">
@@ -799,7 +799,7 @@
     }
 
     /* ============================================================
-       MORE TAB: KYC, 25+, 24H COOL-OFF & SELF-EXCLUSION
+       MORE TAB: KYC, 18+, 24H COOL-OFF & SELF-EXCLUSION
        ============================================================ */
     function toggleKycVerified() {
       kycVerified = !kycVerified;
@@ -916,7 +916,11 @@
         const mkDeck = () => {
           const d = [];
           for (const s of suits) for (const r of ranks) d.push({ r, s });
-          return d.sort(() => Math.random() - 0.5);
+          for (let i = d.length - 1; i > 0; i--) { // Fisher-Yates: unbiased shuffle
+            const j = Math.floor(Math.random() * (i + 1));
+            [d[i], d[j]] = [d[j], d[i]];
+          }
+          return d;
         };
         const deck = mkDeck();
         matState = {
@@ -1285,10 +1289,10 @@
           }
         }
 
-        if (cue.x - R < 6 || cue.x + R > W - 6) cue.vx *= -0.85;
-        if (cue.y - R < 6 || cue.y + R > H - 6) cue.vy *= -0.85;
-        if (eight.x - R < 6 || eight.x + R > W - 6) eight.vx *= -0.85;
-        if (eight.y - R < 6 || eight.y + R > H - 6) eight.vy *= -0.85;
+        if (cue.x - R < 6 || cue.x + R > W - 6) { cue.vx *= -0.85; cue.x = Math.max(6 + R, Math.min(W - 6 - R, cue.x)); }
+        if (cue.y - R < 6 || cue.y + R > H - 6) { cue.vy *= -0.85; cue.y = Math.max(6 + R, Math.min(H - 6 - R, cue.y)); }
+        if (eight.x - R < 6 || eight.x + R > W - 6) { eight.vx *= -0.85; eight.x = Math.max(6 + R, Math.min(W - 6 - R, eight.x)); }
+        if (eight.y - R < 6 || eight.y + R > H - 6) { eight.vy *= -0.85; eight.y = Math.max(6 + R, Math.min(H - 6 - R, eight.y)); }
 
         ctx.clearRect(0, 0, W, H);
         ctx.fillStyle = '#073b27';
