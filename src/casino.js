@@ -5,6 +5,10 @@
 const crypto = require('node:crypto');
 
 const CAP = 50_000_000; // maximum single payout in UGX
+// Platform charge on every wagered game's winnings (free practice games never
+// reach win()). Solo rounds, matches and leagues apply the same 10% in their
+// own settlement paths. Set PLATFORM_RAKE_PCT=0 to disable.
+const RAKE = Math.min(50, Math.max(0, Number(process.env.PLATFORM_RAKE_PCT ?? 10))) / 100;
 const ri = n => crypto.randomInt(n);
 const pick = (weights, keys) => { // one weighted key
   let t = weights.reduce((a, b) => a + b, 0), r = crypto.randomInt(t);
@@ -38,8 +42,10 @@ module.exports = ({ db, post, need, money, balance, canPlay }) => {
     return s;
   };
   const win = (u, game, amt) => {
-    if (amt > 0) post(u.id, Math.min(amt, CAP), `${game}_win`, crypto.randomUUID());
-    return { balance: balance(u.id) };
+    const net = amt > 0 ? Math.min(Math.floor(amt * (1 - RAKE)), CAP) : 0;
+    if (net > 0) post(u.id, net, `${game}_win`, crypto.randomUUID());
+    // The routes spread this last, so every response reports the charged payout.
+    return { payout: net, balance: balance(u.id) };
   };
   const round = (u, game, stake, state, status = 'live') => {
     const id = run("INSERT INTO casino_rounds(user,game,stake,state) VALUES(?,?,?,?)", u.id, game, stake, JSON.stringify(state)).lastInsertRowid;

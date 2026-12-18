@@ -110,7 +110,7 @@ test('casino: instant games settle on the server with correct accounting', async
   const crash = await c('/play/crash', { stake: 1000 }, a);
   assert.ok(crash.id);
   const cash = await c('/play/crash/cashout', { id: crash.id }, a);
-  if (!cash.busted) assert.ok(cash.payout >= 1000);
+  if (!cash.busted) assert.ok(cash.payout >= 900); // >= 1x stake less the 10% platform rake
   assert.equal((await c('/play/crash/cashout', { id: crash.id }, a)).error, 'Round is over');
   assert.equal((await c('/me', null, a)).balance, bal - 1000 + (cash.payout || 0));
 });
@@ -119,7 +119,7 @@ test('casino: blackjack deal, stand and double-stake accounting', async t => {
   const c = await start(t, 3606, { REAL_MONEY: '0' }), a = await user(c, 6);
   const dealt = await c('/play/blackjack', { stake: 1000 }, a);
   assert.ok(dealt.id);
-  if (dealt.outcome === 'blackjack') assert.equal(dealt.payout, 2500);
+  if (dealt.outcome === 'blackjack') assert.equal(dealt.payout, 2250); // 2.5x less the 10% platform rake
   else {
     const stood = await c('/play/blackjack/action', { id: dealt.id, action: 'stand' }, a);
     assert.ok(['win', 'push', 'lose'].includes(stood.outcome));
