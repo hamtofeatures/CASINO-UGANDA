@@ -12,7 +12,7 @@ async function start(t, port, env) {
   return async (url, body, token) => (await fetch(`http://localhost:${port}${url}`, { method: body ? 'POST' : 'GET',
     headers: { 'x-forwarded-proto': 'https', 'x-admin-key': KEY, Authorization: `Bearer ${token}` }, body: body && JSON.stringify(body) })).json();
 }
-const user = async (c, n) => (await c('/register', { name: `Player ${n}`, password: 'password1' })).token;
+const user = async (c, n) => (await c('/register', { name: `Player ${n}`, password: 'password1', dob: '1990-01-01' })).token;
 
 test('solo: wagered rounds vs CPU settle instantly — win pays 90% of pot, draw and cancel refund', async t => {
   const c = await start(t, 3601, { REAL_MONEY: '0' }), a = await user(c, 1);
@@ -75,7 +75,7 @@ test('live: wagered solo rounds and league entry are gated until outcome verific
 
 test('withdrawals: signup bonus, 5k minimum and deposit+play eligibility gate', async t => {
   const c = await start(t, 3607, { REAL_MONEY: '1', LICENCE_NUMBER: 'T' });
-  const a = (await c('/register', { name: 'Player 1', password: 'password1' })).token;
+  const a = (await c('/register', { name: 'Player 1', password: 'password1', dob: '1990-01-01' })).token;
   assert.equal((await c('/me', null, a)).balance, 2000); // sign-up bonus, no demo credit in live mode
   const dest = '0x' + '11'.repeat(20);
   assert.equal((await c('/gr/withdraw', { amount: 3000, asset: 'USDT-BEP20', dest, password: 'password1' }, a)).error, 'Minimum withdrawal is 5,000 UGX');
@@ -296,4 +296,53 @@ test('greenroom: admin network switches open/close deposits and withdrawals per 
   const dep2 = gr.createDeposit(1, 'USDT-BEP20', 37000); // open again after re-enable
   assert.ok(dep2.id);
   assert.notEqual(dep2.id, dep.id);
+});
+
+test('login: lockout gates BEFORE password verification, and a success resets the per-IP counter', async t => {
+  const c = await start(t, 3609, { REAL_MONEY: '0' });
+  assert.ok((await c('/register', { name: 'Lock Out', password: 'password1', dob: '1990-01-01' })).token);
+  for (let i = 0; i < 10; i++)
+    assert.equal((await c('/login', { name: 'Lock Out', password: 'wrong-wrong' })).error, 'Wrong name or password');
+  // The correct password is now rejected by the gate BEFORE the hash check:
+  // 429 on guesses and 200 on the right one must not become an oracle.
+  assert.equal((await c('/login', { name: 'Lock Out', password: 'password1' })).error, 'Too many attempts. Wait 15 minutes.');
+  assert.equal((await c('/login', { name: 'Lock Out', password: 'wrong-wrong' })).error, 'Too many attempts. Wait 15 minutes.');
+  // A different account from the same IP is unaffected by the lockout.
+  assert.ok((await c('/register', { name: 'Other User', password: 'password1', dob: '1990-01-01' })).token);
+  // A successful login clears the per-IP failure counter.
+  assert.ok((await c('/register', { name: 'Reset User', password: 'password1', dob: '1990-01-01' })).token);
+  assert.equal((await c('/login', { name: 'Reset User', password: 'nope' })).error, 'Wrong name or password');
+  assert.ok((await c('/login', { name: 'Reset User', password: 'password1' })).token);
+  assert.equal((await c('/login', { name: 'Reset User', password: 'nope' })).error, 'Wrong name or password');
+});
+
+test('live: registration requires a server-side date of birth (18+)', async t => {
+  const c = await start(t, 3610, { REAL_MONEY: '1', LICENCE_NUMBER: 'T' });
+  assert.equal((await c('/register', { name: 'No Dob', password: 'password1' })).error, 'Date of birth is required (YYYY-MM-DD)');
+  assert.match((await c('/register', { name: 'Young Kid', password: 'password1', dob: '2015-01-01' })).error, /18 or older/);
+  assert.ok((await c('/register', { name: 'Adult User', password: 'password1', dob: '1990-06-15' })).token);
+});
+
+test('matches: sweep refunds waiting matches and awards a timeout win to the waiting player, never a draw', async t => {
+  const { DatabaseSync } = require('node:sqlite');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ua-sweep-'));
+  const c = await start(t, 3611, { REAL_MONEY: '0', DATA_DIR: dir });
+  const a = await user(c, 21), b = await user(c, 22);
+  const aId = (await c('/me', null, a)).id, bId = (await c('/me', null, b)).id;
+  const open = await c('/match/find', { game: 'chess', stake: 1000 }, a);
+  assert.equal(open.status, 'open');
+  const m = await c('/match/find', { game: 'chess', stake: 1000 }, b);
+  assert.equal(m.status, 'playing');
+  const fresh = (await c('/admin/sweep', { _x: 1 })).matches;
+  assert.equal(fresh.timedOut, 0, 'a freshly started match must not be swept');
+  const db = new DatabaseSync(path.join(dir, 'arena-demo.db'));
+  db.prepare('UPDATE matches SET touched=? WHERE id=?').run(Date.now() - 31 * 60e3, m.id);
+  db.close();
+  const swept = (await c('/admin/sweep', { _x: 1 })).matches;
+  assert.equal(swept.timedOut, 1);
+  const st = await c(`/match/state?id=${m.id}`, null, b);
+  assert.equal(st.status, 'settled');
+  assert.equal(st.winner, bId, 'p1 never moved, so p2 wins the pot (no draw escape)');
+  assert.equal((await c('/me', null, b)).balance, 50000 + 2000 - 1000 + 1800); // stake back + 90% of the pot
+  assert.equal((await c('/me', null, a)).balance, 50000 + 2000 - 1000);
 });
