@@ -42,7 +42,7 @@ const I18N = {
     my_wallet: 'My Wallet', ugandan_games: 'UGANDAN GAMES', casino_games: 'CASINO GAMES', see_all: 'See All →',
     recent_games: '🕐 RECENT GAMES', daily_challenges: 'Daily Challenges', your_rewards: 'Your Rewards',
     join_now: 'Join Now →', top_up: 'Top up →', play: 'Play', deposit: '⬆️ Deposit',
-    withdraw: '⬇️ Withdraw', balance: 'Balance', favourites: 'Favourites', support: 'Support', settings: 'Settings',
+    withdraw: '⬇️ Withdraw', balance: 'Total available balance', favourites: 'Favourites', support: 'Support', settings: 'Settings',
     bonuses: 'Bonuses', rewards: 'Rewards', send: 'Send', exit: 'Exit', logout: 'Log out', save: 'Save', exclude: 'Exclude',
     notifications: '🔔 Notifications', transactions: 'Recent transactions',
     session_time: 'Session time', sound: 'Sound', haptics: 'Haptics', language: 'Language',
@@ -94,6 +94,8 @@ function paintBalances() {
   const init = String(me.id).slice(-2);
   $('drawerAvatar').textContent = init; $('btnProfile').textContent = init;
   $('drawerName').textContent = me.name || me.phone; $('drawerPhone').textContent = `ID #${me.id}`;
+  $('setAvatar').textContent = init; $('setName').textContent = me.name || me.phone;
+  $('setId').textContent = `ID #${me.id}${me.verified ? ' · ID ✓' : ' · ID verification pending'}`;
 }
 
 /* ============================ CATALOG & TILES ============================ */
@@ -140,28 +142,31 @@ function toggleFav(id) {
   renderTiles();
 }
 $('gameSearch').addEventListener('input', renderTiles);
-document.querySelectorAll('.cat-chip').forEach(ch => ch.addEventListener('click', () => {
-  filterCat = ch.dataset.cat; buzz();
-  document.querySelectorAll('.cat-chip').forEach(c => {
-    const on = c.dataset.cat === filterCat;
-    c.className = `cat-chip px-3.5 py-1.5 rounded-full text-[11px] font-extrabold ${on ? 'bg-grgold text-[#1a1203]' : 'bg-[#0a1f14] border border-emerald-800 text-emerald-100'}`;
-  });
-  renderTiles();
-}));
+document.querySelectorAll('.cat-chip').forEach(ch => ch.addEventListener('click', () => pickCat(ch.dataset.cat)));
 
 /* ============================ NAV ============================ */
 function go(v) {
   buzz(8); sfx.tap();
-  ['home', 'games', 'leagues', 'wallet', 'history', 'chat'].forEach(x => $('view-' + x).hidden = x !== v);
+  ['home', 'leagues', 'wallet', 'settings'].forEach(x => $('view-' + x).hidden = x !== v);
   document.querySelectorAll('.nav').forEach(b => {
     const on = b.dataset.v === v;
     b.classList.toggle('text-grgold', on); b.classList.toggle('bg-[#0a1f14]', on);
   });
   window.scrollTo({ top: 0 });
   if (v === 'home') initHero3D(); else stopHero3D();
-  if (v === 'history') refreshHistory();
+  if (v === 'wallet') refreshHistory();
   if (v === 'leagues') refreshLeagues();
-  if (v === 'chat' && !$('faq').children.length) renderFaq();
+  if (v === 'settings' && !$('faq').children.length) renderFaq();
+}
+function pickCat(cat) {
+  filterCat = cat; buzz(); sfx.tap();
+  document.querySelectorAll('.cat-chip').forEach(c => {
+    const on = c.dataset.cat === filterCat;
+    c.className = `cat-chip px-3.5 py-1.5 rounded-full text-[11px] font-extrabold ${on ? 'bg-grgold text-[#1a1203]' : 'bg-[#0a1f14] border border-emerald-800 text-emerald-100'}`;
+  });
+  renderTiles();
+  const grid = $('allGames');
+  if (grid && !$('view-home').hidden) grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 /* Gold Lounge hero: 3D coin emblem, paused whenever Home is hidden or the tab is not visible. */
 let heroRaf = null;
@@ -269,7 +274,7 @@ function sheet(kind) {
       <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-3">Daily deposit limit: lower it anytime in <button class="text-grgold font-bold" onclick="sheetBox.hidden=true;go('wallet')">Wallet</button>.</div>
       <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-3">Cool-off & self-exclusion: from 1 day to a full year, instantly applied.</div>
       <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-3">Session reminders: we nudge you after every hour of play.</div>
-      <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-3">Need help? TheHopeLine Uganda: +256 800 100 066 · <button class="text-grgold font-bold" onclick="sheetBox.hidden=true;go('chat')">Live chat</button></div>
+      <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-3">Need help? TheHopeLine Uganda: +256 800 100 066 · <button class="text-grgold font-bold" onclick="sheetBox.hidden=true;go('settings')">Live chat</button></div>
     </div>`);
 }
 

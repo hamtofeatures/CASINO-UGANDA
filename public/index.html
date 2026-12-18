@@ -159,14 +159,14 @@
         <button class="flex flex-col items-center gap-1.5" onclick="sheet('bonuses')"><span class="w-11 h-11 rounded-2xl bg-[#0a1f14] border border-emerald-800 flex items-center justify-center text-xl">🎁</span><span data-i18n="bonuses">Bonuses</span></button>
         <button class="flex flex-col items-center gap-1.5" onclick="sheet('rewards')"><span class="w-11 h-11 rounded-2xl bg-[#0a1f14] border border-emerald-800 flex items-center justify-center text-xl">🏆</span><span data-i18n="rewards">Rewards</span></button>
         <button class="flex flex-col items-center gap-1.5" onclick="sheet('vip')"><span class="w-11 h-11 rounded-2xl bg-[#0a1f14] border border-emerald-800 flex items-center justify-center text-xl">👑</span><span>VIP Club</span></button>
-        <button class="flex flex-col items-center gap-1.5" onclick="go('chat')"><span class="w-11 h-11 rounded-2xl bg-[#0a1f14] border border-emerald-800 flex items-center justify-center text-xl">🎧</span><span data-i18n="support">Support</span></button>
-        <button class="flex flex-col items-center gap-1.5" onclick="sheet('settings')"><span class="w-11 h-11 rounded-2xl bg-[#0a1f14] border border-emerald-800 flex items-center justify-center text-xl">⚙️</span><span data-i18n="settings">Settings</span></button>
+        <button class="flex flex-col items-center gap-1.5" onclick="go('settings')"><span class="w-11 h-11 rounded-2xl bg-[#0a1f14] border border-emerald-800 flex items-center justify-center text-xl">🎧</span><span data-i18n="support">Support</span></button>
+        <button class="flex flex-col items-center gap-1.5" onclick="go('settings')"><span class="w-11 h-11 rounded-2xl bg-[#0a1f14] border border-emerald-800 flex items-center justify-center text-xl">⚙️</span><span data-i18n="settings">Settings</span></button>
       </div>
 
       <section>
         <div class="flex items-center justify-between mb-2.5">
           <h2 class="text-sm font-black tracking-wide flex items-center gap-2">🇺🇬 <span class="gold-text" data-i18n="ugandan_games">UGANDAN GAMES</span></h2>
-          <button class="text-[11px] font-bold text-grgold" onclick="filterCat='ugandan';go('games')" data-i18n="see_all">See All →</button>
+          <button class="text-[11px] font-bold text-grgold" onclick="pickCat('ugandan')" data-i18n="see_all">See All →</button>
         </div>
         <div class="swipe-row no-scrollbar" id="rowUgandan"></div>
       </section>
@@ -174,7 +174,7 @@
       <section>
         <div class="flex items-center justify-between mb-2.5">
           <h2 class="text-sm font-black tracking-wide flex items-center gap-2">♠ <span class="gold-text" data-i18n="casino_games">CASINO GAMES</span></h2>
-          <button class="text-[11px] font-bold text-grgold" onclick="filterCat='casino';go('games')" data-i18n="see_all">See All →</button>
+          <button class="text-[11px] font-bold text-grgold" onclick="pickCat('casino')" data-i18n="see_all">See All →</button>
         </div>
         <div class="swipe-row no-scrollbar" id="rowCasino"></div>
       </section>
@@ -182,6 +182,18 @@
       <section id="recentWrap" hidden>
         <h2 class="text-sm font-black tracking-wide mb-2.5" data-i18n="recent_games">🕐 RECENT GAMES</h2>
         <div class="swipe-row no-scrollbar" id="rowRecent"></div>
+      </section>
+
+      <section id="allGames" class="space-y-3">
+        <input id="gameSearch" type="search" placeholder="Search games…" class="w-full px-4 py-3 rounded-xl bg-[#0a1f14] border border-emerald-800 text-sm font-semibold placeholder-emerald-200/30 focus:border-grgold focus:outline-none" />
+        <div class="flex gap-2 text-[11px] font-extrabold flex-wrap">
+          <button class="cat-chip px-3.5 py-1.5 rounded-full bg-grgold text-[#1a1203]" data-cat="all">All</button>
+          <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="ugandan">🇺🇬 Ugandan</button>
+          <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="casino">Casino</button>
+          <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="skill">3D Skill</button>
+          <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="fav">★ <span data-i18n="favourites">Favourites</span></button>
+        </div>
+        <div id="gamesGrid" class="grid grid-cols-2 gap-3"></div>
       </section>
 
       <section class="grid grid-cols-2 gap-3">
@@ -200,26 +212,19 @@
       <p class="text-center text-[10px] text-emerald-200/40 pb-2"><span id="footMode">18+ · Play responsibly</span> · <button class="font-bold text-emerald-300" onclick="sheet('responsible')" data-i18n="rg_tools">Responsible-play tools</button></p>
     </main>
 
-    <!-- ============ GAMES ============ -->
-    <main id="view-games" hidden class="px-4 pt-4 space-y-4">
-      <input id="gameSearch" type="search" placeholder="Search games…" class="w-full px-4 py-3 rounded-xl bg-[#0a1f14] border border-emerald-800 text-sm font-semibold placeholder-emerald-200/30 focus:border-grgold focus:outline-none" />
-      <div class="flex gap-2 text-[11px] font-extrabold flex-wrap">
-        <button class="cat-chip px-3.5 py-1.5 rounded-full bg-grgold text-[#1a1203]" data-cat="all">All</button>
-        <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="ugandan">🇺🇬 Ugandan</button>
-        <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="casino">Casino</button>
-        <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="skill">3D Skill</button>
-        <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="fav">★ <span data-i18n="favourites">Favourites</span></button>
-      </div>
-      <div id="gamesGrid" class="grid grid-cols-2 gap-3"></div>
-    </main>
-
     <!-- ============ WALLET ============ -->
     <main id="view-wallet" hidden class="px-4 pt-4 space-y-4">
-      <div class="gr-card rounded-2xl p-5 text-center">
-        <div class="text-[10px] font-bold uppercase tracking-widest text-emerald-300/80" data-i18n="balance">Balance</div>
-        <div id="walletBig" class="text-3xl font-black tabular-nums mt-1">— UGX</div>
-        <div id="playerTag" class="text-[11px] text-emerald-200/60 mt-1"></div>
+      <div class="gr-card rounded-2xl p-5 text-left">
+        <div class="text-sm font-bold text-emerald-100/85" data-i18n="balance">Total available balance</div>
+        <div id="walletBig" class="text-4xl font-black tabular-nums text-emerald-400 mt-1">— UGX</div>
+        <div id="playerTag" class="text-[11px] text-emerald-200/50 mt-1"></div>
         <div id="rateLine" hidden class="text-[11px] font-bold text-grgold mt-2"></div>
+        <div class="grid grid-cols-2 gap-3 mt-4">
+          <button onclick="document.getElementById('cashier').scrollIntoView({behavior:'smooth'})" class="rounded-2xl bg-black/60 border border-emerald-800 py-3.5 flex flex-col items-center gap-0.5">
+            <span class="text-emerald-400 text-lg leading-none">↓</span><span class="text-sm font-extrabold text-white" data-i18n="deposit">⬆️ Deposit</span></button>
+          <button onclick="document.getElementById('wdCard').scrollIntoView({behavior:'smooth'})" class="rounded-2xl bg-black/60 border border-emerald-800 py-3.5 flex flex-col items-center gap-0.5">
+            <span class="text-emerald-400 text-lg leading-none">↑</span><span class="text-sm font-extrabold text-white" data-i18n="withdraw">⬇️ Withdraw</span></button>
+        </div>
       </div>
 
       <div id="cashier" class="gr-card rounded-2xl p-4 space-y-3">
@@ -254,7 +259,7 @@
         </div>
       </div>
 
-      <div class="gr-card rounded-2xl p-4 space-y-3">
+      <div id="wdCard" class="gr-card rounded-2xl p-4 space-y-3">
         <h3 class="text-sm font-black" data-i18n="withdraw">⬇️ Withdraw</h3>
         <p class="text-[11px] text-emerald-200/60">Crypto payouts · withdrawals of <b class="text-grgold">UGX 100,000+</b> require ID verification · 15% withholding tax applies to winnings.</p>
         <div class="flex gap-2">
@@ -279,10 +284,7 @@
           <option value="1">Cool-off 1 day</option><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option><option value="365">1 year</option></select>
         <button class="px-4 rounded-xl bg-red-600/90 text-white font-black" onclick="act('/exclude',{days:+excDays.value})" data-i18n="exclude">Exclude</button></div>
       </div>
-    </main>
 
-    <!-- ============ HISTORY ============ -->
-    <main id="view-history" hidden class="px-4 pt-4 space-y-4">
       <div class="gr-card rounded-2xl p-4">
         <h3 class="text-sm font-black mb-2" data-i18n="transactions">Payment history</h3>
         <div class="flex gap-1.5 mb-2" id="histFilters">
@@ -314,8 +316,26 @@
       </div>
     </main>
 
-    <!-- ============ LIVE CHAT ============ -->
-    <main id="view-chat" hidden class="px-4 pt-4 space-y-4">
+    <!-- ============ SETTINGS ============ -->
+    <main id="view-settings" hidden class="px-4 pt-4 space-y-4">
+      <div class="gr-card rounded-2xl p-4 flex items-center gap-3">
+        <span id="setAvatar" class="gr-crest w-12 h-12 rounded-2xl flex items-center justify-center text-base font-black">U</span>
+        <div class="flex-1 min-w-0">
+          <div class="text-sm font-black truncate" id="setName">Player</div>
+          <div class="text-[11px] text-emerald-300/70" id="setId"></div>
+        </div>
+        <button class="px-3 py-1.5 rounded-xl bg-[#0a1f14] border border-emerald-800 text-[10px] font-black text-emerald-200" onclick="drawer.hidden=false">👤 <span data-i18n="my_wallet">My Wallet</span></button>
+      </div>
+
+      <div class="gr-card rounded-2xl p-4 space-y-3 text-xs">
+        <h3 class="text-sm font-black" data-i18n="settings">⚙️ Settings</h3>
+        <div class="flex justify-between items-center"><span data-i18n="session_time">Session time</span><b id="sessionLen" class="tabular-nums">0m</b></div>
+        <label class="flex justify-between items-center"><span data-i18n="sound">Sound</span><input id="setSound" type="checkbox" checked class="w-4 h-4 accent-lime-500"></label>
+        <label class="flex justify-between items-center"><span data-i18n="haptics">Haptics</span><input id="setHaptic" type="checkbox" checked class="w-4 h-4 accent-lime-500"></label>
+        <label class="flex justify-between items-center"><span data-i18n="language">Language</span><select id="setLang" class="bg-[#08150d] border border-emerald-900 rounded-lg px-2 py-1 text-xs"><option value="en">English</option><option value="lg">Luganda</option></select></label>
+        <button class="w-full py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 font-bold" onclick="sheet('responsible')" data-i18n="rg_tools">Responsible-play tools</button>
+      </div>
+
       <div class="gr-card rounded-2xl p-4 space-y-2">
         <h3 class="text-sm font-black" data-i18n="support">🎧 Support</h3>
         <div id="faq" class="space-y-2 text-xs"></div>
@@ -327,16 +347,16 @@
         <button class="px-4 rounded-xl gr-play text-xs font-black" onclick="sendChat()" data-i18n="send">Send</button></div>
         <p class="text-[10px] text-emerald-200/50">Advisors answer in-app; urgent: help@greenroom.ug</p>
       </div>
+
+      <button class="w-full py-3 rounded-xl bg-red-900/40 border border-red-700/60 text-sm font-black text-red-200" onclick="act('/logout')" data-i18n="logout">Log out</button>
     </main>
 
     <nav class="fixed bottom-0 inset-x-0 z-40 bg-[#041009]/97 backdrop-blur border-t border-emerald-900/70">
-      <div class="max-w-md mx-auto grid grid-cols-6 text-[10px] font-bold py-1.5">
+      <div class="max-w-md mx-auto grid grid-cols-4 text-[10px] font-bold py-1.5">
         <button class="nav flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-emerald-200/60" data-v="home" onclick="go('home')"><span class="text-xl">🏠</span><span data-i18n="nav_home">Home</span></button>
-        <button class="nav flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-emerald-200/60" data-v="games" onclick="go('games')"><span class="text-xl">🎮</span><span data-i18n="nav_games">Games</span></button>
         <button class="nav flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-emerald-200/60" data-v="leagues" onclick="go('leagues')"><span class="text-xl">🏆</span><span data-i18n="nav_leagues">Leagues</span></button>
         <button class="nav flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-emerald-200/60" data-v="wallet" onclick="go('wallet')"><span class="text-xl">💳</span><span data-i18n="nav_wallet">Wallet</span></button>
-        <button class="nav flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-emerald-200/60" data-v="history" onclick="go('history')"><span class="text-xl">📊</span><span data-i18n="nav_history">History</span></button>
-        <button class="nav flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-emerald-200/60" data-v="chat" onclick="go('chat')"><span class="text-xl">💬</span><span data-i18n="nav_chat">Live Chat</span></button>
+        <button class="nav flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-emerald-200/60" data-v="settings" onclick="go('settings')"><span class="text-xl">⚙️</span><span data-i18n="settings">Settings</span></button>
       </div>
     </nav>
   </div>
@@ -348,13 +368,8 @@
     <div class="absolute left-0 top-0 bottom-0 w-72 bg-[#061a0f] border-r border-emerald-900 p-5 space-y-3 overflow-y-auto no-scrollbar pop">
       <div class="flex items-center gap-3 mb-2"><span id="drawerAvatar" class="gr-crest w-11 h-11 rounded-2xl flex items-center justify-center text-base font-black">U</span>
         <div><div class="text-sm font-black" id="drawerName">Player</div><div class="text-[10px] text-emerald-300/70" id="drawerPhone"></div></div></div>
-      <div class="pt-3 border-t border-emerald-900/70 text-xs space-y-2.5">
-        <div class="flex justify-between"><span data-i18n="session_time">Session time</span><b id="sessionLen">0m</b></div>
-        <label class="flex justify-between items-center"><span data-i18n="sound">Sound</span><input id="setSound" type="checkbox" checked class="w-4 h-4 accent-lime-500"></label>
-        <label class="flex justify-between items-center"><span data-i18n="haptics">Haptics</span><input id="setHaptic" type="checkbox" checked class="w-4 h-4 accent-lime-500"></label>
-        <label class="flex justify-between items-center"><span data-i18n="language">Language</span><select id="setLang" class="bg-[#08150d] border border-emerald-900 rounded-lg px-2 py-1 text-xs"><option value="en">English</option><option value="lg">Luganda</option></select></label>
-      </div>
       <div class="pt-3 border-t border-emerald-900/70 space-y-2 text-xs">
+        <button class="w-full py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 font-bold" onclick="drawer.hidden=true;go('settings')" data-i18n="settings">Settings</button>
         <button class="w-full py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 font-bold" onclick="sheet('responsible')" data-i18n="rg_tools">Responsible-play tools</button>
         <button class="w-full py-2.5 rounded-xl bg-red-900/40 border border-red-700/60 font-bold text-red-200" onclick="act('/logout')" data-i18n="logout">Log out</button>
       </div>
@@ -407,7 +422,7 @@
         if (p === '/logout') return location.reload();
         showToast('Done' + (d.id ? ` · table #${d.id}` : '') + (d.status ? ` · ${d.status}` : ''));
         await refresh();
-        if (!$('view-history').hidden) refreshHistory();
+        if (!$('view-wallet').hidden) refreshHistory();
       } catch (e) { showToast(e.message); }
     }
   </script>
