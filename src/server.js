@@ -52,13 +52,6 @@ function throttle(key, max) {
   need(t.n <= max, 'Too many attempts. Wait 15 minutes.', 429);
   return t.n;
 }
-// Check a counter WITHOUT incrementing: the login lockout must reject before
-// the password is verified, otherwise a 429 on wrong guesses and a 200 on the
-// right one tells an attacker exactly when they found the password.
-function gate(key, max) {
-  const t = tries.get(key);
-  if (t && Date.now() - t.at <= 900000 && t.n >= max) need(false, 'Too many attempts. Wait 15 minutes.', 429);
-}
 // Accounts are name-based now: stored (trimmed, lowercased) in the legacy
 // users.phone column so old SQLite databases keep working without a migration.
 const cleanName = v => String(v || '').replace(/[^\w .\-]/g, '').trim().replace(/\s+/g, ' ');
@@ -251,22 +244,21 @@ async function registerAccount(b) {
 }
 async function loginAccount(b, ip) {
   const name = normName(b.name || b.phone);
-  // Lockout is consulted BEFORE any password work: once the caps are hit,
-  // every attempt from this name/IP gets 429 regardless of the password.
-  gate(`loginfail:${name}:${ip}`, 10); // one attacker cannot lock a victim out from their own device
-  gate(`loginfail:${name}`, 30); // hard per-account cap against brute force
+  // Guess slots are consumed BEFORE the (async) hash and refunded on success.
+  // Counting only failures would let a burst of parallel requests all pass the
+  // gate before any of them records a failure; consuming up front means only
+  // the first `max` concurrent attempts ever reach verification, and once the
+  // caps are hit every attempt — correct password included — gets 429.
+  const kIp = `loginfail:${name}:${ip}`, kName = `loginfail:${name}`;
+  throttle(kIp, 10); // one attacker cannot lock a victim out from their own device
+  throttle(kName, 30); // hard per-account cap against distributed brute force
   const u = get('SELECT * FROM users WHERE LOWER(phone)=?', name);
   // A dummy hash on unknown names keeps the response time level.
   const ok = u ? await pwOk(String(b.password || ''), u.salt, u.hash)
     : await hashPw(String(b.password || ''), '00').then(() => false);
-  // Counters only advance on FAILURE: a shared IP (office, café) can log
-  // in all day, while wrong-password attempts build toward the caps.
-  if (!ok) {
-    throttle(`loginfail:${name}:${ip}`, 10);
-    throttle(`loginfail:${name}`, 30);
-    need(false, 'Wrong name or password', 401);
-  }
-  tries.delete(`loginfail:${name}:${ip}`); // a correct login clears the IP counter
+  need(ok, 'Wrong name or password', 401);
+  tries.delete(kIp); // a correct login refunds the slots it consumed
+  tries.delete(kName);
   db.exec('BEGIN IMMEDIATE');
   try { const out = login(u.id); db.exec('COMMIT'); return out; }
   catch (e) { db.exec('ROLLBACK'); throw e; }

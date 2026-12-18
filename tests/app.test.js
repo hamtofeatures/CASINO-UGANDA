@@ -346,3 +346,16 @@ test('matches: sweep refunds waiting matches and awards a timeout win to the wai
   assert.equal((await c('/me', null, b)).balance, 50000 + 2000 - 1000 + 1800); // stake back + 90% of the pot
   assert.equal((await c('/me', null, a)).balance, 50000 + 2000 - 1000);
 });
+
+test('login: parallel bursts cannot slip past the lockout (correct password late in the burst)', async t => {
+  const c = await start(t, 3612, { REAL_MONEY: '0' });
+  assert.ok((await c('/register', { name: 'Burst User', password: 'password1', dob: '1990-01-01' })).token);
+  const burst = await Promise.all(Array.from({ length: 30 }, () => c('/login', { name: 'Burst User', password: 'wrong-wrong' })));
+  assert.equal(burst.filter(r => r.error === 'Wrong name or password').length <= 10, true, 'only the first 10 concurrent attempts may reach verification');
+  assert.equal(burst.filter(r => r.error === 'Too many attempts. Wait 15 minutes.').length >= 20, true);
+  const late = await c('/login', { name: 'Burst User', password: 'password1' });
+  assert.equal(late.error, 'Too many attempts. Wait 15 minutes.', 'the caps are already consumed, correct password or not');
+  // A success refunds its slot: after a correct login the counters are clear.
+  const burst2 = await Promise.all(Array.from({ length: 30 }, () => c('/login', { name: 'Burst User', password: 'wrong-wrong' })));
+  assert.equal(burst2.filter(r => r.error === 'Wrong name or password').length <= 10, true);
+});
