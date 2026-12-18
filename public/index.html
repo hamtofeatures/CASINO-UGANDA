@@ -235,6 +235,7 @@
 
       <div id="cashier" class="gr-card rounded-2xl p-4 space-y-3">
         <h3 class="text-sm font-black">🪙 Deposit with Crypto</h3>
+        <p class="text-[11px] text-emerald-200/60">Send the exact amount shown to the address — your deposit is <b class="text-grgold">detected automatically</b> and credited once confirmed. Pasting the TxID speeds it up.</p>
         <div id="grAssets" class="grid grid-cols-4 gap-2"></div>
         <div>
           <div class="text-[10px] font-bold uppercase tracking-widest text-emerald-300/80 mb-1">Network</div>
@@ -254,7 +255,7 @@
               <button class="px-2 py-1.5 rounded-lg gr-play text-[10px] font-black" onclick="copyText('grAddr')">Copy</button></div>
             </div>
           </div>
-          <div class="text-[11px] font-bold text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2">⚠️ Send only the selected asset on the selected network.</div>
+          <div class="text-[11px] font-bold text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg p-2">⚠️ Send only the selected asset on the selected network. Detection is automatic — the TxID paste below is optional.</div>
           <div class="flex justify-between text-[10px] text-emerald-200/70"><span>Min deposit: <b id="grMin"></b></span><span>Confirmations: <b id="grConf"></b></span></div>
           <input id="grTx" placeholder="Paste TxID after sending" class="w-full px-3 py-2.5 rounded-lg bg-black/40 border border-emerald-900 text-xs font-semibold" />
           <button class="w-full py-2.5 rounded-lg gr-play text-xs font-black" onclick="grClaim()" data-i18n="claim_deposit">Claim deposit</button>
