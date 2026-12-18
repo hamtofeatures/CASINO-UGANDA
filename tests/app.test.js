@@ -38,6 +38,30 @@ test('solo: wagered rounds vs CPU settle instantly — win pays 90% of pot, draw
   assert.equal((await c('/withdraw', { amount: 5000, destination: '+256700000001', password: 'password1' }, a)).error, 'Not found');
 });
 
+test('leagues: entry debit, score from solo rounds, top-3 prize split and promotion/relegation', async t => {
+  const c = await start(t, 3602, { REAL_MONEY: '0', LEAGUE_DAYS: '0' }), a = await user(c, 1), b = await user(c, 2);
+  assert.equal((await c('/me', null, a)).tier, 1);
+  const { id } = await c('/league/create', { size: 2 }, a);
+  assert.equal((await c('/me', null, a)).balance, 48000); // 2000 Bronze entry debited
+  assert.equal((await c('/league/join', { id }, a)).error, 'Already in this league');
+  assert.equal((await c('/league/join', { id: 99 }, b)).error, 'League not available');
+  assert.equal((await c('/league/join', { id }, b)).status, 'running'); // league fills, week starts
+  assert.equal((await c('/league/join', { id }, b)).error, 'League not available');
+  const r1 = await c('/solo/create', { game: 'chess', stake: 1000 }, a);
+  await c('/solo/result', { id: r1.id, outcome: 'win' }, a); // 3 + speed 2 + streak 1 = 6 pts
+  const r2 = await c('/solo/create', { game: 'omweso', stake: 1000 }, b);
+  await c('/solo/result', { id: r2.id, outcome: 'loss' }, b);
+  const settled = (await c('/leagues', null, a)); // GET settles the expired week
+  assert.equal(settled.mine, undefined);
+  assert.equal(settled.tier, 2); // winner promoted from Bronze to Silver
+  assert.equal((await c('/me', null, a)).tier, 2);
+  assert.equal((await c('/me', null, b)).tier, 1); // bottom stays at the floor
+  assert.equal((await c('/me', null, a)).balance, 50000 - 2000 - 1000 + 1800 + 1620); // win + 45% of the 4000 pot
+  assert.equal((await c('/me', null, b)).balance, 50000 - 2000 - 1000 + 972); // runner-up takes 27%
+  await c('/league/create', { size: 4 }, a); // now Silver — entry 5000
+  assert.equal((await c('/me', null, a)).balance, 50420 - 5000);
+});
+
 test('pages: deep links with query strings serve; name auth validates, dedupes case-insensitively', async t => {
   const c = await start(t, 3603, { REAL_MONEY: '0' });
   for (const p of ['/practice.html?game=matatu', '/showcase.html', '/?x=1']) {

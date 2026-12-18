@@ -48,7 +48,12 @@ CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, user INT, expires INT
 CREATE TABLE IF NOT EXISTS limits(user INT PRIMARY KEY, excluded_until INT DEFAULT 0, daily INT DEFAULT 500000);
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, action TEXT, detail TEXT, ip TEXT, at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS matches(id INTEGER PRIMARY KEY, game TEXT, stake INT, p1 INT, p2 INT, r1 INT, r2 INT, status TEXT DEFAULT 'open');
+CREATE TABLE IF NOT EXISTS leagues(id INTEGER PRIMARY KEY, tier INT, entry INT, size INT, status TEXT DEFAULT 'open', starts_at INT, ends_at INT, creator INT);
+CREATE TABLE IF NOT EXISTS league_members(league_id INT, user INT, score INT DEFAULT 0, wins INT DEFAULT 0, losses INT DEFAULT 0, games INT DEFAULT 0, streak INT DEFAULT 0, fastest_ms INT, activity INT DEFAULT 0, PRIMARY KEY(league_id, user));
 `);
+
+try { db.exec('ALTER TABLE users ADD COLUMN tier INT DEFAULT 1'); } catch {}
+try { db.exec('ALTER TABLE matches ADD COLUMN created INT DEFAULT 0'); } catch {}
 
 const get = (q, ...a) => db.prepare(q).get(...a);
 const all = (q, ...a) => db.prepare(q).all(...a);
@@ -59,6 +64,12 @@ const balance = u => get('SELECT COALESCE(SUM(amount),0) b FROM ledger WHERE use
 const post = (u, amount, type, ref) => run('INSERT INTO ledger(user,amount,type,ref) VALUES(?,?,?,?)', u, amount, type, ref);
 const money = n => (Number.isSafeInteger(n) && n >= 1000 && n <= 5_000_000 ? n : fail('Amount must be UGX 1,000 to 5,000,000'));
 const GAMES = ['omweso', 'drafts', 'chess', 'ludo', 'matatu', 'pool'];
+// Weekly competitive leagues: entry fee is preset per tier; players only enter
+// leagues at their current tier and climb (or drop) by finishing top or bottom.
+const TIERS = { 1: { name: 'Bronze', entry: 2000 }, 2: { name: 'Silver', entry: 5000 }, 3: { name: 'Gold', entry: 20000 }, 4: { name: 'Diamond', entry: 50000 } };
+const LEAGUE_SIZES = [2, 4, 8, 16];
+const _ld = Number(process.env.LEAGUE_DAYS);
+const LEAGUE_DAYS = Number.isFinite(_ld) && _ld >= 0 ? _ld : 7;
 
 function login(u) {
   const token = crypto.randomBytes(32).toString('hex');
@@ -76,6 +87,23 @@ const exclude = (u, days) => {
 
 // GREENROOM's own crypto cashier: deposits, withdrawals, compliance and tax.
 const gr = require('./payments/greenroom')({ db, post, need, money, balance, canPlay, live: LIVE });
+
+// League standings: score, then wins, then fastest win, then activity.
+const leagueRanks = id => all(
+  `SELECT m.*, u.phone AS name FROM league_members m JOIN users u ON u.id=m.user
+   WHERE m.league_id=? ORDER BY m.score DESC, m.wins DESC, COALESCE(m.fastest_ms, 9e15) ASC, m.games DESC, m.activity DESC`, id);
+function settleLeagues() { // pot = size * entry; 10% rake; top 3 split the rest 50/30/20
+  for (const l of all("SELECT * FROM leagues WHERE status='running' AND ends_at<=?", Date.now())) {
+    const ranks = leagueRanks(l.id);
+    const prizes = [0.45, 0.27, 0.18].map(p => Math.floor(l.size * l.entry * 0.9 * p));
+    ranks.slice(0, 3).forEach((r, i) => { if (prizes[i] > 0) post(r.user, prizes[i], 'league_prize', `league_prize:${l.id}:${i + 1}`); });
+    const moves = l.size >= 6 ? 2 : 1;
+    ranks.slice(0, moves).forEach(r => run('UPDATE users SET tier=MIN(tier+1,4) WHERE id=?', r.user));
+    ranks.slice(-moves).forEach(r => run('UPDATE users SET tier=MAX(tier-1,1) WHERE id=?', r.user));
+    run("UPDATE leagues SET status='settled' WHERE id=?", l.id);
+  }
+}
+
 const open = {
   'POST /register': b => {
     const name = normName(b.name || b.phone);
@@ -108,7 +136,7 @@ const player = {
     run('INSERT INTO limits(user,daily) VALUES(?,?) ON CONFLICT(user) DO UPDATE SET daily=excluded.daily', u.id, b.daily);
     return { status: 'limit saved' };
   },
-  'GET /me': (b, u) => ({ id: u.id, name: u.phone, phone: u.phone, verified: !!u.verified, balance: balance(u.id),
+  'GET /me': (b, u) => ({ id: u.id, name: u.phone, phone: u.phone, tier: u.tier || 1, verified: !!u.verified, balance: balance(u.id),
     ledger: all('SELECT amount,type,at FROM ledger WHERE user=? ORDER BY id DESC LIMIT 50', u.id) }),
   'POST /dice': (b, u) => { // demo only: real wagering needs a certified RNG
     need(!LIVE, 'Dice is demo only', 403);
@@ -129,7 +157,7 @@ const player = {
     need(GAMES.includes(b.game), 'Unknown game');
     const stake = money(b.stake);
     need(balance(u.id) >= stake, 'Insufficient balance');
-    const id = run("INSERT INTO matches(game,stake,p1,p2,status) VALUES(?,?,?,0,'playing')", b.game, stake, u.id).lastInsertRowid;
+    const id = run("INSERT INTO matches(game,stake,p1,p2,status,created) VALUES(?,?,?,0,'playing',?)", b.game, stake, u.id, Date.now()).lastInsertRowid;
     post(u.id, -stake, 'stake', `stake:${id}:${u.id}`);
     return { id };
   },
@@ -140,6 +168,22 @@ const player = {
     const payout = b.outcome === 'win' ? Math.floor(m.stake * 2 * 0.9) : b.outcome === 'draw' ? m.stake : 0;
     if (payout) post(u.id, payout, b.outcome === 'win' ? 'win' : 'refund', `${b.outcome}:${m.id}`);
     run("UPDATE matches SET status='settled' WHERE id=?", m.id);
+    // Feed the round into the player's running league: wins, losses, speed,
+    // streaks and activity all shape the weekly standings.
+    const lm = get(`SELECT m.* FROM league_members m JOIN leagues l ON l.id=m.league_id WHERE m.user=? AND l.status='running'`, u.id);
+    if (lm) {
+      const dur = m.created ? Date.now() - m.created : 0;
+      const games = lm.games + 1;
+      const streak = b.outcome === 'win' ? lm.streak + 1 : 0;
+      const speed = b.outcome === 'win' && dur > 0 ? (dur <= 60000 ? 2 : dur <= 180000 ? 1 : 0) : 0;
+      const fastest = b.outcome === 'win' && dur > 0 ? (lm.fastest_ms == null ? dur : Math.min(lm.fastest_ms, dur)) : lm.fastest_ms;
+      const score = Math.max(0, lm.score
+        + (b.outcome === 'win' ? 3 + speed + Math.min(streak, 3) : b.outcome === 'loss' ? -1 : 0)
+        + (games % 5 === 0 ? 1 : 0));
+      run('UPDATE league_members SET score=?, wins=wins+?, losses=losses+?, games=?, streak=?, fastest_ms=?, activity=? WHERE league_id=? AND user=?',
+        score, b.outcome === 'win' ? 1 : 0, b.outcome === 'loss' ? 1 : 0, games, streak, fastest,
+        Math.min(lm.activity + (games % 5 === 0 ? 1 : 0), 5), lm.league_id, u.id);
+    }
     return { status: 'settled', payout };
   },
   'POST /solo/cancel': (b, u) => {
@@ -148,6 +192,50 @@ const player = {
     post(u.id, m.stake, 'refund', `refund:${m.id}:${u.id}`);
     run("UPDATE matches SET status='cancelled' WHERE id=?", m.id);
     return { ok: true };
+  },
+  'GET /leagues': (b, u) => {
+    settleLeagues();
+    const tier = get('SELECT tier FROM users WHERE id=?', u.id).tier || 1;
+    const mine = get(
+      `SELECT l.*, m.score, m.wins, m.losses, m.games, m.streak, m.fastest_ms, m.activity FROM leagues l
+       JOIN league_members m ON m.league_id=l.id AND m.user=? WHERE l.status IN ('open','running') ORDER BY l.id DESC LIMIT 1`, u.id);
+    return {
+      tier,
+      tiers: TIERS,
+      sizes: LEAGUE_SIZES,
+      mine,
+      standings: mine ? leagueRanks(mine.id) : [],
+      open: all(`SELECT l.*, COUNT(m.user) AS filled FROM leagues l LEFT JOIN league_members m ON m.league_id=l.id
+        WHERE l.status='open' AND l.tier=? GROUP BY l.id ORDER BY l.id DESC LIMIT 20`, tier),
+    };
+  },
+  'POST /league/create': (b, u) => {
+    canPlay(u.id);
+    const tier = u.tier || 1;
+    need(LEAGUE_SIZES.includes(b.size), 'League size must be 2, 4, 8 or 16');
+    need(balance(u.id) >= TIERS[tier].entry, 'Insufficient balance');
+    const id = run('INSERT INTO leagues(tier,entry,size,creator) VALUES(?,?,?,?)', tier, TIERS[tier].entry, b.size, u.id).lastInsertRowid;
+    run('INSERT INTO league_members(league_id,user) VALUES(?,?)', id, u.id);
+    post(u.id, -TIERS[tier].entry, 'league_entry', `league_entry:${id}:${u.id}`);
+    return { id, entry: TIERS[tier].entry };
+  },
+  'POST /league/join': (b, u) => {
+    canPlay(u.id);
+    const l = get("SELECT * FROM leagues WHERE id=? AND status='open'", b.id);
+    need(l, 'League not available');
+    need(l.tier === (u.tier || 1), 'This league is for another tier');
+    need(!get('SELECT 1 FROM league_members WHERE league_id=? AND user=?', l.id, u.id), 'Already in this league');
+    need(get('SELECT COUNT(*) c FROM league_members WHERE league_id=?', l.id).c < l.size, 'League is full');
+    need(balance(u.id) >= l.entry, 'Insufficient balance');
+    run('INSERT INTO league_members(league_id,user) VALUES(?,?)', l.id, u.id);
+    post(u.id, -l.entry, 'league_entry', `league_entry:${l.id}:${u.id}`);
+    const filled = get('SELECT COUNT(*) c FROM league_members WHERE league_id=?', l.id).c;
+    if (filled >= l.size) { // the season starts the moment the league fills
+      const now = Date.now();
+      run("UPDATE leagues SET status='running', starts_at=?, ends_at=? WHERE id=?", now, now + LEAGUE_DAYS * 86400000, l.id);
+      return { status: 'running' };
+    }
+    return { status: 'waiting', filled };
   },
 };
 
@@ -267,3 +355,4 @@ function backup() {
 }
 backup();
 setInterval(backup, 6 * 3600000).unref();
+setInterval(settleLeagues, 60000).unref(); // settle any league whose week has ended

@@ -1,7 +1,8 @@
 # Uganda Arena — Skill-Stakes Gaming Platform (Uganda)
 
-A peer-to-peer skill-stakes gaming platform: players fund a wallet, stake UGX on
-practice-style matches (e.g. chess), and winners are paid from the stake pot.
+A solo skill-stakes gaming platform: players fund a wallet with crypto, stake
+UGX on solo rounds against the built-in CPU (e.g. chess), and winners are paid
+from the pot. Weekly competitive leagues add tiered play with prize pools.
 Runs as a single Node.js service with a built-in SQLite database, behind Caddy
 via Docker Compose.
 
@@ -11,24 +12,26 @@ via Docker Compose.
 
 ## Features
 
-- **Wallet & ledger** — phone-number accounts, deposit/withdraw requests, full transaction ledger
-- **Matches** — create/join matches with a UGX stake, both players report results, admin resolves disputes (winner pays ~90% to the pot winner)
+- **Wallet & ledger** — name-based accounts, crypto-only cashier, full transaction ledger
+- **Solo stakes** — wagered rounds are played against the CPU: the stake is taken up front, a win pays 90% of the pot, a draw or cancel refunds (`/solo/*`)
+- **Weekly leagues** — pick a league size (2/4/8/16) and pay the preset entry fee for your tier (Bronze 2,000 → Diamond 50,000 UGX); the season starts when the league fills and runs 7 days. Ranked by wins, speed of wins, streaks and engagement; the top 3 split the pot 50/30/20, top finishers are promoted and the bottom relegated between tiers
 - **Practice games** — self-contained browser games against the computer in `public/practice.html`
-- **Crypto deposits** — on-chain deposit checking across BNB Chain, X Layer, Solana, Ethereum, Polygon and Arbitrum (`src/payments/`)
-- **Admin console** — approve deposits/withdrawals, verify users, resolve disputes, with audit log
-- **Safety rails** — session throttling, daily loss limits, self-exclusion, age checks (18+)
+- **Crypto cashier (GREENROOM)** — USDT deposits with unique amount markers, on-chain confirmation checks, withdrawal holds, enhanced verification at UGX 100,000 and 15% winnings withholding tax (`src/payments/greenroom.js`)
+- **Admin API** — key-protected `/admin/*` endpoints (verify users, resolve GR payments) with audit log; no in-app admin panel until the hardened admin console ships
+- **Safety rails** — session throttling, self-exclusion, per-account login caps
 
 ## Project structure
 
 ```
 .
 ├── src/
-│   ├── server.js          API, wallet, matches, admin endpoints
-│   └── payments/          On-chain deposit verification
+│   ├── server.js          API, wallet, solo rounds, leagues, admin endpoints
+│   └── payments/          Crypto cashier
 │       ├── chaincheck.js  Chain/RPC configuration and balance checks
-│       └── deposits.js    Deposit crediting flow
+│       ├── deposits.js    Deposit crediting flow
+│       └── greenroom.js   GREENROOM deposits, withdrawals, compliance and tax
 ├── public/                Frontend screens
-│   ├── index.html         App entry (register/login, wallet, matches)
+│   ├── index.html         App entry (register/login, wallet, leagues, history)
 │   ├── practice.html      Practice games (playable offline)
 │   └── showcase.html      Animated motion showcase (Matatu, Omweso, Ludo, 8-ball)
 ├── tests/                 Node test-runner suite (npm test)
@@ -77,12 +80,13 @@ docker compose up -d --build
 | `LICENCE_NUMBER` | Gaming licence number, required when `REAL_MONEY=1` |
 | `UGX_PER_USD` | Fallback USD/UGX rate — a live rate is fetched hourly (override source with `RATE_API_URL`) |
 | `AGRO_DEPOSIT_ADDRESS_*` | Deposit addresses per chain (BEP20 / XLayer / SOL) |
+| `LEAGUE_DAYS` | League season length in days (default 7; 0 settles leagues as soon as they fill — test use) |
 
 Never commit `.env` — it is already in `.gitignore`.
 
 ## Legal & responsible gaming
 
-- Match winners are self-reported; admin resolution is the fallback.
+- Solo rounds are settled by the server the moment a round ends.
 - Real money is the default and requires a licence, ID verification,
   admin key handling, and an independent security audit. Set `REAL_MONEY=0` for demo credits.
 - Practice games are against the computer only.

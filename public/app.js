@@ -38,7 +38,7 @@ window.addEventListener('unhandledrejection', ev => { const m = ev.reason && (ev
 
 /* ============================ I18N ============================ */
 const I18N = {
-  en: { nav_home: 'Home', nav_games: 'Games', nav_wallet: 'Wallet', nav_history: 'History', nav_chat: 'Live Chat',
+  en: { nav_home: 'Home', nav_games: 'Games', nav_wallet: 'Wallet', nav_leagues: 'Leagues', nav_history: 'History', nav_chat: 'Live Chat',
     my_wallet: 'My Wallet', ugandan_games: 'UGANDAN GAMES', casino_games: 'CASINO GAMES', see_all: 'See All →',
     recent_games: '🕐 RECENT GAMES', daily_challenges: 'Daily Challenges', your_rewards: 'Your Rewards',
     join_now: 'Join Now →', top_up: 'Top up →', play: 'Play', deposit: '⬆️ Deposit',
@@ -50,7 +50,7 @@ const I18N = {
     continue: 'Continue', take_break: 'Take a break', promo1: 'PLAY & WIN BIG TODAY!', promo1sub: 'Lotto, Keno, Slots, Crash & more — all in one room.',
     promo3sub: 'Set limits, take breaks, self-exclude anytime.', chat_with_us: 'Chat with us', limits: '🛡️ Limits & self-exclusion',
     get_address: 'Get payment address', claim_deposit: 'Claim deposit', request_withdrawal: 'Request withdrawal' },
-  lg: { nav_home: 'Maka', nav_games: 'Emizannyo', nav_wallet: 'Akabaati', nav_history: 'Ebyakolebwa', nav_chat: 'Okuwulizagana',
+  lg: { nav_home: 'Maka', nav_games: 'Emizannyo', nav_wallet: 'Akabaati', nav_leagues: 'Liigi', nav_history: 'Ebyakolebwa', nav_chat: 'Okuwulizagana',
     my_wallet: 'Akabaati kyange', ugandan_games: 'EMIZANNYO GY\'UGANDA', casino_games: 'EMIZANNYO EYA CASINO', see_all: 'Laba byonna →',
     recent_games: '🕐 EBIZANNYE KATI', daily_challenges: 'Emipinga y\'olunaku', your_rewards: 'Engule zo',
     join_now: 'Nyiga wano →', top_up: 'Ssaamu ensimbi →', play: 'Ozannya', deposit: '⬆️ Ssaamu ensimbi',
@@ -152,7 +152,7 @@ document.querySelectorAll('.cat-chip').forEach(ch => ch.addEventListener('click'
 /* ============================ NAV ============================ */
 function go(v) {
   buzz(8); sfx.tap();
-  ['home', 'games', 'wallet', 'history', 'chat'].forEach(x => $('view-' + x).hidden = x !== v);
+  ['home', 'games', 'leagues', 'wallet', 'history', 'chat'].forEach(x => $('view-' + x).hidden = x !== v);
   document.querySelectorAll('.nav').forEach(b => {
     const on = b.dataset.v === v;
     b.classList.toggle('text-grgold', on); b.classList.toggle('bg-[#0a1f14]', on);
@@ -160,6 +160,7 @@ function go(v) {
   window.scrollTo({ top: 0 });
   if (v === 'home') startBanner(); else stopBanner();
   if (v === 'history') refreshHistory();
+  if (v === 'leagues') refreshLeagues();
   if (v === 'chat' && !$('faq').children.length) renderFaq();
 }
 function startBanner() {
@@ -310,6 +311,52 @@ async function refreshHistory() {
     <span class="${l.amount < 0 ? 'text-red-300' : 'text-emerald-300'} font-bold">${l.type}</span>
     <span class="tabular-nums font-black">${l.amount < 0 ? '' : '+'}${fmt(l.amount)}</span></div>`).join('')
     || '<p class="text-emerald-200/50">No transactions yet</p>';
+}
+
+/* ============================ LEAGUES ============================ */
+let leagueSize = 4;
+const leagueTable = rows => `<div class="space-y-1">${rows.map((r, i) => `
+  <div class="flex justify-between items-center rounded-lg bg-[#08150d] px-3 py-1.5 text-xs">
+    <span class="font-black ${me && r.user === me.id ? 'text-grgold' : ''}">${['🥇', '🥈', '🥉'][i] || (i + 1) + '.'} ${r.name}</span>
+    <span class="tabular-nums text-emerald-200/70">${r.wins}W-${r.losses}L · ${r.score} pts${r.streak > 1 ? ` · 🔥${r.streak}` : ''}</span>
+  </div>`).join('')}</div>`;
+async function refreshLeagues() {
+  try {
+    const d = await api('/leagues');
+    const tier = d.tiers[d.tier] || { name: 'Bronze', entry: 2000 };
+    $('leagueSizes').innerHTML = d.sizes.map(s => `<button class="px-1 py-2.5 rounded-xl border text-[11px] font-black ${s === leagueSize ? 'gr-play border-transparent' : 'bg-[#0a1f14] border-emerald-800 text-emerald-200'}" onclick="leagueSize=${s};refreshLeagues()">${s}p</button>`).join('');
+    const m = d.mine;
+    if (m) {
+      const live = m.status === 'running';
+      const ends = live ? new Date(m.ends_at).toLocaleDateString() + ' ' + new Date(m.ends_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null;
+      $('leagueMine').innerHTML = `
+        <div class="flex justify-between items-center"><h3 class="text-sm font-black">🏆 Your league</h3>
+          <span class="px-2 py-0.5 rounded-full text-[9px] font-black ${live ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${live ? 'LIVE' : 'FILLING'}</span></div>
+        <div class="text-[11px] text-emerald-200/60">${(d.tiers[m.tier] || tier).name} tier · ${m.size} players · entry ${fmt(m.entry)} UGX${ends ? ` · ends ${ends}` : ' · starts when full'}</div>
+        ${leagueTable(d.standings)}`;
+    } else {
+      $('leagueMine').innerHTML = `<h3 class="text-sm font-black">🏆 No league yet</h3>
+        <p class="text-[11px] text-emerald-200/60">You are in the <b class="text-grgold">${tier.name}</b> tier — entry ${fmt(tier.entry)} UGX per league. Win your league to move up a tier; finish at the bottom and you move down. The top 3 split the pot 50% / 30% / 20%.</p>`;
+    }
+    $('leagueOpen').innerHTML = d.open.map(l => `<div class="flex justify-between items-center rounded-lg bg-[#08150d] px-3 py-2">
+      <span class="text-xs font-bold">#${l.id} · ${l.size} players · ${l.filled}/${l.size} joined · ${fmt(l.entry)} UGX</span>
+      <button class="px-3 py-1.5 rounded-lg gr-play text-[10px] font-black" onclick="leagueJoin(${l.id})">Join</button></div>`).join('')
+      || '<p class="text-xs text-emerald-200/60">No open leagues at your tier right now — create one and wait for players.</p>';
+  } catch (e) { showToast(e.message); }
+}
+async function leagueCreate() {
+  try {
+    const d = await api('/league/create', { size: leagueSize });
+    showToast(`League #${d.id} created — entry ${fmt(d.entry)} UGX paid. It starts when it fills.`);
+    await refresh(); refreshLeagues();
+  } catch (e) { showToast(e.message); }
+}
+async function leagueJoin(id) {
+  try {
+    const d = await api('/league/join', { id });
+    showToast(d.status === 'running' ? 'League is full — the 7-day season has started!' : `Joined — ${d.filled} player(s) in so far`);
+    await refresh(); refreshLeagues();
+  } catch (e) { showToast(e.message); }
 }
 
 /* ============================ CHAT ============================ */
