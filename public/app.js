@@ -2,6 +2,8 @@
 const sget = k => { try { return sessionStorage.getItem(k); } catch { return null; } };
 const lget = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const lset = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+// Escape every server- or admin-controlled string before it goes through innerHTML.
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let token = sget('gr_token') || '', me = null, cfg = null;
 let filterCat = 'all';
 let soundOn = lget('gr_sound') !== '0', hapticOn = lget('gr_haptic') !== '0';
@@ -134,8 +136,8 @@ const duelCard = g => {
     <div class="absolute top-3 right-3">${badge}</div>
     <div class="deck-icon-stage">${g.icon}</div>
     <div class="text-center px-2">
-      <div class="text-lg font-black text-white leading-tight">${g.name}</div>
-      <div class="text-[11px] text-emerald-100/70 leading-snug mt-1">${closed && GAME_FLAGS[g.id].note ? GAME_FLAGS[g.id].note : g.blurb}</div>
+      <div class="text-lg font-black text-white leading-tight">${esc(g.name)}</div>
+      <div class="text-[11px] text-emerald-100/70 leading-snug mt-1">${esc(closed && GAME_FLAGS[g.id].note ? GAME_FLAGS[g.id].note : g.blurb)}</div>
     </div>
     <button class="w-4/5 py-2.5 rounded-xl ${closed ? 'bg-slate-800 text-slate-400' : 'gr-play'} text-xs font-black" onclick="openGame('${g.id}')">${closed ? 'Closed' : t('play') + ' ▸'}</button>
   </div>`;
@@ -378,8 +380,11 @@ $('pfKycBtn').onclick = () => showToast('ID upload is coming soon — verificati
 $('pfPwToggle').onclick = () => { $('pfPwForm').hidden = !$('pfPwForm').hidden; };
 $('pfPwSave').onclick = async () => {
   try {
-    await api('/profile/password', { currentPassword: $('pfPwCur').value, newPassword: $('pfPwNew').value });
-    showToast('Password changed');
+    const d = await api('/profile/password', { currentPassword: $('pfPwCur').value, newPassword: $('pfPwNew').value });
+    // The server revokes every session on password change; it hands back a
+    // fresh token for this device, so the current session stays alive.
+    if (d && d.token) { token = d.token; try { sessionStorage.setItem('gr_token', token); } catch {} }
+    showToast('Password changed — other devices were logged out');
     $('pfPwCur').value = $('pfPwNew').value = '';
     $('pfPwForm').hidden = true;
   } catch (e) { showToast(e.message); }
@@ -536,12 +541,12 @@ async function paintGr() {
   try {
     const m = await api('/gr/mine');
     $('grDeps').innerHTML = m.deposits.map(d => `<div class="flex justify-between items-center rounded-lg bg-[#08150d] px-3 py-2">
-      <span class="font-bold text-emerald-200">+${fmt(d.ugx)} UGX <span class="text-[10px] text-emerald-200/50">${d.asset}</span></span>
-      <span class="px-2 py-0.5 rounded-full text-[9px] font-black ${GR_STATUS_PILL(d.status)}">${d.status}</span></div>`).join('')
+      <span class="font-bold text-emerald-200">+${fmt(d.ugx)} UGX <span class="text-[10px] text-emerald-200/50">${esc(d.asset)}</span></span>
+      <span class="px-2 py-0.5 rounded-full text-[9px] font-black ${GR_STATUS_PILL(d.status)}">${esc(d.status)}</span></div>`).join('')
       || '<p class="text-emerald-200/50">No deposits yet</p>';
     $('grWds').innerHTML = m.withdrawals.map(w => `<div class="flex justify-between items-center rounded-lg bg-[#08150d] px-3 py-2">
-      <span class="font-bold text-emerald-200">−${fmt(w.ugx)} UGX <span class="text-[10px] text-emerald-200/50">${w.tx ? 'tx ' + w.tx.slice(0, 10) + '…' : (w.tax ? 'tax ' + fmt(w.tax) : '')}</span></span>
-      <span class="px-2 py-0.5 rounded-full text-[9px] font-black ${GR_STATUS_PILL(w.status)}">${w.status}</span></div>`).join('')
+      <span class="font-bold text-emerald-200">−${fmt(w.ugx)} UGX <span class="text-[10px] text-emerald-200/50">${w.tx ? 'tx ' + esc(String(w.tx).slice(0, 10)) + '…' : (w.tax ? 'tax ' + fmt(w.tax) : '')}</span></span>
+      <span class="px-2 py-0.5 rounded-full text-[9px] font-black ${GR_STATUS_PILL(w.status)}">${esc(w.status)}</span></div>`).join('')
       || '<p class="text-emerald-200/50">No withdrawals yet</p>';
   } catch {}
 }
@@ -559,7 +564,7 @@ async function refreshHistory() {
   await loadMe();
   const rows = me.ledger.filter(l => histFilter === 'all' || HIST_KIND(l.type) === histFilter);
   $('hist').innerHTML = rows.map(l => `<div class="flex justify-between rounded-lg bg-[#08150d] px-3 py-2">
-    <span class="${l.amount < 0 ? 'text-red-300' : 'text-emerald-300'} font-bold">${l.type}</span>
+    <span class="${l.amount < 0 ? 'text-red-300' : 'text-emerald-300'} font-bold">${esc(l.type)}</span>
     <span class="tabular-nums font-black">${l.amount < 0 ? '' : '+'}${fmt(l.amount)}</span></div>`).join('')
     || '<p class="text-emerald-200/50">No transactions yet</p>';
 }
@@ -734,6 +739,7 @@ const GAMES_UI = {
       <button data-rb="dozen:2" class="py-2.5 rounded-lg bg-[#0a1f14] border border-emerald-800">2nd12 ×3</button>
       <button data-rb="dozen:3" class="py-2.5 rounded-lg bg-[#0a1f14] border border-emerald-800">3rd12 ×3</button>
     </div>
+    <button id="rbGo" class="w-full max-w-xs py-3 rounded-xl gr-play text-sm font-black">SPIN ▸</button>
     <div class="flex items-center gap-2 w-full max-w-xs">
       <input id="straightN" type="number" min="0" max="36" placeholder="Straight number (×36)" class="flex-1 px-3 py-2.5 rounded-xl bg-[#08150d] border border-emerald-900 text-xs font-semibold">
       <button id="straightGo" class="px-4 py-2.5 rounded-xl gr-play text-xs font-black">Bet</button>
@@ -862,13 +868,14 @@ function buildDeckCards() {
   if (!vp) return;
   vp.innerHTML = DECK_CARDS.map((c, i) => {
     const closed = isGameClosed(c.id);
+    const note = closed && GAME_FLAGS[c.id] && GAME_FLAGS[c.id].note ? GAME_FLAGS[c.id].note : c.sub;
     return `
     <div class="deck-card${closed ? ' is-closed' : ''}" data-di="${i}" data-theme="${c.theme}">
-      <span class="px-2 py-1 rounded-full ${closed ? 'bg-red-950/90 border border-red-700/70 text-red-300' : 'bg-amber-400/15 border border-amber-300/40 text-amber-200'} text-[9px] font-black tracking-[0.08em] uppercase">${closed ? 'Closed' : c.badge}</span>
+      <span class="px-2 py-1 rounded-full ${closed ? 'bg-red-950/90 border border-red-700/70 text-red-300' : 'bg-amber-400/15 border border-amber-300/40 text-amber-200'} text-[9px] font-black tracking-[0.08em] uppercase">${closed ? 'Closed' : esc(c.badge)}</span>
       <div class="deck-icon-stage">${c.icon}</div>
       <div class="text-center px-1">
-        <div class="text-base font-black text-white leading-tight">${c.title}</div>
-        <div class="text-[10px] text-emerald-100/75 mt-1 leading-snug">${closed && GAME_FLAGS[c.id] && GAME_FLAGS[c.id].note ? GAME_FLAGS[c.id].note : c.sub}</div>
+        <div class="text-base font-black text-white leading-tight">${esc(c.title)}</div>
+        <div class="text-[10px] text-emerald-100/75 mt-1 leading-snug">${esc(note)}</div>
       </div>
       <div class="w-full py-2 rounded-xl ${closed ? 'bg-slate-800 text-slate-400' : 'gr-play'} text-xs font-black text-center">${closed ? 'Closed' : t('play') + ' ▸'}</div>
     </div>`;
@@ -995,14 +1002,14 @@ async function refreshQuickMatch() {
       const m = d.active;
       if (m.status === 'open') {
         act.innerHTML = `<div class="rounded-xl bg-[#08150d] border border-grgold/40 p-3 flex items-center justify-between gap-2">
-          <div><div class="font-black text-grgold">Waiting for opponent…</div><div class="text-[10px] text-emerald-200/70">${m.game.toUpperCase()} · ${fmt(m.stake)} UGX</div></div>
+          <div><div class="font-black text-grgold">Waiting for opponent…</div><div class="text-[10px] text-emerald-200/70">${esc(m.game.toUpperCase())} · ${fmt(m.stake)} UGX</div></div>
           <button class="px-3 py-1.5 rounded-lg bg-red-900/50 border border-red-700/60 text-[10px] font-black text-red-200" onclick="quickMatchCancel(${m.id})">Cancel</button>
         </div>`;
       } else {
         const opp = m.p1 === me.id ? (m.p2_name || 'Player') : (m.p1_name || 'Player');
         act.innerHTML = `<div class="rounded-xl bg-emerald-950/70 border border-emerald-500/50 p-3 flex items-center justify-between gap-2">
-          <div><div class="font-black text-emerald-300">Matched vs ${opp}!</div><div class="text-[10px] text-emerald-200/70">${m.game.toUpperCase()} · ${fmt(m.stake)} UGX stake</div></div>
-          <button class="px-3 py-1.5 rounded-lg gr-play text-[10px] font-black" onclick="openGame('${m.game}')">Play ▸</button>
+          <div><div class="font-black text-emerald-300">Matched vs ${esc(opp)}!</div><div class="text-[10px] text-emerald-200/70">${esc(m.game.toUpperCase())} · ${fmt(m.stake)} UGX stake</div></div>
+          <button class="px-3 py-1.5 rounded-lg gr-play text-[10px] font-black" onclick="openGame('${esc(m.game)}')">Play ▸</button>
         </div>`;
       }
     } else {
@@ -1012,8 +1019,8 @@ async function refreshQuickMatch() {
     opn.innerHTML = (d.open || []).length
       ? '<div class="text-[10px] font-bold uppercase text-emerald-300/70 pt-1">Open opponents</div>' +
         d.open.map(o => `<div class="rounded-xl bg-[#08150d] border border-emerald-900 px-3 py-2 flex items-center justify-between gap-2">
-          <span class="font-bold text-emerald-100">${o.host} · ${o.game.toUpperCase()} · ${fmt(o.stake)} UGX</span>
-          <button class="px-3 py-1 rounded-lg gr-green-btn text-[10px] font-black" onclick="quickMatchJoin('${o.game}', ${o.stake})">Join</button>
+          <span class="font-bold text-emerald-100">${esc(o.host)} · ${esc(o.game.toUpperCase())} · ${fmt(o.stake)} UGX</span>
+          <button class="px-3 py-1 rounded-lg gr-green-btn text-[10px] font-black" onclick="quickMatchJoin('${esc(o.game)}', ${o.stake})">Join</button>
         </div>`).join('')
       : '';
   } catch {}

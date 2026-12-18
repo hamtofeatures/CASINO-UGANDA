@@ -61,6 +61,9 @@ function bindGame(id) {
   }
   if (id === 'roulette') {
     let bet = { kind: 'red' }, spinning = false;
+    // European wheel pocket order — the animation must land where the real
+    // wheel would, not in numerical sort order.
+    const EURO = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
     const rbBtns = [...document.querySelectorAll('[data-rb]')];
     rbBtns.forEach(b => b.onclick = () => {
       const [kind, n] = b.dataset.rb.split(':');
@@ -77,7 +80,8 @@ function bindGame(id) {
       void w.offsetWidth;
       const d = await gsPlay('/play/roulette', { stake: s, bet: b2 });
       if (!d) { spinning = false; return; }
-      w.style.transform = `rotate(${1440 + d.pocket * (360 / 37)}deg)`;
+      const idx = EURO.indexOf(d.pocket);
+      w.style.transform = `rotate(${1440 + Math.max(0, idx) * (360 / 37)}deg)`;
       const reveal = setTimeout(() => {
         const p = $('pocket');
         if (p) {
@@ -92,7 +96,10 @@ function bindGame(id) {
     };
     $('straightGo').onclick = () => { if (!spinning) spin({ kind: 'straight', n: +$('straightN').value || 0 }); };
     bindGame._rouletteSpin = spin;
-    rbBtns.forEach(b => { const prev = b.onclick; b.onclick = () => { prev(); if (!spinning) spin(bet); }; });
+    // Tapping a bet only SELECTS it — a real stake needs the SPIN button, so a
+    // mis-tap on mobile cannot place an instant wager.
+    const go = $('rbGo');
+    if (go) go.onclick = () => { if (!spinning) spin(bet); };
   }
   if (id === 'lotto') {
     const sel = new Set();
@@ -220,13 +227,20 @@ function bindGame(id) {
       if (busy) return;
       const s = stakeVal(); if (!s) return;
       busy = true; $('pDeal').disabled = true;
+      let dealt = false;
       try {
         const d = await gsPlay('/play/poker', { stake: s });
         if (!d) return;
         roundId = d.id; drawn = false; holds = new Set(); cards = d.cards;
         paint();
         $('pDraw').hidden = false; gsMsg(null, 'Tap cards to hold, then draw');
-      } finally { busy = false; $('pDeal').disabled = false; }
+        // A live hand keeps Deal locked so a mis-tap cannot forfeit it and
+        // charge another stake — Deal only returns after the draw settles.
+        $('pDeal').hidden = true; dealt = true;
+      } finally {
+        busy = false;
+        if (!dealt) $('pDeal').hidden = false; // deal failed: keep the button
+      }
     };
     $('pDraw').onclick = async () => {
       if (busy) return;
@@ -237,6 +251,7 @@ function bindGame(id) {
         drawn = true; cards = d.cards; paint();
         gsMsg(d.payout > 0, d.payout > 0 ? `${d.hand} — ${fmt(d.payout)} UGX!` : 'No winning hand');
         $('pDraw').hidden = true;
+        $('pDeal').hidden = false;
       } finally { busy = false; $('pDraw').disabled = false; }
     };
   }
@@ -255,7 +270,7 @@ function bindGame(id) {
         if (!d) return;
         roundId = d.id;
         $('bjPlayer').innerHTML = d.cards.map(c => cardHtml(c)).join('');
-        $('bjDealer').innerHTML = cardHtml(d.dealerUp) + cardHtml(null, true);
+        $('bjDealer').innerHTML = d.dealer ? d.dealer.map(c => cardHtml(c)).join('') : cardHtml(d.dealerUp) + cardHtml(null, true);
         $('bjDeal').hidden = true;
         if (d.outcome) {
           gsMsg(d.payout > 0, d.outcome === 'push' ? 'Both blackjack — push' : d.outcome === 'blackjack' ? `BLACKJACK! +${fmt(d.payout)} UGX!` : 'Dealer blackjack');
@@ -292,7 +307,7 @@ function bindGame(id) {
     };
   }
   if (id === 'crash') {
-    let roundId = null, raf = null, poll = null, startAt = 0, running = false;
+    let roundId = null, raf = null, poll = null, startAt = 0, localStart = 0, running = false;
     const growth = 0.25;
     const KEY = 'gr_crash_round';
     const saveRound = () => { try { localStorage.setItem(KEY, JSON.stringify({ id: roundId, start: startAt })); } catch {} };
@@ -342,7 +357,10 @@ function bindGame(id) {
       $('cGo').hidden = true; $('cCash').hidden = false;
       const tick = () => {
         if (!running) return;
-        const mult = Math.exp(growth * (Date.now() - startAt) / 1000);
+        // Elapsed time is measured from the local moment the round data
+        // arrived — a skewed phone clock must not fire auto-cashout early
+        // (the server still computes the real multiplier authoritatively).
+        const mult = Math.exp(growth * (Date.now() - localStart) / 1000);
         $('cMult').textContent = mult.toFixed(2) + '×';
         drawCurve(mult);
         if (mult >= +$('cAuto').value) { $('cCash').click(); return; } // auto cashout
@@ -365,7 +383,7 @@ function bindGame(id) {
       const s = stakeVal(); if (!s) return;
       const d = await gsPlay('/play/crash', { stake: s });
       if (!d) return;
-      reset(); roundId = d.id; startAt = d.start; saveRound();
+      reset(); roundId = d.id; startAt = d.start; localStart = Date.now(); saveRound();
       fly();
     };
     let cashing = false;
@@ -388,7 +406,7 @@ function bindGame(id) {
     // Reconnect: a reload mid-flight resumes the round the server still holds live.
     api('/play/crash/status', {}).then(st => {
       if (!st || !st.live) { clearRound(); if (st && st.busted) bust(st.cp); return; }
-      reset(); roundId = st.id; startAt = st.start; saveRound();
+      reset(); roundId = st.id; startAt = st.start; localStart = Date.now(); saveRound();
       gsMsg(true, 'Round resumed — cash out before the bust!');
       fly();
     }).catch(() => {});

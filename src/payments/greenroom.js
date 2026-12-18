@@ -53,7 +53,9 @@ async function refreshRate() {
     const r = await fetch(RATE_URL, { signal: AbortSignal.timeout(8000) });
     const d = await r.json();
     const ugx = d && d.rates && d.rates.UGX;
-    if (typeof ugx === 'number' && ugx > 100) {
+    // Sanity band (2,000–6,000 UGX/USD) applies on the first fetch too: a
+    // broken or manipulated feed must never seed the rate at boot.
+    if (typeof ugx === 'number' && ugx >= 2000 && ugx <= 6000) {
       if (rate && Math.abs(ugx - rate) / rate > 0.2) return;
       rate = ugx;
     }
@@ -104,6 +106,12 @@ CREATE TABLE IF NOT EXISTS deposit_flags(asset TEXT PRIMARY KEY, enabled INT DEF
 
   for (const a of Object.keys(ADDRESS_ENV)) // every network starts OPEN
     q('INSERT OR IGNORE INTO deposit_flags(asset,enabled,note,updated_at) VALUES(?,1,?,?)').run(a, '', Date.now());
+
+  // Stuck-broadcast sweeper: a crash between signing and the RPC response
+  // would otherwise leave rows in 'broadcasting' forever. Re-queue them as
+  // UNKNOWN — never straight back to 'review', because the transfer may
+  // already be on-chain and re-broadcasting it would pay the player twice.
+  q("UPDATE gr_withdrawals SET status='broadcast_unknown', note='server restarted mid-broadcast — verify on-chain before paying; do NOT resend blindly' WHERE status='broadcasting'");
   const isOpen = a => {
     const r = q('SELECT enabled FROM deposit_flags WHERE asset=?').get(String(a || ''));
     return !r || r.enabled !== 0;
@@ -382,9 +390,18 @@ CREATE TABLE IF NOT EXISTS deposit_flags(asset TEXT PRIMARY KEY, enabled INT DEF
         return { status: 'paid', tx: String(txHash) };
       } catch (e) {
         const msg = String(e.message || e).slice(0, 140);
-        q("UPDATE gr_withdrawals SET status='review', note=? WHERE id=? AND status='broadcasting'").run('auto-broadcast failed: ' + msg, id);
-        console.warn('[greenroom] auto-broadcast', w.asset, msg);
-        return { status: 'review', note: 'Auto-broadcast failed — queued for operator review' };
+        // A timeout / dropped connection after eth_sendRawTransaction means the
+        // transfer MAY be on-chain. Reverting that to 'review' invites a
+        // double payout, so unknown outcomes go to 'broadcast_unknown' for
+        // on-chain verification. Only deterministic rejections return to review.
+        const unknown = /timeout|abort|network|econn|socket|fetch failed|terminated|unreachable|5\d\d/i.test(msg);
+        const status = unknown ? 'broadcast_unknown' : 'review';
+        q("UPDATE gr_withdrawals SET status=?, note=? WHERE id=? AND status='broadcasting'").run(
+          status,
+          (unknown ? 'broadcast result unknown — verify the nonce/tx on-chain before paying; do NOT resend blindly: ' : 'auto-broadcast failed: ') + msg,
+          id);
+        console.warn('[greenroom] auto-broadcast', w.asset, status, msg);
+        return { status, note: unknown ? 'Broadcast result unknown — queued for on-chain verification' : 'Auto-broadcast failed — queued for operator review' };
       }
     });
   }
@@ -397,7 +414,14 @@ CREATE TABLE IF NOT EXISTS deposit_flags(asset TEXT PRIMARY KEY, enabled INT DEF
     const scale = BigInt(decimals) - 6n;
     const rawAmount = scale >= 0n ? micro * 10n ** scale : micro / 10n ** (-scale);
     const nonce = BigInt(await chain.rpcPost(rpc, 'eth_getTransactionCount', [HOT_ADDR, 'pending']));
-    const gasPrice = BigInt(await chain.rpcPost(rpc, 'eth_gasPrice', []));
+    const gasPriceWei = BigInt(await chain.rpcPost(rpc, 'eth_gasPrice', []));
+    // A single RPC answering with an absurd gas price (spike or compromise)
+    // must not drain the hot wallet's native balance. Abort to manual review.
+    const maxGwei = Math.max(1, Number(process.env.GR_MAX_GAS_GWEI) || 100);
+    if (gasPriceWei > BigInt(maxGwei) * 1_000_000_000n) {
+      throw new Error(`RPC gas price ${(Number(gasPriceWei) / 1e9).toFixed(1)} gwei exceeds the ${maxGwei} gwei safety cap — manual review`);
+    }
+    const gasPrice = gasPriceWei;
     const data = evm.erc20TransferData(dest, rawAmount);
     const gasLimit = BigInt(Math.max(90000, Number(maxGas) || 120000));
     const raw = evm.signRawTx({ nonce, gasPrice, gas: gasLimit, to: token, value: 0n, data, chainId }, HOT_KEY);
@@ -409,7 +433,7 @@ CREATE TABLE IF NOT EXISTS deposit_flags(asset TEXT PRIMARY KEY, enabled INT DEF
   /* ---------------- admin (payment operations) ---------------- */
   const adminQueue = () => ({
     deposits: all("SELECT id,user,asset,usd,ugx,status,tx,addr,at FROM gr_deposits WHERE status IN ('waiting','review') ORDER BY id DESC LIMIT 50"),
-    withdrawals: all("SELECT id,user,ugx,asset,dest,tax,taxable,status,note,at FROM gr_withdrawals WHERE status='review' ORDER BY id DESC LIMIT 50"),
+    withdrawals: all("SELECT id,user,ugx,asset,dest,tax,taxable,status,note,at FROM gr_withdrawals WHERE status IN ('review','broadcast_unknown') ORDER BY id DESC LIMIT 50"),
     networks: all('SELECT asset, enabled, note, updated_at FROM deposit_flags ORDER BY asset'),
     treasury: {
       address: TREASURY || '',
@@ -423,8 +447,11 @@ CREATE TABLE IF NOT EXISTS deposit_flags(asset TEXT PRIMARY KEY, enabled INT DEF
     need(d, 'Deposit not in review');
     // Runs inside the admin route's BEGIN IMMEDIATE — never open a nested one.
     if (approve) {
+      // Same ledger reference format as auto-credited deposits, so a reviewed
+      // deposit can never be credited a second time through another path.
+      const ref = d.tx ? `grdep:tx:${d.asset}:${d.tx}` : `grdep:manual:${d.id}`;
       if (q("UPDATE gr_deposits SET status='credited' WHERE id=? AND status='review'").run(id).changes)
-        post(d.user, d.ugx, 'deposit', `grdep:manual:${d.id}`);
+        post(d.user, d.ugx, 'deposit', ref);
       return { status: 'credited' };
     }
     q("UPDATE gr_deposits SET status='rejected' WHERE id=?").run(id);
@@ -432,7 +459,9 @@ CREATE TABLE IF NOT EXISTS deposit_flags(asset TEXT PRIMARY KEY, enabled INT DEF
   }
 
   function resolveWithdrawal(id, approve, tx) {
-    const w = q("SELECT * FROM gr_withdrawals WHERE id=? AND status='review'").get(id);
+    // broadcast_unknown rows resolve here too: the operator verifies on-chain
+    // and either records the real tx (paid) or rejects and refunds the hold.
+    const w = q("SELECT * FROM gr_withdrawals WHERE id=? AND status IN ('review','broadcast_unknown')").get(id);
     need(w, 'Withdrawal not pending');
     if (approve) {
       need(typeof tx === 'string' && chain.isValidTxHash(w.asset, tx.trim()), 'Broadcast transaction hash required to mark as paid');
