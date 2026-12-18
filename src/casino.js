@@ -34,6 +34,7 @@ module.exports = ({ db, post, need, money, balance, canPlay }) => {
 
   const get = (q, ...a) => db.prepare(q).get(...a);
   const run = (q, ...a) => db.prepare(q).run(...a);
+  const all = (q, ...a) => db.prepare(q).all(...a);
   const bet = (u, amount) => {
     canPlay(u.id);
     const s = money(amount);
@@ -279,7 +280,23 @@ module.exports = ({ db, post, need, money, balance, canPlay }) => {
     },
   };
 
-  return { routes };
+  // Abandoned-hand sweeper: a player who closes the browser mid-hand (poker
+  // waiting for a draw, blackjack waiting for stand) used to lose the stake and
+  // leave the round 'live' forever. After 2 hours with no progress the stake is
+  // refunded and the round closed. Crash rounds are excluded — they self-settle.
+  function sweepRounds() {
+    const stale = all("SELECT * FROM casino_rounds WHERE status='live' AND game!='crash' AND at < datetime('now','-2 hours')");
+    let refunded = 0;
+    for (const r of stale) {
+      if (run("UPDATE casino_rounds SET status='abandoned' WHERE id=? AND status='live'", r.id).changes) {
+        post(r.user, r.stake, 'refund', `round_abandoned:${r.id}`);
+        refunded++;
+      }
+    }
+    return { refunded };
+  }
+
+  return { routes, sweepRounds };
 };
 
 /* --- card helpers (r: 0..12 = 2..A, s: 0..3) --- */

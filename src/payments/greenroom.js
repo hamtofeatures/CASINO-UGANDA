@@ -34,6 +34,7 @@ const envFirst = names => {
 const XPUB = envFirst(['GR_EVM_XPUB', 'AGRO_EVM_XPUB']);
 const PERSONAL = XPUB && hd.isValidXpub(XPUB) ? XPUB : '';
 if (XPUB && !PERSONAL) console.warn('[greenroom] GR_EVM_XPUB is not a valid BIP32 xpub — per-user deposit addresses disabled, falling back to the shared address');
+if (PERSONAL) console.warn('[greenroom] per-user deposit addresses derive NON-HARDENED paths (m/0/{id}): a leaked child private key plus this xpub reveals the parent key. Keep GR_EVM_XPUB on an isolated watch-only signer and never import it into a hot wallet.');
 const isEvmAsset = a => a !== 'USDT-SOL';
 const userAddr = u => { try { return PERSONAL ? hd.deriveAddress(PERSONAL, u) : ''; } catch { return ''; } };
 // Treasury wallet: receives the swept 15% winnings withholding and house fees
@@ -56,7 +57,7 @@ async function refreshRate() {
     // Sanity band (2,000–6,000 UGX/USD) applies on the first fetch too: a
     // broken or manipulated feed must never seed the rate at boot.
     if (typeof ugx === 'number' && ugx >= 2000 && ugx <= 6000) {
-      if (rate && Math.abs(ugx - rate) / rate > 0.2) return;
+      if (rate && Math.abs(ugx - rate) / rate > 0.1) return; // >10% move per fetch is treated as a bad feed
       rate = ugx;
     }
   } catch {}
@@ -73,9 +74,17 @@ const MAX_OPEN_INTENTS = 5;
 // two apps disjoint ranges (e.g. GR_DUST_MIN=1 GR_DUST_MAX=4999 there and
 // 5000..9999 on AgroTrade) so auto-detect can never credit the other app's
 // payment. Dedicated GR_DEPOSIT_ADDRESS_* wallets make this unnecessary.
-const DUST_MIN = Math.min(Math.max(Number(process.env.GR_DUST_MIN) || 1, 1), 9999);
-const DUST_MAX = Math.min(Math.max(Number(process.env.GR_DUST_MAX) || 9999, DUST_MIN), 9999);
+const DUST_MIN = Math.min(Math.max(Number(process.env.GR_DUST_MIN) || 1, 1), 999999);
+const DUST_MAX = Math.min(Math.max(Number(process.env.GR_DUST_MAX) || 999999, DUST_MIN), 999999); // 6-digit micro offset: ~1 in a million per amount
 const MAX_WITHDRAWALS_24H = 5;
+// Aggregate payout limits: any single exploit or stolen session must not be
+// able to drain the hot wallet. These are checked on every withdrawal request.
+const DAILY_PAYOUT_UGX = Math.max(50_000, Number(process.env.GR_DAILY_PAYOUT_UGX) || 2_000_000);
+const GLOBAL_DAILY_PAYOUT_UGX = Math.max(DAILY_PAYOUT_UGX, Number(process.env.GR_GLOBAL_DAILY_PAYOUT_UGX) || 10_000_000);
+// Above this size a payout ALWAYS needs manual approval, even with no risk flags.
+const MAX_AUTO_PAYOUT_UGX = Math.max(50_000, Number(process.env.GR_MAX_AUTO_PAYOUT_UGX) || 500_000);
+// Deposits must be wagered this many times before any withdrawal (anti-mixer).
+const WAGER_MULT = Math.max(1, Number(process.env.GR_WAGER_MULT) || 1);
 // Auto-detect: watch the shared wallet for incoming USDT and credit matching
 // deposits without a TxID — the same flow AgroTrade runs. AGRO_AUTO_DETECT=0 disables.
 const AUTO_DETECT = process.env.AGRO_AUTO_DETECT !== '0';
@@ -99,6 +108,7 @@ CREATE TABLE IF NOT EXISTS gr_scan(asset TEXT PRIMARY KEY, block INT);
 CREATE TABLE IF NOT EXISTS gr_treasury(id INTEGER PRIMARY KEY CHECK(id=1), ugx INT DEFAULT 0, n INT DEFAULT 0);
 CREATE TABLE IF NOT EXISTS deposit_flags(asset TEXT PRIMARY KEY, enabled INT DEFAULT 1, note TEXT DEFAULT '', updated_at INT DEFAULT 0)`);
   try { db.exec('ALTER TABLE gr_deposits ADD COLUMN addr TEXT'); } catch {} // pre-personal installs
+  try { db.exec("ALTER TABLE gr_withdrawals ADD COLUMN flags TEXT DEFAULT ''"); } catch {}
 
   const q = s => db.prepare(s);
   const all = (s, ...a) => db.prepare(s).all(...a);
@@ -328,14 +338,19 @@ CREATE TABLE IF NOT EXISTS deposit_flags(asset TEXT PRIMARY KEY, enabled INT DEF
   /* ---------------- withdrawal engine ---------------- */
   function requestWithdrawal(user, uverified, b) {
     need(live, 'Withdrawals are off in demo mode', 403);
-    canPlay(user);
+    // Deliberately NO canPlay() here: a self-excluded player must still be able
+    // to withdraw their own money — exclusion blocks play, never exit.
     const amount = money(b.amount);
     need(amount >= MIN_WITHDRAWAL_UGX, `Minimum withdrawal is ${MIN_WITHDRAWAL_UGX.toLocaleString()} UGX`);
     needOpen(b.asset);
     // Withdrawals unlock only after real activity: the account must have
     // funded itself at least once and played at least one wagered round.
     need(q("SELECT 1 FROM ledger WHERE user=? AND type='deposit' AND amount>0 LIMIT 1").get(user), 'Make your first deposit before withdrawing');
-    need(q("SELECT 1 FROM ledger WHERE user=? AND type IN ('stake','casino_stake','dice_stake','league_entry') LIMIT 1").get(user), 'Play a game before withdrawing');
+    // Anti-mixer playthrough: deposits must be wagered (not just passed
+    // through one round) before they can leave the platform again.
+    const staked = q("SELECT COALESCE(SUM(-amount),0) s FROM ledger WHERE user=? AND amount<0 AND type IN ('stake','casino_stake','dice_stake','league_entry')").get(user).s;
+    const deposited = q("SELECT COALESCE(SUM(amount),0) s FROM ledger WHERE user=? AND type='deposit'").get(user).s;
+    need(staked >= deposited * WAGER_MULT, `Wager at least ${(deposited * WAGER_MULT).toLocaleString()} UGX before withdrawing`);
     need(typeof b.dest === 'string' && b.dest.length >= 10, 'Destination wallet required');
     const dest = b.dest.trim();
     need(has(b.asset), 'Network not available');
@@ -344,6 +359,12 @@ CREATE TABLE IF NOT EXISTS deposit_flags(asset TEXT PRIMARY KEY, enabled INT DEF
     need(balance(user) >= amount, 'Insufficient balance');
     const day = q('SELECT COUNT(*) n FROM gr_withdrawals WHERE user=? AND at>?').get(user, Date.now() - 86400000).n;
     need(day < MAX_WITHDRAWALS_24H, 'Daily withdrawal request limit reached');
+    // Aggregate caps (pending holds included, so parallel requests cannot exceed them).
+    const ACTIVE = "status IN ('paid','review','broadcasting','broadcast_unknown')";
+    const user24 = q(`SELECT COALESCE(SUM(ugx),0) s FROM gr_withdrawals WHERE user=? AND at>? AND ${ACTIVE}`).get(user, Date.now() - 86400000).s;
+    need(user24 + amount <= DAILY_PAYOUT_UGX, `Daily payout limit is ${DAILY_PAYOUT_UGX.toLocaleString()} UGX`);
+    const glob24 = q(`SELECT COALESCE(SUM(ugx),0) s FROM gr_withdrawals WHERE at>? AND ${ACTIVE}`).get(Date.now() - 86400000).s;
+    need(glob24 + amount <= GLOBAL_DAILY_PAYOUT_UGX, 'Platform daily payout limit reached — try again later');
     // Compliance: the UGX 100,000 trigger is an ENHANCED check, never the only one.
     const flags = [];
     if (amount >= VERIFY_THRESHOLD && !uverified) {
@@ -354,8 +375,9 @@ CREATE TABLE IF NOT EXISTS deposit_flags(asset TEXT PRIMARY KEY, enabled INT DEF
     if (dest.toLowerCase() !== String((lastDest || {}).dest || '').toLowerCase()) flags.push('new-destination');
     if (amount >= VERIFY_THRESHOLD) flags.push('enhanced-verification');
     const { tax, taxable } = taxFor(user, amount);
-    const id = Number(q('INSERT INTO gr_withdrawals(user,ugx,asset,dest,tax,taxable,status,note,at) VALUES(?,?,?,?,?,?,?,?,?)')
-      .run(user, amount, b.asset, dest, tax, taxable, 'review', flags.join(','), Date.now()).lastInsertRowid);
+    const flagStr = flags.join(',');
+    const id = Number(q('INSERT INTO gr_withdrawals(user,ugx,asset,dest,tax,taxable,status,note,at,flags) VALUES(?,?,?,?,?,?,?,?,?,?)')
+      .run(user, amount, b.asset, dest, tax, taxable, 'review', flagStr, Date.now(), flagStr).lastInsertRowid);
     post(user, -amount, 'gr_whold', `grwd:${id}`); // reserve the funds
     return { id, status: 'review', tax, payout: amount - tax, note: HOT_KEY && b.asset !== 'USDT-SOL' ? 'Broadcasting…' : 'Queued for compliance approval and broadcast' };
   }
@@ -370,6 +392,10 @@ CREATE TABLE IF NOT EXISTS deposit_flags(asset TEXT PRIMARY KEY, enabled INT DEF
     return serialPayout(async () => {
       const w = q("SELECT * FROM gr_withdrawals WHERE id=? AND status='review'").get(id);
       if (!w) return { status: 'closed' };
+      // Risk flags (unverified-account, new-destination, enhanced-verification)
+      // and oversized payouts are exactly the ones that must never auto-pay.
+      if (w.flags) return { status: 'review', note: `Risk flags: ${w.flags} — manual approval required` };
+      if (w.ugx > MAX_AUTO_PAYOUT_UGX) return { status: 'review', note: `Above the ${MAX_AUTO_PAYOUT_UGX.toLocaleString()} UGX auto-payout cap — manual approval required` };
       const cfg = chain.ASSETS[w.asset];
       if (!HOT_KEY || !HOT_ADDR || !cfg || !cfg.chainId || !cfg.rpc || !cfg.contracts || !cfg.contracts.length) {
         return { status: 'review', note: 'Queued for compliance approval and broadcast' };
@@ -461,7 +487,23 @@ CREATE TABLE IF NOT EXISTS deposit_flags(asset TEXT PRIMARY KEY, enabled INT DEF
     return { status: 'rejected' };
   }
 
-  function resolveWithdrawal(id, approve, tx) {
+  // On-chain proof for the admin "mark paid" action: a well-formed hash alone
+  // proves nothing. For EVM assets the receipt must exist, be successful, and
+  // be addressed to that asset's USDT token contract. Anything unverifiable
+  // needs an explicit force override (recorded in the row's note).
+  async function verifyPayoutTx(asset, txHash) {
+    const cfg = chain.ASSETS[asset];
+    if (isEvmAsset(asset) && cfg && cfg.rpc && cfg.contracts && cfg.contracts.length) {
+      const r = await chain.rpcPost(cfg.rpc, 'eth_getTransactionReceipt', [txHash]);
+      need(r && typeof r === 'object', 'No receipt found for that tx hash on ' + asset);
+      need(String(r.status).toLowerCase() === '0x1', 'That transaction failed on-chain');
+      need(String(r.to || '').toLowerCase() === String(cfg.contracts[0]).toLowerCase(), 'That tx is not a transfer of this asset\'s token contract');
+      return true;
+    }
+    return false; // no on-chain check possible (e.g. USDT-SOL) — caller decides
+  }
+
+  async function resolveWithdrawal(id, approve, tx, force) {
     // broadcast_unknown rows resolve here too: the operator verifies on-chain
     // and either records the real tx (paid) or rejects and refunds the hold.
     const w = q("SELECT * FROM gr_withdrawals WHERE id=? AND status IN ('review','broadcast_unknown')").get(id);
@@ -469,7 +511,12 @@ CREATE TABLE IF NOT EXISTS deposit_flags(asset TEXT PRIMARY KEY, enabled INT DEF
     if (approve) {
       need(typeof tx === 'string' && chain.isValidTxHash(w.asset, tx.trim()), 'Broadcast transaction hash required to mark as paid');
       const t = w.asset === 'USDT-SOL' ? tx.trim() : tx.trim().toLowerCase(); // Base58 is case-sensitive
-      try { q("UPDATE gr_withdrawals SET status='paid', tx=?, note='' WHERE id=?").run(t, id); } catch { fail('That tx hash is already recorded'); }
+      let verified = false;
+      let verifyErr = '';
+      try { verified = await verifyPayoutTx(w.asset, t); }
+      catch (e) { verifyErr = String(e.message || e); }
+      need(verified || force === true, `Payout tx could not be verified on-chain${verifyErr ? ' — ' + verifyErr : ''}. Pass force:true to record it anyway`);
+      try { q("UPDATE gr_withdrawals SET status='paid', tx=?, note=? WHERE id=?").run(t, verified ? '' : 'marked paid WITHOUT on-chain verification (operator override)', id); } catch { fail('That tx hash is already recorded'); }
       if (w.tax > 0) {
         post(w.user, 0, 'gr_tax', `grtax:${w.id}:${w.tax}`); // 15% winnings withholding record
         q('INSERT INTO gr_treasury(id,ugx,n) VALUES(1,?,1) ON CONFLICT(id) DO UPDATE SET ugx=ugx+excluded.ugx, n=n+1').run(w.tax);

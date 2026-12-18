@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>GREENROOM — Uganda's Mobile Casino</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/vendor/tailwind-3.4.16.js"></script>
+  <script src="/theme.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
@@ -15,10 +16,6 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <script>
-    tailwind.config = { theme: { extend: { fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
-      colors: { room: '#05130c', room2: '#0a1f14', grgreen: '#16a34a', grbright: '#22c55e', grgold: '#f5b727' } } } };
-  </script>
   <style>
     [hidden] { display: none !important; }
     button { touch-action: manipulation; }
@@ -751,21 +748,11 @@
     </div>
   </div>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/canvas-confetti/1.9.3/confetti.browser.min.js"></script>
+  <script src="/vendor/three-r128.min.js"></script>
+  <script src="/vendor/confetti-1.9.3.min.js"></script>
   <script src="/qr.js"></script>
   <script src="/app.js"></script>
   <script src="/game-bindings.js"></script>
-  <script>
-    async function act(p, b) {
-      try {
-        const d = await api(p, b);
-        if (p === '/logout') return location.reload();
-        showToast('Done' + (d.id ? ` · table #${d.id}` : '') + (d.status ? ` · ${d.status}` : ''));
-        await refresh();
-        if (!$('view-wallet').hidden) refreshHistory();
-      } catch (e) { showToast(e.message); }
-    }
-  </script>
+  <script src="/act.js"></script>
 </body>
 </html>
