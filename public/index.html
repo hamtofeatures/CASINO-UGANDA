@@ -104,8 +104,14 @@
       </div>
     </header>
 
-    <!-- ============ HOME ============ -->
-    <main id="view-home" class="px-4 pt-4 space-y-5">
+    <!-- Shared back-header for sub-screens -->
+    <div id="subHeader" hidden class="sticky top-16 z-30 bg-[#05130c]/95 backdrop-blur border-b border-emerald-900/60 px-4 h-12 flex items-center gap-3">
+      <button onclick="history.back()" class="px-3 py-1 rounded-xl bg-[#0a1f14] border border-emerald-800 text-xs font-black">← Back</button>
+      <h2 id="subTitle" class="text-sm font-black gold-text"></h2>
+    </div>
+
+    <!-- ============ HOME — clean hub, one viewport ============ -->
+    <main id="view-home" class="px-4 pt-4 space-y-4">
       <div id="demoBanner" hidden class="text-[11px] font-bold text-amber-200 bg-amber-400/10 border border-amber-400/40 rounded-xl px-3 py-2">Demo mode — these are non-redeemable demo credits.</div>
 
       <div class="gr-card rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3">
@@ -117,106 +123,99 @@
         <button id="btnWalletPlus" class="w-10 h-10 rounded-full gr-green-btn text-xl font-black">+</button>
       </div>
 
-      <div class="lounge-hero rounded-3xl overflow-hidden grid grid-cols-1 sm:grid-cols-12">
-        <div class="sm:col-span-5 relative min-h-[190px] sm:min-h-[230px] bg-gradient-to-br from-[#0d3320] via-[#05180f] to-[#020a06]">
+      <div class="lounge-hero rounded-3xl p-4 flex items-center gap-3">
+        <div class="relative w-20 h-20 shrink-0 rounded-2xl overflow-hidden bg-gradient-to-br from-[#0d3320] to-[#020a06] border border-amber-400/30">
           <canvas id="hero3d"></canvas>
-          <div class="pointer-events-none absolute top-3 left-3 flex items-center gap-2">
-            <span class="px-2.5 py-1 rounded-full bg-black/50 border border-amber-400/40 text-[10px] font-extrabold uppercase tracking-wider text-amber-300">Live 3D Table</span>
-          </div>
-          <div class="pointer-events-none absolute bottom-3 left-3 right-3 flex items-end justify-between">
-            <div>
-              <div class="text-[10px] font-bold uppercase tracking-widest text-emerald-300/85">Signature instant game</div>
-              <div class="text-xl sm:text-2xl font-black gold-text leading-tight">Kampala Rocket</div>
-            </div>
-            <button onclick="openGame('crash')" class="pointer-events-auto px-3 py-1.5 rounded-full gr-play text-[10px] font-black">Play ▸</button>
-          </div>
         </div>
-        <div class="sm:col-span-7 p-4 sm:p-5 flex flex-col justify-between gap-3">
-          <div class="space-y-1.5">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-[10px] font-bold text-emerald-300">18+ · Play responsibly</span>
-              <span class="px-2.5 py-0.5 rounded-full bg-amber-400/10 border border-amber-400/25 text-[10px] font-bold text-amber-300" id="bannerRate">Live USDT rate —</span>
-            </div>
-            <h1 class="text-base sm:text-lg font-black tracking-tight text-white">The Gold Lounge is open — stake, climb and cash out.</h1>
-            <p class="text-[11px] text-emerald-100/70 leading-relaxed">Crash, Dice, Slots and the weekly leagues — every round settled on the server.</p>
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-[9px] font-bold text-emerald-300">18+ · Play responsibly</span>
+            <span class="px-2 py-0.5 rounded-full bg-amber-400/10 border border-amber-400/25 text-[9px] font-bold text-amber-300" id="bannerRate">Live USDT rate —</span>
           </div>
-          <div class="grid grid-cols-3 gap-2">
-            <div class="rounded-xl bg-black/30 border border-emerald-500/15 px-3 py-2">
-              <div class="text-[9px] font-bold uppercase tracking-wider text-emerald-300/65">Played</div>
-              <div id="statRounds" class="text-base font-black tabular-nums text-white mt-0.5">0</div>
-            </div>
-            <div class="rounded-xl bg-black/30 border border-emerald-500/15 px-3 py-2">
-              <div class="text-[9px] font-bold uppercase tracking-wider text-emerald-300/65">Won</div>
-              <div id="statWins" class="text-base font-black tabular-nums text-emerald-300 mt-0.5">0</div>
-            </div>
-            <div class="rounded-xl bg-black/30 border border-amber-400/20 px-3 py-2">
-              <div class="text-[9px] font-bold uppercase tracking-wider text-amber-300/75">Best win</div>
-              <div id="statBest" class="text-base font-black tabular-nums gold-text mt-0.5">0</div>
-            </div>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <button onclick="openGame('crash')" class="px-5 py-2.5 rounded-2xl gr-play text-xs font-black">🚀 Play Featured →</button>
-            <button onclick="go('leagues')" class="px-4 py-2.5 rounded-2xl bg-[#0a1f14] border border-emerald-700 text-xs font-bold text-emerald-200">🏆 Weekly League</button>
-            <button onclick="sheet('responsible')" class="px-4 py-2.5 rounded-2xl bg-[#0a1f14] border border-emerald-700 text-xs font-bold text-emerald-200">🛡️ Play Limits</button>
+          <div class="text-lg font-black gold-text leading-tight mt-1">Kampala Rocket</div>
+          <div class="flex items-center gap-3 text-[10px] font-bold text-emerald-200/70 mt-1">
+            <span>Played <b id="statRounds" class="text-white tabular-nums">0</b></span>
+            <span>Won <b id="statWins" class="text-emerald-300 tabular-nums">0</b></span>
+            <span>Best <b id="statBest" class="gold-text tabular-nums">0</b></span>
+            <button onclick="openGame('crash')" class="ml-auto px-3 py-1.5 rounded-full gr-play text-[10px] font-black">Play ▸</button>
           </div>
         </div>
       </div>
 
-      <div class="gr-card rounded-2xl px-2 py-3 grid grid-cols-5 text-center text-[10px] font-bold text-emerald-100">
-        <button class="flex flex-col items-center gap-1.5" onclick="sheet('bonuses')"><span class="w-11 h-11 rounded-2xl bg-[#0a1f14] border border-emerald-800 flex items-center justify-center text-xl">🎁</span><span data-i18n="bonuses">Bonuses</span></button>
-        <button class="flex flex-col items-center gap-1.5" onclick="sheet('rewards')"><span class="w-11 h-11 rounded-2xl bg-[#0a1f14] border border-emerald-800 flex items-center justify-center text-xl">🏆</span><span data-i18n="rewards">Rewards</span></button>
-        <button class="flex flex-col items-center gap-1.5" onclick="sheet('vip')"><span class="w-11 h-11 rounded-2xl bg-[#0a1f14] border border-emerald-800 flex items-center justify-center text-xl">👑</span><span>VIP Club</span></button>
-        <button class="flex flex-col items-center gap-1.5" onclick="go('settings')"><span class="w-11 h-11 rounded-2xl bg-[#0a1f14] border border-emerald-800 flex items-center justify-center text-xl">🎧</span><span data-i18n="support">Support</span></button>
-        <button class="flex flex-col items-center gap-1.5" onclick="go('settings')"><span class="w-11 h-11 rounded-2xl bg-[#0a1f14] border border-emerald-800 flex items-center justify-center text-xl">⚙️</span><span data-i18n="settings">Settings</span></button>
+      <div class="grid grid-cols-2 gap-3">
+        <button class="gr-tile rounded-2xl p-4 text-left" onclick="go('games/casino')">
+          <span class="text-3xl">🎰</span>
+          <div class="text-sm font-black mt-1.5">Casino Games</div>
+          <div class="text-[10px] text-emerald-200/60">9 instant games · Crash, Dice, Slots…</div>
+        </button>
+        <button class="gr-tile rounded-2xl p-4 text-left" onclick="go('games/ugandan')">
+          <span class="text-3xl">🇺🇬</span>
+          <div class="text-sm font-black mt-1.5" data-i18n="ugandan_games">Ugandan Games</div>
+          <div class="text-[10px] text-emerald-200/60">Lotto · Keno · Numbers · Omweso</div>
+        </button>
+        <button class="gr-tile rounded-2xl p-4 text-left" onclick="go('games/skill')">
+          <span class="text-3xl">🕹️</span>
+          <div class="text-sm font-black mt-1.5">3D Skill Tables</div>
+          <div class="text-[10px] text-emerald-200/60">Matatu · Drafts · Chess · Ludo · Pool</div>
+        </button>
+        <button class="gr-tile rounded-2xl p-4 text-left" onclick="go('leagues')">
+          <span class="text-3xl">🏆</span>
+          <div class="text-sm font-black mt-1.5" data-i18n="nav_leagues">Weekly Leagues</div>
+          <div class="text-[10px] text-emerald-200/60">7-day seasons · top 3 split the pot</div>
+        </button>
+        <button class="gr-tile rounded-2xl p-4 text-left" onclick="go('wallet')">
+          <span class="text-3xl">💳</span>
+          <div class="text-sm font-black mt-1.5" data-i18n="nav_wallet">Wallet</div>
+          <div class="text-[10px] text-emerald-200/60">Deposit · Withdraw · History</div>
+        </button>
+        <button class="gr-tile rounded-2xl p-4 text-left" onclick="go('rewards')">
+          <span class="text-3xl">🎁</span>
+          <div class="text-sm font-black mt-1.5">Rewards &amp; VIP</div>
+          <div class="text-[10px] text-emerald-200/60">Challenges · Bonuses · VIP tiers</div>
+        </button>
       </div>
 
-      <section>
-        <div class="flex items-center justify-between mb-2.5">
-          <h2 class="text-sm font-black tracking-wide flex items-center gap-2">🇺🇬 <span class="gold-text" data-i18n="ugandan_games">UGANDAN GAMES</span></h2>
-          <button class="text-[11px] font-bold text-grgold" onclick="pickCat('ugandan')" data-i18n="see_all">See All →</button>
-        </div>
-        <div class="swipe-row no-scrollbar" id="rowUgandan"></div>
-      </section>
+      <p class="text-center text-[10px] text-emerald-200/40 pb-2"><span id="footMode">18+ · Play responsibly</span> · <button class="font-bold text-emerald-300" onclick="sheet('responsible')" data-i18n="rg_tools">Responsible-play tools</button></p>
+    </main>
 
-      <section>
-        <div class="flex items-center justify-between mb-2.5">
-          <h2 class="text-sm font-black tracking-wide flex items-center gap-2">♠ <span class="gold-text" data-i18n="casino_games">CASINO GAMES</span></h2>
-          <button class="text-[11px] font-bold text-grgold" onclick="pickCat('casino')" data-i18n="see_all">See All →</button>
-        </div>
-        <div class="swipe-row no-scrollbar" id="rowCasino"></div>
-      </section>
-
+    <!-- ============ GAMES — one dedicated category screen ============ -->
+    <main id="view-games" hidden class="px-4 pt-4 space-y-4">
+      <input id="gameSearch" type="search" placeholder="Search games…" class="w-full px-4 py-3 rounded-xl bg-[#0a1f14] border border-emerald-800 text-sm font-semibold placeholder-emerald-200/30 focus:border-grgold focus:outline-none" />
+      <div class="flex gap-2 text-[11px] font-extrabold flex-wrap">
+        <button class="cat-chip px-3.5 py-1.5 rounded-full bg-grgold text-[#1a1203]" data-cat="all">All</button>
+        <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="ugandan">🇺🇬 Ugandan</button>
+        <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="casino">Casino</button>
+        <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="skill">3D Skill</button>
+        <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="fav">★ <span data-i18n="favourites">Favourites</span></button>
+      </div>
       <section id="recentWrap" hidden>
         <h2 class="text-sm font-black tracking-wide mb-2.5" data-i18n="recent_games">🕐 RECENT GAMES</h2>
         <div class="swipe-row no-scrollbar" id="rowRecent"></div>
       </section>
+      <div id="gamesGrid" class="grid grid-cols-2 gap-3"></div>
+    </main>
 
-      <section id="allGames" class="space-y-3">
-        <input id="gameSearch" type="search" placeholder="Search games…" class="w-full px-4 py-3 rounded-xl bg-[#0a1f14] border border-emerald-800 text-sm font-semibold placeholder-emerald-200/30 focus:border-grgold focus:outline-none" />
-        <div class="flex gap-2 text-[11px] font-extrabold flex-wrap">
-          <button class="cat-chip px-3.5 py-1.5 rounded-full bg-grgold text-[#1a1203]" data-cat="all">All</button>
-          <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="ugandan">🇺🇬 Ugandan</button>
-          <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="casino">Casino</button>
-          <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="skill">3D Skill</button>
-          <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="fav">★ <span data-i18n="favourites">Favourites</span></button>
+    <!-- ============ REWARDS & VIP ============ -->
+    <main id="view-rewards" hidden class="px-4 pt-4 space-y-4">
+      <div class="gr-card rounded-2xl p-4 space-y-1.5">
+        <h3 class="text-sm font-black" data-i18n="daily_challenges">🏅 Daily Challenges</h3>
+        <p class="text-[11px] text-emerald-200/60">Challenges reset every day at midnight EAT.</p>
+        <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-3 space-y-1.5 text-xs" id="challengeList"></div>
+      </div>
+      <div class="gr-card rounded-2xl p-4 space-y-1.5">
+        <h3 class="text-sm font-black" data-i18n="bonuses">💎 Bonuses</h3>
+        <p class="text-[11px] text-emerald-200/60">Every 1,000 UGX staked = 1 point. Points unlock bonuses at the VIP desk.</p>
+        <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-3 space-y-1.5 text-xs" id="bonusList"></div>
+      </div>
+      <div class="gr-card rounded-2xl p-4 space-y-2">
+        <h3 class="text-sm font-black">👑 VIP Club</h3>
+        <div class="space-y-2 text-xs">
+          <div class="flex justify-between rounded-xl bg-[#08150d] border border-emerald-900 p-3"><b>🥉 Bronze</b><span class="text-emerald-200/60">under 50,000 UGX</span></div>
+          <div class="flex justify-between rounded-xl bg-[#08150d] border border-emerald-900 p-3"><b>🥈 Silver</b><span class="text-emerald-200/60">50,000 – 499,999 UGX</span></div>
+          <div class="flex justify-between rounded-xl bg-[#08150d] border border-emerald-900 p-3"><b>🥇 Gold</b><span class="text-emerald-200/60">500,000+ UGX</span></div>
         </div>
-        <div id="gamesGrid" class="grid grid-cols-2 gap-3"></div>
-      </section>
-
-      <section class="grid grid-cols-2 gap-3">
-        <button class="gr-tile rounded-2xl p-3.5 text-left" onclick="sheet('rewards')">
-          <span class="text-2xl">🏅</span>
-          <div class="text-sm font-black mt-1" data-i18n="daily_challenges">Daily Challenges</div>
-          <div class="text-[10px] text-emerald-200/70">Complete tasks & earn points</div>
-        </button>
-        <button class="gr-tile rounded-2xl p-3.5 text-left" onclick="sheet('bonuses')">
-          <span class="text-2xl">💎</span>
-          <div class="text-sm font-black mt-1" data-i18n="your_rewards">Your Rewards</div>
-          <div class="text-[10px] text-emerald-200/70">Claim amazing prizes</div>
-        </button>
-      </section>
-
-      <p class="text-center text-[10px] text-emerald-200/40 pb-2"><span id="footMode">18+ · Play responsibly</span> · <button class="font-bold text-emerald-300" onclick="sheet('responsible')" data-i18n="rg_tools">Responsible-play tools</button></p>
+        <div class="rounded-xl bg-[#08150d] border border-grgold/40 p-3 text-xs" id="vipNow"></div>
+      </div>
     </main>
 
     <!-- ============ WALLET ============ -->
