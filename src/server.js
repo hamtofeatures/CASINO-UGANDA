@@ -262,7 +262,7 @@ const server = http.createServer((req, res) => {
   });
 });
 server.requestTimeout = 10000;
-server.listen(process.env.PORT || 3000, process.env.HOST || (LIVE ? '127.0.0.1' : undefined));
+server.listen(process.env.PORT || 3000, process.env.HOST || '0.0.0.0');
 
 function backup() {
   fs.mkdirSync(`${DATA}/backups`, { recursive: true });
