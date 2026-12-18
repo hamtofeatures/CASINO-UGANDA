@@ -79,6 +79,7 @@ docker compose up -d --build
 | `LICENCE_NUMBER` | Gaming licence number, required when `REAL_MONEY=1` |
 | `UGX_PER_USD` | Fallback USD/UGX rate — a live rate is fetched hourly (override source with `RATE_API_URL`) |
 | `AGRO_DEPOSIT_ADDRESS_*` | Deposit addresses per chain (BEP20 / XLayer / SOL) — your existing AGROTRADE env works as-is; `GR_DEPOSIT_ADDRESS_*` overrides when both are set |
+| `GR_DUST_MIN` / `GR_DUST_MAX` | Micro-USDT offset range per deposit (default 1–9999). When the deposit wallet is shared with AgroTrade, set disjoint ranges per app (e.g. 1–4999 here, 5000–9999 there) so auto-detect can never credit the other app's payment |
 | `LEAGUE_DAYS` | League season length in days (default 7; 0 settles leagues as soon as they fill — test use) |
 
 Never commit `.env` — it is already in `.gitignore`.
