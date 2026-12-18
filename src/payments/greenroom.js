@@ -7,6 +7,7 @@
 const crypto = require('node:crypto');
 const chain = require('./chaincheck');
 const hd = require('./hdwallet');
+const evm = require('./evmsign');
 
 // Supported assets: each is enabled only when its own deposit address is
 // configured and validates for that network. Addresses are read from the
@@ -38,6 +39,13 @@ const userAddr = u => { try { return PERSONAL ? hd.deriveAddress(PERSONAL, u) : 
 // Treasury wallet: receives the swept 15% winnings withholding and house fees
 // (the counter below tracks what the payout operator owes it).
 const TREASURY = String(process.env.GR_TREASURY_ADDRESS || '').trim();
+// Automatic withdrawals: when the operator's EVM hot key is set, EVM payouts
+// that pass the compliance gate are signed and broadcast immediately (ERC-20
+// transfer from the hot wallet) — no manual admin approval step. Solana
+// payouts and networks the key cannot cover stay in the review queue.
+const HOT_KEY = String(process.env.GR_HOT_EVM_KEY || process.env.AGRO_HOT_EVM_KEY || '').trim();
+const HOT_ADDR = (() => { try { return HOT_KEY ? evm.addressFromPriv(HOT_KEY) : ''; } catch (e) { console.warn('[greenroom] GR_HOT_EVM_KEY is not a valid private key — automatic withdrawals disabled:', e.message); return ''; } })();
+const MIN_WITHDRAWAL_UGX = Math.max(1000, Number(process.env.GR_MIN_WITHDRAWAL_UGX) || 5000);
 const RATE_URL = process.env.RATE_API_URL || 'https://open.er-api.com/v6/latest/USD';
 let rate = Number(process.env.UGX_PER_USD) || 0;
 async function refreshRate() {
@@ -295,6 +303,11 @@ CREATE TABLE IF NOT EXISTS gr_treasury(id INTEGER PRIMARY KEY CHECK(id=1), ugx I
     need(live, 'Withdrawals are off in demo mode', 403);
     canPlay(user);
     const amount = money(b.amount);
+    need(amount >= MIN_WITHDRAWAL_UGX, `Minimum withdrawal is ${MIN_WITHDRAWAL_UGX.toLocaleString()} UGX`);
+    // Withdrawals unlock only after real activity: the account must have
+    // funded itself at least once and played at least one wagered round.
+    need(q("SELECT 1 FROM ledger WHERE user=? AND type='deposit' AND amount>0 LIMIT 1").get(user), 'Make your first deposit before withdrawing');
+    need(q("SELECT 1 FROM ledger WHERE user=? AND type IN ('stake','casino_stake','dice_stake','league_entry') LIMIT 1").get(user), 'Play a game before withdrawing');
     need(typeof b.dest === 'string' && b.dest.length >= 10, 'Destination wallet required');
     const dest = b.dest.trim();
     need(has(b.asset), 'Network not available');
@@ -316,7 +329,54 @@ CREATE TABLE IF NOT EXISTS gr_treasury(id INTEGER PRIMARY KEY CHECK(id=1), ugx I
     const id = Number(q('INSERT INTO gr_withdrawals(user,ugx,asset,dest,tax,taxable,status,note,at) VALUES(?,?,?,?,?,?,?,?,?)')
       .run(user, amount, b.asset, dest, tax, taxable, 'review', flags.join(','), Date.now()).lastInsertRowid);
     post(user, -amount, 'gr_whold', `grwd:${id}`); // reserve the funds
-    return { id, status: 'review', tax, payout: amount - tax, note: 'Queued for compliance approval and broadcast' };
+    return { id, status: 'review', tax, payout: amount - tax, note: HOT_KEY && b.asset !== 'USDT-SOL' ? 'Broadcasting…' : 'Queued for compliance approval and broadcast' };
+  }
+
+  // Automatic settlement: sign and broadcast the ERC-20 payout from the hot
+  // wallet immediately after the compliance gate passed. Called by the
+  // /gr/withdraw route after the request transaction commits.
+  async function settleWithdrawal(id) {
+    const w = q("SELECT * FROM gr_withdrawals WHERE id=? AND status='review'").get(id);
+    if (!w) return { status: 'closed' };
+    const cfg = chain.ASSETS[w.asset];
+    if (!HOT_KEY || !HOT_ADDR || !cfg || !cfg.chainId || !cfg.rpc || !cfg.contracts || !cfg.contracts.length) {
+      return { status: 'review', note: 'Queued for compliance approval and broadcast' };
+    }
+    try {
+      const txHash = await broadcast({ asset: w.asset, rpc: cfg.rpc, chainId: cfg.chainId, token: cfg.contracts[0], decimals: cfg.decimals, dest: w.dest, ugx: w.ugx, tax: w.tax });
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        if (q("UPDATE gr_withdrawals SET status='paid', tx=?, note='auto' WHERE id=? AND status='review'").run(String(txHash).toLowerCase(), id).changes) {
+          if (w.tax > 0) {
+            post(w.user, 0, 'gr_tax', `grtax:${w.id}:${w.tax}`);
+            q('INSERT INTO gr_treasury(id,ugx,n) VALUES(1,?,1) ON CONFLICT(id) DO UPDATE SET ugx=ugx+excluded.ugx, n=n+1').run(w.tax);
+          }
+        }
+        db.exec('COMMIT');
+      } catch (e) { db.exec('ROLLBACK'); throw e; }
+      return { status: 'paid', tx: String(txHash) };
+    } catch (e) {
+      const msg = String(e.message || e).slice(0, 140);
+      q("UPDATE gr_withdrawals SET note=? WHERE id=? AND status='review'").run('auto-broadcast failed: ' + msg, id);
+      console.warn('[greenroom] auto-broadcast', w.asset, msg);
+      return { status: 'review', note: 'Auto-broadcast failed — queued for the operator' };
+    }
+  }
+
+  async function broadcast({ rpc, chainId, token, decimals, dest, ugx, tax }) {
+    const rateNow = rate; // captured once so UGX→USD→token units stay consistent
+    if (!(rateNow > 0)) throw new Error('Exchange rate not ready');
+    const payoutUsd = (ugx - tax) / rateNow;
+    const micro = BigInt(Math.max(0, Math.round(payoutUsd * 1e6)));
+    const scale = BigInt(decimals) - 6n;
+    const rawAmount = scale >= 0n ? micro * 10n ** scale : micro / 10n ** (-scale);
+    const nonce = BigInt(await chain.rpcPost(rpc, 'eth_getTransactionCount', [HOT_ADDR, 'pending']));
+    const gasPrice = BigInt(await chain.rpcPost(rpc, 'eth_gasPrice', []));
+    const data = evm.erc20TransferData(dest, rawAmount);
+    const raw = evm.signRawTx({ nonce, gasPrice, gas: 90000n, to: token, value: 0n, data, chainId }, HOT_KEY);
+    const hash = await chain.rpcPost(rpc, 'eth_sendRawTransaction', ['0x' + raw.toString('hex')]);
+    if (typeof hash !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(hash)) throw new Error('Broadcast rejected by the network');
+    return hash;
   }
 
   /* ---------------- admin (payment operations) ---------------- */
@@ -333,13 +393,10 @@ CREATE TABLE IF NOT EXISTS gr_treasury(id INTEGER PRIMARY KEY CHECK(id=1), ugx I
   function resolveDeposit(id, approve) {
     const d = q("SELECT * FROM gr_deposits WHERE id=? AND status='review'").get(id);
     need(d, 'Deposit not in review');
+    // Runs inside the admin route's BEGIN IMMEDIATE — never open a nested one.
     if (approve) {
-      db.exec('BEGIN IMMEDIATE');
-      try {
-        if (q("UPDATE gr_deposits SET status='credited' WHERE id=? AND status='review'").run(id).changes)
-          post(d.user, d.ugx, 'deposit', `grdep:manual:${d.id}`);
-        db.exec('COMMIT');
-      } catch (e) { db.exec('ROLLBACK'); throw e; }
+      if (q("UPDATE gr_deposits SET status='credited' WHERE id=? AND status='review'").run(id).changes)
+        post(d.user, d.ugx, 'deposit', `grdep:manual:${d.id}`);
       return { status: 'credited' };
     }
     q("UPDATE gr_deposits SET status='rejected' WHERE id=?").run(id);
@@ -374,7 +431,7 @@ CREATE TABLE IF NOT EXISTS gr_treasury(id INTEGER PRIMARY KEY CHECK(id=1), ugx I
     get enabled() { return rate > 0 && assets.length > 0; },
     get rate() { return Math.round(rate * 10) / 10; },
     assets: assets.map(a => a.key),
-    config: { minDepositUsd: MIN_DEPOSIT_USD, verifyThreshold: VERIFY_THRESHOLD, taxPct: TAX_PCT, autoDetect: AUTO_DETECT, personalAddresses: !!PERSONAL, treasuryAddress: TREASURY || '' },
-    createDeposit, claimDeposit, requestWithdrawal, adminQueue, resolveDeposit, resolveWithdrawal, mine, autoDetect, userAddr,
+    config: { minDepositUsd: MIN_DEPOSIT_USD, minWithdrawalUgx: MIN_WITHDRAWAL_UGX, verifyThreshold: VERIFY_THRESHOLD, taxPct: TAX_PCT, autoDetect: AUTO_DETECT, autoWithdrawals: !!HOT_KEY && !!HOT_ADDR, personalAddresses: !!PERSONAL, treasuryAddress: TREASURY || '' },
+    createDeposit, claimDeposit, requestWithdrawal, settleWithdrawal, adminQueue, resolveDeposit, resolveWithdrawal, mine, autoDetect, userAddr,
   };
 };

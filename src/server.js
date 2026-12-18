@@ -8,6 +8,7 @@ const { DatabaseSync } = require('node:sqlite');
 const ADMIN_KEY = process.env.ADMIN_KEY;
 if (!ADMIN_KEY || ADMIN_KEY.length < 16) throw new Error('Set ADMIN_KEY (16+ characters)');
 const LIVE = process.env.REAL_MONEY !== '0';
+const SIGNUP_BONUS = Math.max(0, Number(process.env.GR_SIGNUP_BONUS ?? 2000));
 const DATA = process.env.DATA_DIR || 'data';
 // Operator env — the same keys already configured on the AgroTrade deployment.
 const TRUST_PROXY = /^(1|true|yes)$/i.test(process.env.TRUST_PROXY || '');
@@ -176,6 +177,7 @@ async function registerAccount(b) {
   try {
     need(!get('SELECT 1 FROM users WHERE LOWER(phone)=?', name), 'Name already registered');
     const id = run('INSERT INTO users(phone,salt,hash,dob) VALUES(?,?,?,?)', name, salt, hash, null).lastInsertRowid;
+    if (SIGNUP_BONUS) post(id, SIGNUP_BONUS, 'bonus', `signup:${id}`);
     if (!LIVE) { post(id, 50000, 'demo_credit', `welcome:${id}`); run('UPDATE users SET verified=1 WHERE id=?', id); }
     const out = login(id);
     db.exec('COMMIT');
@@ -474,6 +476,9 @@ const server = http.createServer((req, res) => {
           db.exec('BEGIN IMMEDIATE');
           try { out = gr.requestWithdrawal(u.id, !!u.verified, body); db.exec('COMMIT'); }
           catch (e) { db.exec('ROLLBACK'); throw e; }
+          // Automatic payouts settle outside the transaction: compliance
+          // checks already passed, so the hot wallet broadcasts instantly.
+          if (out.status === 'review') out = { ...out, ...(await gr.settleWithdrawal(out.id)) };
         }
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify(out));

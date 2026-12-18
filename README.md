@@ -81,6 +81,9 @@ docker compose up -d --build
 | `AGRO_DEPOSIT_ADDRESS_*` | Deposit addresses per chain (BEP20 / XLayer / SOL) — your existing AGROTRADE env works as-is; `GR_DEPOSIT_ADDRESS_*` overrides when both are set |
 | `GR_EVM_XPUB` (or `AGRO_EVM_XPUB`) | Watch-only BIP32 xpub — gives every player their **own deposit address** (`m/0/{playerId}`) on all EVM networks; deposits are credited by recipient address. Set this and you no longer need shared deposit addresses for EVM assets. Solana still needs `AGRO_DEPOSIT_ADDRESS_SOL` / `GR_DEPOSIT_ADDRESS_SOL` |
 | `GR_TREASURY_ADDRESS` | Treasury wallet that receives the swept 15% winnings withholding and house fees. The admin queue (`GET /admin/gr` → `treasury`) tracks the running total owed |
+| `GR_HOT_EVM_KEY` (or `AGRO_HOT_EVM_KEY`) | EVM hot-wallet private key — **automatic withdrawals**: EVM payouts that pass the compliance gate are signed and broadcast instantly as ERC-20 transfers from the hot wallet (Solana stays in the manual review queue). Unset = payouts wait for operator approval as before. Give the hot wallet a small float only |
+| `GR_MIN_WITHDRAWAL_UGX` | Minimum withdrawal (default 5,000 UGX). Withdrawals also unlock only after the account has made a deposit and played a wagered round |
+| `GR_SIGNUP_BONUS` | Sign-up bonus credited on registration (default 2,000 UGX; 0 disables) |
 | `GR_DUST_MIN` / `GR_DUST_MAX` | Micro-USDT offset range for shared-wallet deposits (default 1–9999). Partition disjoint ranges between GREENROOM and AgroTrade when sharing one wallet (e.g. 5000–9999 here, 1–4999 there) |
 | `GR_DUST_MIN` / `GR_DUST_MAX` | Micro-USDT offset range per deposit (default 1–9999). When the deposit wallet is shared with AgroTrade, set disjoint ranges per app (e.g. 1–4999 here, 5000–9999 there) so auto-detect can never credit the other app's payment |
 | `AGRO_WALLET_NETWORKS` | Comma-separated network whitelist (e.g. `USDT-BEP20,USDT-SOL`) — every unlisted network is disabled for deposits, verification and withdrawals; unset = all supported networks |
@@ -93,7 +96,7 @@ docker compose up -d --build
 | `R2_ENDPOINT` / `R2_BUCKET_NAME` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` / `R2_REGION` / `R2_ACCOUNT_ID` / `R2_API_TOKEN` / `R2_ACCESS_KEY` | When endpoint + bucket + keys are set, every backup is also uploaded off-site to that Cloudflare R2 bucket (S3 SigV4, best-effort) |
 | `LEAGUE_DAYS` | League season length in days (default 7; 0 settles leagues as soon as they fill — test use) |
 
-Reserved from the AgroTrade env: `AGRO_HOT_EVM_KEY` (withdrawals are compliance-approved and broadcast from a separate signing process — private keys deliberately stay out of this app), `AGRO_SSE_PER_IP` (no SSE endpoints here), `NEON_DATABASE_URL` (this app uses SQLite via `node:sqlite`, not Postgres). `AGRO_EVM_XPUB` is no longer reserved — it now drives per-player deposit addresses (see `GR_EVM_XPUB` above).
+Reserved from the AgroTrade env: `AGRO_SSE_PER_IP` (no SSE endpoints here), `NEON_DATABASE_URL` (this app uses SQLite via `node:sqlite`, not Postgres). `AGRO_EVM_XPUB` (per-player deposit addresses, see `GR_EVM_XPUB`) and `AGRO_HOT_EVM_KEY` (automatic withdrawal broadcasts, see `GR_HOT_EVM_KEY`) are now consumed.
 
 Never commit `.env` — it is already in `.gitignore`.
 

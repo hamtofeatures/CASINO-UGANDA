@@ -207,5 +207,5 @@ function deriveAddress(xpub, index) {
 
 module.exports = {
   keccak256, pointAdd, pointMul, toCompressed, addressFromPoint, toChecksumAddress,
-  b58cdecode, b58cencode, parseXpub, serializeXpub, ckdPub, isValidXpub, deriveAddress, N, G, P,
+  b58cdecode, b58cencode, parseXpub, serializeXpub, ckdPub, isValidXpub, deriveAddress, modinv, powMod, N, G, P,
 };

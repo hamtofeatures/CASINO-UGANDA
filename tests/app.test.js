@@ -42,7 +42,7 @@ test('leagues: entry debit, score from solo rounds, top-3 prize split and promot
   const c = await start(t, 3602, { REAL_MONEY: '0', LEAGUE_DAYS: '0' }), a = await user(c, 1), b = await user(c, 2);
   assert.equal((await c('/me', null, a)).tier, 1);
   const { id } = await c('/league/create', { size: 2 }, a);
-  assert.equal((await c('/me', null, a)).balance, 48000); // 2000 Bronze entry debited
+  assert.equal((await c('/me', null, a)).balance, 50000); // 2000 signup bonus + 2000 Bronze entry debited
   assert.equal((await c('/league/join', { id }, a)).error, 'Already in this league');
   assert.equal((await c('/league/join', { id: 99 }, b)).error, 'League not available');
   assert.equal((await c('/league/join', { id }, b)).status, 'running'); // league fills, week starts
@@ -56,14 +56,14 @@ test('leagues: entry debit, score from solo rounds, top-3 prize split and promot
   assert.equal(settled.tier, 2); // winner promoted from Bronze to Silver
   assert.equal((await c('/me', null, a)).tier, 2);
   assert.equal((await c('/me', null, b)).tier, 1); // bottom stays at the floor
-  assert.equal((await c('/me', null, a)).balance, 50000 - 2000 - 1000 + 1800 + 2520); // win + 70% of the post-rake pot
-  assert.equal((await c('/me', null, b)).balance, 50000 - 2000 - 1000 + 1080); // runner-up takes 30%
+  assert.equal((await c('/me', null, a)).balance, 52000 - 2000 - 1000 + 1800 + 2520); // win + 70% of the post-rake pot
+  assert.equal((await c('/me', null, b)).balance, 52000 - 2000 - 1000 + 1080); // runner-up takes 30%
   const l2 = await c('/league/create', { size: 4 }, a); // now Silver — entry 5000
-  assert.equal((await c('/me', null, a)).balance, 51320 - 5000);
+  assert.equal((await c('/me', null, a)).balance, 53320 - 5000);
   assert.equal((await c('/league/create', { size: 4 }, a)).error, 'You are already in an active league');
   assert.equal((await c('/league/cancel', { id: l2.id }, b)).error, 'Only the creator can cancel an unfilled league');
   await c('/league/cancel', { id: l2.id }, a);
-  assert.equal((await c('/me', null, a)).balance, 51320); // every entry refunded
+  assert.equal((await c('/me', null, a)).balance, 53320); // every entry refunded
 });
 
 test('live: wagered solo rounds and league entry are gated until outcome verification', async t => {
@@ -71,6 +71,16 @@ test('live: wagered solo rounds and league entry are gated until outcome verific
   assert.equal((await c('/solo/create', { game: 'chess', stake: 1000 }, a)).error, 'Wagered rounds are paused while outcomes are verified — free practice stays open');
   assert.equal((await c('/league/create', { size: 4 }, a)).error, 'Leagues are paused in real-money mode until round outcomes are verified');
   assert.equal((await c('/league/join', { id: 1 }, a)).error, 'Leagues are paused in real-money mode until round outcomes are verified');
+});
+
+test('withdrawals: signup bonus, 5k minimum and deposit+play eligibility gate', async t => {
+  const c = await start(t, 3607, { REAL_MONEY: '1', LICENCE_NUMBER: 'T' });
+  const a = (await c('/register', { name: 'Player 1', password: 'password1' })).token;
+  assert.equal((await c('/me', null, a)).balance, 2000); // sign-up bonus, no demo credit in live mode
+  const dest = '0x' + '11'.repeat(20);
+  assert.equal((await c('/gr/withdraw', { amount: 3000, asset: 'USDT-BEP20', dest, password: 'password1' }, a)).error, 'Minimum withdrawal is 5,000 UGX');
+  assert.equal((await c('/gr/withdraw', { amount: 5000, asset: 'USDT-BEP20', dest, password: 'password1' }, a)).error, 'Make your first deposit before withdrawing');
+  assert.equal((await c('/gr/withdraw', { amount: 5000, asset: 'USDT-BEP20', dest, password: 'wrongpass' }, a)).error, 'Password is wrong');
 });
 
 test('pages: deep links with query strings serve; name auth validates, dedupes case-insensitively', async t => {
@@ -157,6 +167,7 @@ test('greenroom payments: deposits credit once, underpayment reviews, withdrawal
   gr.resolveDeposit(dep2.id, true);
   assert.equal(db.prepare("SELECT status FROM gr_deposits WHERE id=?").get(dep2.id).status, 'credited');
 
+  post(1, 0, 'stake', 'p1'); // withdrawals unlock only after a wagered round
   const small = gr.requestWithdrawal(1, false, { amount: 50000, asset: 'USDT-BEP20', dest: '0x2222222222222222222222222222222222222222', password: 'x' });
   assert.equal(small.status, 'review');
   assert.equal(balance(1), 174100 - 50000);
