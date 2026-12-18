@@ -80,7 +80,17 @@ docker compose up -d --build
 | `UGX_PER_USD` | Fallback USD/UGX rate — a live rate is fetched hourly (override source with `RATE_API_URL`) |
 | `AGRO_DEPOSIT_ADDRESS_*` | Deposit addresses per chain (BEP20 / XLayer / SOL) — your existing AGROTRADE env works as-is; `GR_DEPOSIT_ADDRESS_*` overrides when both are set |
 | `GR_DUST_MIN` / `GR_DUST_MAX` | Micro-USDT offset range per deposit (default 1–9999). When the deposit wallet is shared with AgroTrade, set disjoint ranges per app (e.g. 1–4999 here, 5000–9999 there) so auto-detect can never credit the other app's payment |
+| `AGRO_WALLET_NETWORKS` | Comma-separated network whitelist (e.g. `USDT-BEP20,USDT-SOL`) — every unlisted network is disabled for deposits, verification and withdrawals; unset = all supported networks |
+| `AGRO_*_RPC`, `AGRO_MIN_CONFIRMATIONS`, `AGRO_AUTO_DETECT` | Chain RPC endpoints, per-chain confirmation floor, and auto-detect of incoming deposits — all read from your existing AGROTRADE env |
+| `TRUST_PROXY` | `1` behind Caddy/Render: per-IP throttling then trusts `cf-connecting-ip` / `X-Forwarded-For`; without it those headers are ignored so clients cannot spoof IPs |
+| `AGRO_ADMIN_IPS` | Comma-separated IP allowlist for `/admin/*` endpoints (set `TRUST_PROXY=1` so the real client IP is known behind a proxy) |
+| `AGRO_ADMIN_PHRASE` | Optional second admin factor — admin requests must also send an `x-admin-phrase` header |
+| `AGRO_AUDIT_WEBHOOK` | Every admin POST is mirrored to this URL as JSON (fire-and-forget, 5s timeout) in addition to the local audit table |
+| `AGRO_BACKUP_KEY` | When set, DB backups are encrypted with AES-256-GCM (`.db.enc`); decrypt with `node scripts/decrypt-backup.js <file> <key>` |
+| `R2_ENDPOINT` / `R2_BUCKET_NAME` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` / `R2_REGION` / `R2_ACCOUNT_ID` / `R2_API_TOKEN` / `R2_ACCESS_KEY` | When endpoint + bucket + keys are set, every backup is also uploaded off-site to that Cloudflare R2 bucket (S3 SigV4, best-effort) |
 | `LEAGUE_DAYS` | League season length in days (default 7; 0 settles leagues as soon as they fill — test use) |
+
+Reserved from the AgroTrade env (not consumed by this app): `AGRO_HOT_EVM_KEY` / `AGRO_EVM_XPUB` (withdrawals are compliance-approved and broadcast from a separate signing process — keys deliberately stay out of this app), `AGRO_SSE_PER_IP` (no SSE endpoints here), `NEON_DATABASE_URL` (this app uses SQLite via `node:sqlite`, not Postgres).
 
 Never commit `.env` — it is already in `.gitignore`.
 

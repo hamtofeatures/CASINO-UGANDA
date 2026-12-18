@@ -9,6 +9,12 @@ const ADMIN_KEY = process.env.ADMIN_KEY;
 if (!ADMIN_KEY || ADMIN_KEY.length < 16) throw new Error('Set ADMIN_KEY (16+ characters)');
 const LIVE = process.env.REAL_MONEY !== '0';
 const DATA = process.env.DATA_DIR || 'data';
+// Operator env — the same keys already configured on the AgroTrade deployment.
+const TRUST_PROXY = /^(1|true|yes)$/i.test(process.env.TRUST_PROXY || '');
+const ADMIN_IPS = String(process.env.AGRO_ADMIN_IPS || '').split(',').map(s => s.trim()).filter(Boolean);
+const ADMIN_PHRASE = String(process.env.AGRO_ADMIN_PHRASE || '');
+const AUDIT_WEBHOOK = String(process.env.AGRO_AUDIT_WEBHOOK || '');
+const BACKUP_KEY = String(process.env.AGRO_BACKUP_KEY || '');
 require('node:fs').mkdirSync(DATA, { recursive: true });
 // Separate files so demo credits can never turn into real money.
 const db = new DatabaseSync(`${DATA}/${LIVE ? 'arena-live.db' : 'arena-demo.db'}`);
@@ -413,13 +419,13 @@ const server = http.createServer((req, res) => {
   // Live mode listens behind an HTTPS proxy that sets these headers.
   if (LIVE && req.headers['x-forwarded-proto'] !== 'https') { res.writeHead(403); return res.end('HTTPS required'); }
   if (LIVE) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
-  // Real visitor IP: Cloudflare's trusted header first, then the leftmost XFF hop
-  // (the original client) — the rightmost hop is our own proxy chain and is shared
-  // by every visitor, which used to merge all users into one throttle bucket.
+  // Visitor IP: proxy headers are only trusted when TRUST_PROXY is set —
+  // otherwise a client could spoof cf-connecting-ip / x-forwarded-for and
+  // dodge per-IP throttling. Set TRUST_PROXY=1 behind Caddy/Render.
   const fwd = String(req.headers['x-forwarded-for'] || '');
-  const ip = LIVE
+  const ip = LIVE && TRUST_PROXY
     ? (req.headers['cf-connecting-ip'] || (fwd ? fwd.split(',')[0].trim() : '') || req.socket.remoteAddress)
-    : req.socket.remoteAddress;
+    : (req.socket.remoteAddress || 'unknown');
   if (req.method === 'GET' && (pages[path] || JS[path] || PWA[path])) {
     const [file, type] = PWA[path] || [pages[path] || JS[path], pages[path] ? 'text/html; charset=utf-8' : 'text/javascript; charset=utf-8'];
     res.writeHead(200, { 'Content-Type': type });
@@ -475,7 +481,9 @@ const server = http.createServer((req, res) => {
       let handler = open[route], user;
       if (!handler && admin[route]) {
         throttle(`admin:${ip}`, 100);
+        need(!ADMIN_IPS.length || ADMIN_IPS.includes(ip), 'Forbidden', 403);
         need(same(req.headers['x-admin-key'] || '', ADMIN_KEY), 'Forbidden', 403);
+        need(!ADMIN_PHRASE || same(req.headers['x-admin-phrase'] || '', ADMIN_PHRASE), 'Forbidden', 403);
         handler = admin[route];
       } else if (!handler) {
         handler = player[route];
@@ -487,7 +495,14 @@ const server = http.createServer((req, res) => {
       inRequestTx = true;
       try {
         out = await handler(body, user, ip);
-        if (admin[route] && req.method === 'POST') run('INSERT INTO audit(action,detail,ip) VALUES(?,?,?)', route, raw, ip);
+        if (admin[route] && req.method === 'POST') {
+          run('INSERT INTO audit(action,detail,ip) VALUES(?,?,?)', route, raw, ip);
+          if (AUDIT_WEBHOOK) fetch(AUDIT_WEBHOOK, { // fire-and-forget mirror of the admin audit trail
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: route, detail: raw.slice(0, 2000), ip, at: new Date().toISOString() }),
+            signal: AbortSignal.timeout(5000),
+          }).catch(() => {});
+        }
         db.exec('COMMIT');
       }
       catch (e) { db.exec('ROLLBACK'); throw e; }
@@ -503,11 +518,52 @@ const server = http.createServer((req, res) => {
 server.requestTimeout = 10000;
 server.listen(process.env.PORT || 3000, process.env.HOST || '0.0.0.0');
 
+function sealBackup(buf) { // AES-256-GCM with AGRO_BACKUP_KEY (key material = sha256 of the passphrase)
+  const key = crypto.createHash('sha256').update(BACKUP_KEY).digest();
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', key, iv);
+  return Buffer.concat([Buffer.from('GRENC1'), iv, c.update(buf), c.final(), c.getAuthTag()]);
+}
+async function r2Put(key, body) { // S3 SigV4 PUT — Cloudflare R2 is S3-compatible
+  const ep = new URL(process.env.R2_ENDPOINT);
+  const region = process.env.R2_REGION || 'auto';
+  const host = ep.host;
+  const objectPath = `${ep.pathname.replace(/\/+$/, '')}/${process.env.R2_BUCKET_NAME}/${key}`.replace(/\/+/g, '/');
+  const amzDate = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '');
+  const headers = { host, 'x-amz-content-sha256': 'UNSIGNED-PAYLOAD', 'x-amz-date': amzDate };
+  const signedHeaders = Object.keys(headers).sort().join(';');
+  const canonHeaders = Object.entries(headers).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => `${k}:${String(v).trim()}\n`).join('');
+  const canonical = ['PUT', objectPath, '', canonHeaders, signedHeaders, 'UNSIGNED-PAYLOAD'].join('\n');
+  const scope = `${amzDate.slice(0, 8)}/${region}/s3/aws4_request`;
+  const kDate = crypto.createHmac('sha256', `AWS4${process.env.R2_SECRET_ACCESS_KEY}`).update(amzDate.slice(0, 8)).digest();
+  const kSigning = crypto.createHmac('sha256', crypto.createHmac('sha256', crypto.createHmac('sha256', kDate).update(region).digest()).update('s3').digest()).update('aws4_request').digest();
+  const sig = crypto.createHmac('sha256', kSigning).update(crypto.createHash('sha256').update(canonical).digest('hex')).digest('hex');
+  const res = await fetch(`${ep.origin}${objectPath}`, {
+    method: 'PUT', signal: AbortSignal.timeout(30000),
+    headers: { ...headers, authorization: `AWS4-HMAC-SHA256 Credential=${process.env.R2_ACCESS_KEY_ID}/${scope}, SignedHeaders=${signedHeaders}, Signature=${sig}` },
+    body,
+  });
+  if (!res.ok) throw new Error(`R2 upload HTTP ${res.status}`);
+}
 function backup() {
   const dir = `${DATA}/backups`;
   fs.mkdirSync(dir, { recursive: true });
-  db.exec(`VACUUM INTO '${`${dir}/${LIVE ? 'live' : 'demo'}-${Date.now()}.db`.replace(/'/g, "''")}'`);
-  const files = fs.readdirSync(dir).filter(f => f.endsWith('.db')).sort().reverse();
+  const name = `${LIVE ? 'live' : 'demo'}-${Date.now()}`;
+  const tmp = `${dir}/${name}.db`;
+  db.exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`);
+  let out = fs.readFileSync(tmp), fname = `${name}.db`;
+  if (BACKUP_KEY) { // encrypted at rest: the plaintext copy never stays on disk
+    out = sealBackup(out);
+    fs.unlinkSync(tmp);
+    fname = `${name}.db.enc`;
+  }
+  fs.writeFileSync(`${dir}/${fname}`, out);
+  if (process.env.R2_ENDPOINT && process.env.R2_BUCKET_NAME) { // off-site copy, best-effort
+    r2Put(`${LIVE ? 'live' : 'demo'}/${fname}`, out)
+      .then(() => console.log(`[backup] uploaded ${fname} to R2`))
+      .catch(e => console.warn('[backup] R2 upload failed:', e.message));
+  }
+  const files = fs.readdirSync(dir).filter(f => f.endsWith('.db') || f.endsWith('.db.enc')).sort().reverse();
   for (const f of files.slice(28)) fs.unlinkSync(`${dir}/${f}`); // keep the newest 28
 }
 backup();

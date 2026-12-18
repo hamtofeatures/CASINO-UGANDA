@@ -68,6 +68,13 @@ const EVM_EXTRA = {
 };
 for (const [id, cfg] of Object.entries(EVM_EXTRA)) ASSETS[id] = { ...cfg, auto: true, nativeOnly: true };
 
+// Network whitelist: when AGRO_WALLET_NETWORKS is set (comma-separated asset
+// keys, e.g. "USDT-BEP20,USDT-SOL"), every network not listed is disabled
+// entirely — deposits, on-chain verification and withdrawals alike. Unset
+// means all supported networks are available.
+const ONLY_NETS = String(process.env.AGRO_WALLET_NETWORKS || '').split(',').map(s => s.trim()).filter(Boolean);
+if (ONLY_NETS.length) for (const k of Object.keys(ASSETS)) if (!ONLY_NETS.includes(k)) delete ASSETS[k];
+
 const ADDRESS_RES = {
   'USDT-BEP20': /^0x[a-fA-F0-9]{40}$/,
   'USDT-XLAYER': /^0x[a-fA-F0-9]{40}$/,
