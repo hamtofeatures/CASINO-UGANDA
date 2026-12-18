@@ -233,19 +233,21 @@ CREATE TABLE IF NOT EXISTS gr_treasury(id INTEGER PRIMARY KEY CHECK(id=1), ugx I
     const head = Number(BigInt(await chain.rpcPost(cfg.rpc, 'eth_blockNumber', [])));
     // Resume from the last scanned block so restarts, RPC blips and slow
     // confirmations never silently skip a transfer (capped at ~36h of BSC).
-    const cur = q('SELECT block FROM gr_scan WHERE asset=?').get(asset);
-    const from = Math.max(cur ? cur.block + 1 : head - 120, head - 43200, 0);
+    const scanKey = `${asset}:${String(address).toLowerCase()}`;
+    const cur = q('SELECT block FROM gr_scan WHERE asset=?').get(scanKey);
+    // Cap log span to 4,000 blocks so free public RPCs do not reject the query.
+    const from = Math.max(cur ? cur.block + 1 : head - 120, head - 4000, 0);
     if (from > head) return [];
     const logs = await chain.rpcPost(cfg.rpc, 'eth_getLogs', [{
       fromBlock: '0x' + from.toString(16), toBlock: 'latest', address: cfg.contracts,
       topics: [chain.TRANSFER_TOPIC, null, padTopic(address)],
     }]);
-    // Only advance the cursor behind the per-chain confirmation depth: blocks
-    // holding still-unconfirmed transfers must be rescanned on the next pass.
+    // Per-address cursor advances only behind confirmation depth so failures on
+    // one address never skip unconfirmed transfers on another.
     const safeHead = Math.max(0, head - (cfg.confirmations || 12));
     if (!cur || safeHead > cur.block) {
       q('INSERT INTO gr_scan(asset,block) VALUES(?,?) ON CONFLICT(asset) DO UPDATE SET block=excluded.block')
-        .run(asset, safeHead);
+        .run(scanKey, safeHead);
     }
     return (Array.isArray(logs) ? logs : []).map(l => l.transactionHash).filter(Boolean);
   }
@@ -335,35 +337,44 @@ CREATE TABLE IF NOT EXISTS gr_treasury(id INTEGER PRIMARY KEY CHECK(id=1), ugx I
   // Automatic settlement: sign and broadcast the ERC-20 payout from the hot
   // wallet immediately after the compliance gate passed. Called by the
   // /gr/withdraw route after the request transaction commits.
-  async function settleWithdrawal(id) {
-    const w = q("SELECT * FROM gr_withdrawals WHERE id=? AND status='review'").get(id);
-    if (!w) return { status: 'closed' };
-    const cfg = chain.ASSETS[w.asset];
-    if (!HOT_KEY || !HOT_ADDR || !cfg || !cfg.chainId || !cfg.rpc || !cfg.contracts || !cfg.contracts.length) {
-      return { status: 'review', note: 'Queued for compliance approval and broadcast' };
-    }
-    try {
-      const txHash = await broadcast({ asset: w.asset, rpc: cfg.rpc, chainId: cfg.chainId, token: cfg.contracts[0], decimals: cfg.decimals, dest: w.dest, ugx: w.ugx, tax: w.tax });
-      db.exec('BEGIN IMMEDIATE');
+  let payoutQ = Promise.resolve();
+  const serialPayout = fn => { payoutQ = payoutQ.then(fn, fn); return payoutQ; };
+
+  function settleWithdrawal(id) {
+    return serialPayout(async () => {
+      const w = q("SELECT * FROM gr_withdrawals WHERE id=? AND status='review'").get(id);
+      if (!w) return { status: 'closed' };
+      const cfg = chain.ASSETS[w.asset];
+      if (!HOT_KEY || !HOT_ADDR || !cfg || !cfg.chainId || !cfg.rpc || !cfg.contracts || !cfg.contracts.length) {
+        return { status: 'review', note: 'Queued for compliance approval and broadcast' };
+      }
+      // Atomically claim the row so concurrent callers never double-broadcast.
+      if (!q("UPDATE gr_withdrawals SET status='broadcasting' WHERE id=? AND status='review'").run(id).changes) {
+        return { status: 'review', note: 'Broadcast already in progress' };
+      }
       try {
-        if (q("UPDATE gr_withdrawals SET status='paid', tx=?, note='auto' WHERE id=? AND status='review'").run(String(txHash).toLowerCase(), id).changes) {
-          if (w.tax > 0) {
-            post(w.user, 0, 'gr_tax', `grtax:${w.id}:${w.tax}`);
-            q('INSERT INTO gr_treasury(id,ugx,n) VALUES(1,?,1) ON CONFLICT(id) DO UPDATE SET ugx=ugx+excluded.ugx, n=n+1').run(w.tax);
+        const txHash = await broadcast({ asset: w.asset, rpc: cfg.rpc, chainId: cfg.chainId, token: cfg.contracts[0], decimals: cfg.decimals, maxGas: cfg.maxGas, dest: w.dest, ugx: w.ugx, tax: w.tax });
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          if (q("UPDATE gr_withdrawals SET status='paid', tx=?, note='auto' WHERE id=? AND status='broadcasting'").run(String(txHash).toLowerCase(), id).changes) {
+            if (w.tax > 0) {
+              post(w.user, 0, 'gr_tax', `grtax:${w.id}:${w.tax}`);
+              q('INSERT INTO gr_treasury(id,ugx,n) VALUES(1,?,1) ON CONFLICT(id) DO UPDATE SET ugx=ugx+excluded.ugx, n=n+1').run(w.tax);
+            }
           }
-        }
-        db.exec('COMMIT');
-      } catch (e) { db.exec('ROLLBACK'); throw e; }
-      return { status: 'paid', tx: String(txHash) };
-    } catch (e) {
-      const msg = String(e.message || e).slice(0, 140);
-      q("UPDATE gr_withdrawals SET note=? WHERE id=? AND status='review'").run('auto-broadcast failed: ' + msg, id);
-      console.warn('[greenroom] auto-broadcast', w.asset, msg);
-      return { status: 'review', note: 'Auto-broadcast failed — queued for the operator' };
-    }
+          db.exec('COMMIT');
+        } catch (e) { db.exec('ROLLBACK'); throw e; }
+        return { status: 'paid', tx: String(txHash) };
+      } catch (e) {
+        const msg = String(e.message || e).slice(0, 140);
+        q("UPDATE gr_withdrawals SET status='review', note=? WHERE id=? AND status='broadcasting'").run('auto-broadcast failed: ' + msg, id);
+        console.warn('[greenroom] auto-broadcast', w.asset, msg);
+        return { status: 'review', note: 'Auto-broadcast failed — queued for operator review' };
+      }
+    });
   }
 
-  async function broadcast({ rpc, chainId, token, decimals, dest, ugx, tax }) {
+  async function broadcast({ rpc, chainId, token, decimals, maxGas, dest, ugx, tax }) {
     const rateNow = rate; // captured once so UGX→USD→token units stay consistent
     if (!(rateNow > 0)) throw new Error('Exchange rate not ready');
     const payoutUsd = (ugx - tax) / rateNow;
@@ -373,7 +384,8 @@ CREATE TABLE IF NOT EXISTS gr_treasury(id INTEGER PRIMARY KEY CHECK(id=1), ugx I
     const nonce = BigInt(await chain.rpcPost(rpc, 'eth_getTransactionCount', [HOT_ADDR, 'pending']));
     const gasPrice = BigInt(await chain.rpcPost(rpc, 'eth_gasPrice', []));
     const data = evm.erc20TransferData(dest, rawAmount);
-    const raw = evm.signRawTx({ nonce, gasPrice, gas: 90000n, to: token, value: 0n, data, chainId }, HOT_KEY);
+    const gasLimit = BigInt(Math.max(90000, Number(maxGas) || 120000));
+    const raw = evm.signRawTx({ nonce, gasPrice, gas: gasLimit, to: token, value: 0n, data, chainId }, HOT_KEY);
     const hash = await chain.rpcPost(rpc, 'eth_sendRawTransaction', ['0x' + raw.toString('hex')]);
     if (typeof hash !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(hash)) throw new Error('Broadcast rejected by the network');
     return hash;

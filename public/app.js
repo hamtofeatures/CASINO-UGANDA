@@ -39,7 +39,7 @@ window.addEventListener('unhandledrejection', ev => { const m = ev.reason && (ev
 /* ============================ I18N ============================ */
 const I18N = {
   en: { nav_home: 'Home', nav_games: 'Games', nav_wallet: 'Wallet', nav_leagues: 'Leagues', nav_history: 'History', nav_chat: 'Live Chat',
-    my_wallet: 'My Wallet', ugandan_games: 'UGANDAN GAMES', casino_games: 'CASINO GAMES', see_all: 'See All →',
+    my_wallet: 'My Wallet', ugandan_games: 'Ugandan Games', casino_games: 'Casino Games', skill_tables: '3D Skill Tables', rewards_vip: 'Rewards & VIP', see_all: 'See All →',
     recent_games: '🕐 RECENT GAMES', daily_challenges: 'Daily Challenges', your_rewards: 'Your Rewards',
     join_now: 'Join Now →', top_up: 'Top up →', play: 'Play', deposit: '⬆️ Deposit',
     withdraw: '⬇️ Withdraw', balance: 'Total available balance', favourites: 'Favourites', support: 'Support', settings: 'Settings',
@@ -51,7 +51,7 @@ const I18N = {
     promo3sub: 'Set limits, take breaks, self-exclude anytime.', chat_with_us: 'Chat with us', limits: '🛡️ Limits & self-exclusion',
     get_address: 'Get payment address', claim_deposit: 'Claim deposit', request_withdrawal: 'Request withdrawal' },
   lg: { nav_home: 'Maka', nav_games: 'Emizannyo', nav_wallet: 'Akabaati', nav_leagues: 'Liigi', nav_history: 'Ebyakolebwa', nav_chat: 'Okuwulizagana',
-    my_wallet: 'Akabaati kyange', ugandan_games: 'EMIZANNYO GY\'UGANDA', casino_games: 'EMIZANNYO EYA CASINO', see_all: 'Laba byonna →',
+    my_wallet: 'Akabaati kyange', ugandan_games: 'Emizannyo gy\'Uganda', casino_games: 'Emizannyo gya Casino', skill_tables: 'Emizannyo gy\'Emmeeza 3D', rewards_vip: 'Engule & VIP', see_all: 'Laba byonna →',
     recent_games: '🕐 EBIZANNYE KATI', daily_challenges: 'Emipinga y\'olunaku', your_rewards: 'Engule zo',
     join_now: 'Nyiga wano →', top_up: 'Ssaamu ensimbi →', play: 'Ozannya', deposit: '⬆️ Ssaamu ensimbi',
     withdraw: '⬇️ Kkebula ensimbi', balance: 'Ensimbi', favourites: 'By\'okwagala', support: 'Obuyambi', settings: 'Enteekateeka',
@@ -91,7 +91,7 @@ function paintBalances() {
   $('walletBalance').textContent = b; $('walletBig').textContent = b; $('gsBalance').textContent = b;
   $('playerTag').textContent = `${me.name || me.phone}${me.verified ? ' · ID ✓' : ' · ID pending'}`;
   $('verifiedTick').classList.toggle('hidden', !me.verified);
-  const init = String(me.id).slice(-2);
+  const init = avatarGlyph(me.avatar, String(me.id).slice(-2));
   $('drawerAvatar').textContent = init; $('btnProfile').textContent = init;
   $('drawerName').textContent = me.name || me.phone; $('drawerPhone').textContent = `ID #${me.id}`;
   $('setAvatar').textContent = init; $('setName').textContent = me.name || me.phone;
@@ -116,21 +116,37 @@ const CATALOG = [
   { id: 'ludo', name: 'Quick Ludo', icon: '🎯', cat: 'skill', blurb: '3D die race', lobby: true },
   { id: 'pool', name: '8-Ball Pool', icon: '🎱', cat: 'skill', blurb: '3D cue physics', lobby: true },
 ];
-const tile = g => `
-  <div class="gr-tile rounded-2xl p-3 flex flex-col gap-2 relative" data-tile="${g.id}">
+let GAME_FLAGS = {};
+async function loadGameFlags() {
+  try {
+    const r = await fetch('/games/status');
+    const d = await r.json();
+    if (d && d.flags) { GAME_FLAGS = d.flags; renderTiles(); }
+  } catch {}
+}
+const isGameClosed = id => GAME_FLAGS[id] && GAME_FLAGS[id].enabled === false;
+loadGameFlags();
+const tile = (g, compact = false) => {
+  const closed = isGameClosed(g.id);
+  return `
+  <div class="gr-tile rounded-2xl p-3 flex flex-col gap-2 relative${compact ? ' w-36' : ''}${closed ? ' opacity-55' : ''}" data-tile="${g.id}">
     <button class="absolute top-2 right-2 text-sm ${favs.includes(g.id) ? 'text-grgold' : 'text-emerald-200/30'}" onclick="toggleFav('${g.id}')">★</button>
-    <div class="text-3xl">${g.icon}</div>
+    <div class="flex items-center gap-1.5">
+      <div class="text-3xl">${g.icon}</div>
+      ${closed ? '<span class="px-1.5 py-0.5 rounded-full bg-red-950/90 border border-red-700/70 text-[9px] font-black text-red-300 uppercase tracking-wide">Closed</span>' : g.lobby ? '<span class="px-1.5 py-0.5 rounded-full bg-emerald-950/90 border border-emerald-700/70 text-[9px] font-black text-emerald-300 uppercase tracking-wide">Practice</span>' : ''}
+    </div>
     <div class="text-sm font-black leading-tight">${g.name}</div>
-    <div class="text-[10px] text-emerald-200/60 leading-snug">${g.blurb}</div>
-    <button class="mt-auto py-2 rounded-xl gr-play text-[11px] font-black" onclick="openGame('${g.id}')">${t('play')} ▸</button>
+    <div class="text-[10px] text-emerald-200/60 leading-snug">${closed && GAME_FLAGS[g.id].note ? GAME_FLAGS[g.id].note : g.blurb}</div>
+    <button class="mt-auto py-2 rounded-xl ${closed ? 'bg-slate-800 text-slate-400' : 'gr-play'} text-[11px] font-black" onclick="openGame('${g.id}')">${closed ? 'Closed' : t('play') + ' ▸'}</button>
   </div>`;
+};
 function renderTiles() {
   const q = ($('gameSearch').value || '').toLowerCase();
   const list = CATALOG.filter(g =>
     (filterCat === 'all' || (filterCat === 'fav' ? favs.includes(g.id) : g.cat === filterCat)) &&
     (!q || g.name.toLowerCase().includes(q) || g.blurb.toLowerCase().includes(q)));
-  $('gamesGrid').innerHTML = list.map(tile).join('') || '<p class="text-xs text-emerald-200/50 col-span-2">No games match.</p>';
-  $('rowRecent').innerHTML = recents.map(id => CATALOG.find(g => g.id === id)).filter(Boolean).map(tile).join('');
+  $('gamesGrid').innerHTML = list.map(g => tile(g, false)).join('') || '<p class="text-xs text-emerald-200/50 col-span-2">No games match.</p>';
+  $('rowRecent').innerHTML = recents.map(id => CATALOG.find(g => g.id === id)).filter(Boolean).map(g => tile(g, true)).join('');
   $('recentWrap').hidden = !recents.length;
 }
 function toggleFav(id) {
@@ -143,10 +159,10 @@ $('gameSearch').addEventListener('input', renderTiles);
 document.querySelectorAll('.cat-chip').forEach(ch => ch.addEventListener('click', () => pickCat(ch.dataset.cat)));
 
 /* ============================ NAV — hash router (Hub → Full-Screen) ============================ */
-const SCREENS = ['home', 'games', 'wallet', 'leagues', 'rewards', 'settings', 'profile'];
+const SCREENS = ['home', 'games', 'wallet', 'deposit', 'withdraw', 'leagues', 'rewards', 'settings', 'profile'];
 const SUB_TITLES = {
   games: { casino: 'Casino Games', ugandan: 'Ugandan Games', skill: '3D Skill Tables', fav: 'Favourites', all: 'All Games' },
-  wallet: 'Wallet', leagues: 'Weekly Leagues', rewards: 'Rewards & VIP', settings: 'Settings & Support', profile: 'Profile',
+  wallet: 'Wallet', deposit: 'Deposit Crypto', withdraw: 'Withdraw Funds', leagues: 'Weekly Leagues', rewards: 'Rewards & VIP', settings: 'Settings & Support', profile: 'Profile',
 };
 function openView(route, push = true) {
   const [name, param] = String(route).split('/');
@@ -158,13 +174,13 @@ function openView(route, push = true) {
     const on = b.dataset.v === view;
     b.classList.toggle('text-grgold', on); b.classList.toggle('bg-[#0a1f14]', on);
   });
-  if (view === 'games') { filterCat = param || 'all'; syncCatChips(); renderTiles(); }
-  if (view === 'wallet') { refreshHistory(); paintGr(); }
-  if (view === 'leagues') refreshLeagues();
+  if (view === 'games') { if ($('gameSearch')) $('gameSearch').value = ''; filterCat = param || 'all'; syncCatChips(); renderTiles(); loadGameFlags(); }
+  if (view === 'wallet' || view === 'deposit' || view === 'withdraw') { paintGr(); if (view === 'wallet') refreshHistory(); }
+  if (view === 'leagues') { refreshLeagues(); refreshQuickMatch(); }
   if (view === 'rewards') paintRewardsAndVip();
   if (view === 'profile') paintProfile();
   if (view === 'settings' && !$('faq').children.length) renderFaq();
-  if (view === 'home') initHero3D(); else stopHero3D();
+  if (view === 'home') { initHero3D(); initDeck(); initPromo(); } else stopHero3D();
   window.scrollTo({ top: 0 });
   if (push) {
     history.pushState({ gr: route, prev: (history.state && history.state.gr) || null }, '', '#/' + route);
@@ -290,7 +306,9 @@ async function paintProfile() {
   if (!token) return;
   try {
     const p = await api('/profile');
-    $('pfAvatar').textContent = String(p.id).slice(-2);
+    if (me) me.avatar = p.avatar || me.avatar || '';
+    $('pfAvatar').textContent = avatarGlyph(p.avatar, String(p.id).slice(-2));
+    renderAvatarPicker(p.avatar || (me && me.avatar) || '');
     $('pfName').textContent = p.name;
     $('pfMeta').textContent = `#${p.id} · Joined ${p.joined ? new Date(p.joined.replace(' ', 'T')).toLocaleDateString() : '—'}`;
     const vb = $('pfVerified');
@@ -402,15 +420,24 @@ function pickAsset(a) {
   if ($('grNet').value !== a) { $('grNet').value = a; $('grPay').hidden = true; }
   $('grConf').textContent = `${GR_CONFIRMATIONS[a] || 15} blocks`;
 }
+let _grDepBusy = false, _grClaimBusy = false, _grWdBusy = false;
+try { window._grIntent = Number(lget('gr_intent')) || null; } catch { window._grIntent = null; }
 async function grDeposit() {
-  const d = await api('/gr/deposit', { amount: +$('grAmt').value, asset: $('grNet').value });
-  window._grIntent = d.id;
-  $('grSend').textContent = `${d.send} ${(ASSET_TICKERS[d.asset] || 'USDT')}`;
-  $('grNetName').textContent = ASSET_NAMES[d.asset] || d.asset;
-  $('grAddr').textContent = d.address;
-  $('grQr').src = qrUri(d.address);
-  $('grPay').hidden = false;
-  showToast('Send the exact amount, then paste the TxID');
+  if (_grDepBusy) return;
+  _grDepBusy = true;
+  try {
+    const d = await api('/gr/deposit', { amount: +$('grAmt').value, asset: $('grNet').value });
+    window._grIntent = d.id;
+    lset('gr_intent', String(d.id));
+    $('grSend').textContent = `${d.send} ${(ASSET_TICKERS[d.asset] || 'USDT')}`;
+    $('grNetName').textContent = ASSET_NAMES[d.asset] || d.asset;
+    $('grAddr').textContent = d.address;
+    $('grQr').src = qrUri(d.address);
+    $('grPay').hidden = false;
+    showToast('Send the exact amount, then paste the TxID');
+  } catch (e) {
+    showToast(e.message || 'Could not create deposit');
+  } finally { _grDepBusy = false; }
 }
 function qrUri(text) {
   try {
@@ -420,12 +447,26 @@ function qrUri(text) {
   } catch { return 'data:image/gif;base64,R0lGODlhAQABAAAAACw=AAAAAA=='; }
 }
 async function grClaim() {
-  const d = await api('/gr/deposit/claim', { id: window._grIntent, txHash: $('grTx').value });
-  showToast('Deposit: ' + d.status + (d.status === 'credited' ? ' — wallet updated' : d.note ? ` — ${d.note}` : ''));
-  if (d.status === 'credited') { $('grPay').hidden = true; $('grTx').value = ''; refresh(); }
-  paintGr();
+  if (_grClaimBusy) return;
+  const intentId = window._grIntent || Number(lget('gr_intent')) || null;
+  if (!intentId) return showToast('Create a deposit address first');
+  _grClaimBusy = true;
+  try {
+    const d = await api('/gr/deposit/claim', { id: intentId, txHash: $('grTx').value });
+    showToast('Deposit: ' + d.status + (d.status === 'credited' ? ' — wallet updated' : d.note ? ` — ${d.note}` : ''));
+    if (d.status === 'credited') {
+      $('grPay').hidden = true; $('grTx').value = '';
+      window._grIntent = null; lset('gr_intent', '');
+      refresh();
+    }
+    paintGr();
+  } catch (e) {
+    showToast(e.message || 'Could not claim deposit');
+  } finally { _grClaimBusy = false; }
 }
 async function grWithdraw() {
+  if (_grWdBusy) return;
+  _grWdBusy = true;
   const box = $('wdStatus');
   box.hidden = false;
   box.className = 'text-[11px] font-bold text-amber-300';
@@ -439,13 +480,16 @@ async function grWithdraw() {
       box.className = 'text-[11px] font-bold text-emerald-300';
       box.textContent = `Paid — ${fmt(d.payout)} UGX sent to your wallet${d.tax ? ` (${fmt(d.tax)} UGX winnings tax withheld)` : ''}`;
       $('wdAmt').value = ''; $('wdPass').value = '';
+      refresh();
     } else {
       box.className = 'text-[11px] font-bold text-amber-300';
-      box.textContent = `Queued — payout ${fmt(d.payout)} UGX after ${d.tax ? fmt(d.tax) + ' UGX winnings tax' : 'no tax'} · operator broadcast${d.note && d.note.startsWith('auto-broadcast failed') ? ' (retrying shortly)' : ''}`;
+      box.textContent = `Queued — payout ${fmt(d.payout)} UGX after ${d.tax ? fmt(d.tax) + ' UGX winnings tax' : 'no tax'} · ${d.note && d.note.toLowerCase().includes('failed') ? 'queued for operator review' : 'operator broadcast'}`;
       $('wdAmt').value = ''; $('wdPass').value = '';
+      refresh();
     }
     paintGr();
   } catch (e) { box.className = 'text-[11px] font-bold text-red-300'; box.textContent = e.message; }
+  finally { _grWdBusy = false; }
 }
 const GR_STATUS_PILL = s => ({ waiting: 'bg-amber-500/15 text-amber-300', credited: 'bg-emerald-500/15 text-emerald-300', paid: 'bg-emerald-500/15 text-emerald-300', review: 'bg-sky-500/15 text-sky-300', verification_required: 'bg-red-500/15 text-red-300', rejected: 'bg-red-500/15 text-red-300' }[s] || 'bg-slate-700/40 text-slate-300');
 async function paintGr() {
@@ -659,12 +703,20 @@ const GAMES_UI = {
     <div class="text-[11px] text-emerald-200/70 text-center">Pick exactly 5 numbers (1-36) · 2×2 · 3×10 · 4×500 · 5×100,000</div>
     <div class="grid grid-cols-6 gap-1.5 w-full max-w-xs">${Array.from({ length: 36 }, (_, i) => `<button data-ln="${i + 1}" class="lnb aspect-square rounded-lg bg-[#0a1f14] border border-emerald-800 text-[11px] font-black">${i + 1}</button>`).join('')}</div>
     ${stakeRow()}
+    <div class="flex gap-2 w-full max-w-xs">
+      <button id="lottoQuick" type="button" class="flex-1 py-2.5 rounded-xl bg-[#0a1f14] border border-grgold/50 text-xs font-black text-grgold">⚡ Quick Pick</button>
+      <button id="lottoClear" type="button" class="px-4 py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 text-xs font-black text-emerald-200/80">Clear</button>
+    </div>
     <button id="lottoGo" class="px-8 py-3 rounded-xl gr-play text-sm font-black">DRAW</button>
     <div id="gsMsg" class="text-sm font-black h-5"></div>`),
   keno: () => wrap(`
     <div class="text-[11px] text-emerald-200/70 text-center">Pick 1-10 numbers (1-40) · 10 drawn</div>
     <div class="grid grid-cols-5 gap-1.5 w-full max-w-xs">${Array.from({ length: 40 }, (_, i) => `<button data-kn="${i + 1}" class="knb aspect-square rounded-lg bg-[#0a1f14] border border-emerald-800 text-[10px] font-black">${i + 1}</button>`).join('')}</div>
     ${stakeRow()}
+    <div class="flex gap-2 w-full max-w-xs">
+      <button id="kenoQuick" type="button" class="flex-1 py-2.5 rounded-xl bg-[#0a1f14] border border-grgold/50 text-xs font-black text-grgold">⚡ Quick Pick 5</button>
+      <button id="kenoClear" type="button" class="px-4 py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 text-xs font-black text-emerald-200/80">Clear</button>
+    </div>
     <button id="kenoGo" class="px-8 py-3 rounded-xl gr-play text-sm font-black">DRAW</button>
     <div id="gsMsg" class="text-sm font-black h-5"></div>`),
   numbers: () => wrap(`
@@ -718,7 +770,8 @@ let currentGame = null;
 function openGame(id) {
   const g = CATALOG.find(x => x.id === id);
   if (!g) return;
-  if (g.lobby) { location.href = `/practice.html?game=${id}`; return; }
+  if (isGameClosed(id)) { showToast(GAME_FLAGS[id].note ? `${g.name} closed: ${GAME_FLAGS[id].note}` : `${g.name} is temporarily closed`); return; }
+  if (g.lobby) { recentsPush(id); location.href = `/practice.html?game=${id}`; return; }
   if (location.hash === '#/game/' + id) return showGame(id);
   location.hash = '#/game/' + id;
 }
@@ -757,6 +810,267 @@ async function gsPlay(path, body) {
     if (typeof d.balance === 'number') { me.balance = d.balance; paintBalances(); }
     return d;
   } catch (e) { gsMsg(false, e.message); return null; }
+}
+
+
+/* ============================ 3D SWIPE & DRAG-DOWN CARD DECK ============================ */
+const DECK_CARDS = [
+  { id: 'crash', title: 'Kampala Rocket', badge: 'LIVE MULTIPLIER', icon: '🚀', sub: 'Cash out before the bust', theme: 'gold' },
+  { id: 'slots', title: 'Lucky Slots', badge: 'JACKPOT ×80', icon: '🎰', sub: '3 reels · triple pays big', theme: 'emerald' },
+  { id: 'dice', title: 'Gold Dice', badge: 'SET YOUR ODDS', icon: '🎲', sub: 'Roll under or over target', theme: 'gold' },
+  { id: 'roulette', title: 'Roulette', badge: 'SINGLE-ZERO', icon: '🎡', sub: 'Straight pays ×36', theme: 'crimson' },
+  { id: 'lotto', title: 'Uganda Lotto', badge: 'UGANDAN CLASSIC', icon: '🎱', sub: 'Pick 5 of 36 · Quick Pick', theme: 'sapphire' },
+  { id: 'blackjack', title: 'Blackjack', badge: 'PAYS 3:2', icon: '🂡', sub: 'Beat the dealer to 21', theme: 'emerald' },
+];
+let deckIdx = 0, deckLaunching = false;
+function initDeck() {
+  const vp = $('deckViewport'), dots = $('deckDots'), drop = $('deckDrop'), dropTxt = $('deckDropText');
+  if (!vp || vp.dataset.ready) return;
+  vp.dataset.ready = '1';
+  vp.innerHTML = DECK_CARDS.map((c, i) => `
+    <div class="deck-card" data-di="${i}" data-theme="${c.theme}">
+      <span class="px-2 py-0.5 rounded-full bg-black/40 border border-amber-300/30 text-[8px] font-black tracking-widest text-amber-200">${c.badge}</span>
+      <div class="text-5xl drop-shadow">${c.icon}</div>
+      <div class="text-center">
+        <div class="text-sm font-black text-white leading-tight">${c.title}</div>
+        <div class="text-[9px] text-emerald-100/75 mt-0.5">${c.sub}</div>
+      </div>
+      <div class="w-full py-1.5 rounded-xl gr-play text-[10px] font-black text-center">Play ▸</div>
+    </div>`).join('');
+  dots.innerHTML = DECK_CARDS.map((_, i) => `<button type="button" aria-label="Show card ${i + 1}" class="h-1.5 rounded-full transition-all" data-dot="${i}"></button>`).join('');
+  dots.querySelectorAll('[data-dot]').forEach(b => b.onclick = () => { if (!deckLaunching) { deckIdx = +b.dataset.dot; buzz(6); sfx.tap(); layoutDeck(); } });
+
+  const cards = [...vp.querySelectorAll('.deck-card')];
+  function layoutDeck(dx = 0, dy = 0, dragging = false) {
+    const n = DECK_CARDS.length;
+    cards.forEach((el, i) => {
+      let off = i - deckIdx;
+      if (off > n / 2) off -= n;
+      if (off < -n / 2) off += n;
+      const isCenter = off === 0;
+      el.classList.toggle('is-center', isCenter);
+      el.classList.toggle('is-dragging', dragging && isCenter);
+      if (Math.abs(off) > 2) {
+        el.style.opacity = '0';
+        el.style.pointerEvents = 'none';
+        el.style.transform = `translateX(${off * 120}px) scale(0.6)`;
+        return;
+      }
+      el.style.pointerEvents = isCenter ? 'auto' : 'none';
+      const shiftX = isCenter ? dx * 0.85 : off * 108 + dx * 0.28;
+      const shiftY = isCenter ? Math.max(-18, Math.min(110, dy)) : Math.abs(off) * 14;
+      const rotY = isCenter ? Math.max(-22, Math.min(22, -dx * 0.14)) : off * -22;
+      const rotZ = isCenter ? Math.max(-8, Math.min(8, dx * 0.04)) : off * 8;
+      const dropShrink = isCenter && dy > 0 ? Math.min(0.24, dy / 420) : 0;
+      const scale = (isCenter ? 1 : Math.abs(off) === 1 ? 0.84 : 0.7) - dropShrink;
+      el.style.zIndex = String(20 - Math.abs(off) * 5);
+      el.style.opacity = isCenter ? '1' : Math.abs(off) === 1 ? '0.68' : '0.28';
+      el.style.filter = isCenter ? 'none' : 'brightness(0.75) blur(0.6px)';
+      el.style.transform = `translate3d(${shiftX}px, ${shiftY}px, 0) rotateY(${rotY}deg) rotateZ(${rotZ}deg) scale(${scale})`;
+    });
+    dots.querySelectorAll('[data-dot]').forEach((b, i) => {
+      b.className = 'h-1.5 rounded-full transition-all ' + (i === deckIdx ? 'w-5 bg-grgold' : 'w-1.5 bg-emerald-500/35');
+    });
+  }
+
+  function launchDeckCard(i) {
+    if (deckLaunching) return;
+    deckLaunching = true;
+    const c = DECK_CARDS[i];
+    buzz(22); sfx.tap();
+    $('deckOvIcon').textContent = c.icon;
+    $('deckOvText').textContent = `Launching ${c.title}…`;
+    $('deckOverlay').classList.add('is-on');
+    drop.classList.remove('is-armed');
+    setTimeout(() => {
+      $('deckOverlay').classList.remove('is-on');
+      deckLaunching = false;
+      layoutDeck();
+      openGame(c.id);
+    }, 520);
+  }
+
+  let sx = 0, sy = 0, active = false, moved = false, axis = null, armed = false;
+  vp.addEventListener('pointerdown', e => {
+    if (deckLaunching) return;
+    active = true; moved = false; axis = null; armed = false;
+    sx = e.clientX; sy = e.clientY;
+    try { vp.setPointerCapture(e.pointerId); } catch {}
+  });
+  vp.addEventListener('pointermove', e => {
+    if (!active || deckLaunching) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (!axis && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) axis = Math.abs(dy) > Math.abs(dx) && dy > 0 ? 'y' : 'x';
+    if (axis) moved = true;
+    if (axis === 'y') {
+      layoutDeck(0, dy, true);
+      const nowArmed = dy >= 62;
+      if (nowArmed !== armed) {
+        armed = nowArmed;
+        drop.classList.toggle('is-armed', armed);
+        dropTxt.textContent = armed ? 'Release to launch!' : '↓ Drag card down to play · or tap center card';
+        if (armed) buzz(10);
+      }
+    } else if (axis === 'x') {
+      layoutDeck(dx, 0, true);
+    }
+  });
+  const endDrag = e => {
+    if (!active) return;
+    active = false;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    drop.classList.remove('is-armed');
+    dropTxt.textContent = '↓ Drag card down to play · or tap center card';
+    if (axis === 'y' && dy >= 62) { launchDeckCard(deckIdx); return; }
+    if (axis === 'x' && Math.abs(dx) > 42) {
+      deckIdx = (deckIdx + (dx < 0 ? 1 : DECK_CARDS.length - 1)) % DECK_CARDS.length;
+      buzz(6); sfx.tap();
+      layoutDeck();
+      return;
+    }
+    layoutDeck();
+    if (!moved || (Math.abs(dx) < 12 && Math.abs(dy) < 12)) launchDeckCard(deckIdx);
+  };
+  vp.addEventListener('pointerup', endDrag);
+  vp.addEventListener('pointercancel', () => { active = false; drop.classList.remove('is-armed'); dropTxt.textContent = '↓ Drag card down to play · or tap center card'; layoutDeck(); });
+
+  layoutDeck();
+}
+document.addEventListener('DOMContentLoaded', initDeck);
+if (document.readyState !== 'loading') initDeck();
+
+
+/* ============================ QUICK MATCH (PvP) ============================ */
+let _qmBusy = false;
+async function refreshQuickMatch() {
+  try {
+    const d = await api('/match/mine');
+    const act = $('qmActive'), opn = $('qmOpen'), btn = $('qmFindBtn');
+    if (d.active) {
+      btn.hidden = true;
+      const m = d.active;
+      if (m.status === 'open') {
+        act.innerHTML = `<div class="rounded-xl bg-[#08150d] border border-grgold/40 p-3 flex items-center justify-between gap-2">
+          <div><div class="font-black text-grgold">Waiting for opponent…</div><div class="text-[10px] text-emerald-200/70">${m.game.toUpperCase()} · ${fmt(m.stake)} UGX</div></div>
+          <button class="px-3 py-1.5 rounded-lg bg-red-900/50 border border-red-700/60 text-[10px] font-black text-red-200" onclick="quickMatchCancel(${m.id})">Cancel</button>
+        </div>`;
+      } else {
+        const opp = m.p1 === me.id ? (m.p2_name || 'Player') : (m.p1_name || 'Player');
+        act.innerHTML = `<div class="rounded-xl bg-emerald-950/70 border border-emerald-500/50 p-3 flex items-center justify-between gap-2">
+          <div><div class="font-black text-emerald-300">Matched vs ${opp}!</div><div class="text-[10px] text-emerald-200/70">${m.game.toUpperCase()} · ${fmt(m.stake)} UGX stake</div></div>
+          <button class="px-3 py-1.5 rounded-lg gr-play text-[10px] font-black" onclick="openGame('${m.game}')">Play ▸</button>
+        </div>`;
+      }
+    } else {
+      btn.hidden = false;
+      act.innerHTML = '';
+    }
+    opn.innerHTML = (d.open || []).length
+      ? '<div class="text-[10px] font-bold uppercase text-emerald-300/70 pt-1">Open opponents</div>' +
+        d.open.map(o => `<div class="rounded-xl bg-[#08150d] border border-emerald-900 px-3 py-2 flex items-center justify-between gap-2">
+          <span class="font-bold text-emerald-100">${o.host} · ${o.game.toUpperCase()} · ${fmt(o.stake)} UGX</span>
+          <button class="px-3 py-1 rounded-lg gr-green-btn text-[10px] font-black" onclick="quickMatchJoin('${o.game}', ${o.stake})">Join</button>
+        </div>`).join('')
+      : '';
+  } catch {}
+}
+async function quickMatchFind() {
+  if (_qmBusy) return;
+  _qmBusy = true;
+  try {
+    const d = await api('/match/find', { game: $('qmGame').value, stake: +$('qmStake').value });
+    showToast(d.status === 'playing' ? `Matched vs ${d.opponent}!` : 'Waiting for an opponent…');
+    refresh();
+    refreshQuickMatch();
+  } catch (e) { showToast(e.message || 'Could not start match'); }
+  finally { _qmBusy = false; }
+}
+async function quickMatchJoin(game, stake) {
+  if (_qmBusy) return;
+  _qmBusy = true;
+  try {
+    const d = await api('/match/find', { game, stake });
+    showToast(d.status === 'playing' ? `Matched vs ${d.opponent}!` : 'Joined queue');
+    refresh();
+    refreshQuickMatch();
+  } catch (e) { showToast(e.message || 'Could not join match'); }
+  finally { _qmBusy = false; }
+}
+async function quickMatchCancel(id) {
+  try {
+    await api('/match/cancel', { id });
+    showToast('Match cancelled — stake refunded');
+    refresh();
+    refreshQuickMatch();
+  } catch (e) { showToast(e.message || 'Could not cancel'); }
+}
+
+
+/* ============================ ANIMATED PROMO BANNER ============================ */
+let promoIdx = 0, promoTimer = null;
+function initPromo() {
+  const wrap = $('promoBanner'), track = $('promoTrack'), dots = $('promoDots'), bar = $('promoBar');
+  if (!wrap || !track || wrap.dataset.ready) return;
+  wrap.dataset.ready = '1';
+  const slides = track.querySelectorAll('.promo-slide');
+  const count = slides.length;
+  if (!count) return;
+  dots.innerHTML = Array.from({ length: count }, (_, i) => `<button type="button" aria-label="Promo ${i + 1}" data-pd="${i}" class="h-1.5 rounded-full transition-all"></button>`).join('');
+  const render = () => {
+    track.style.transform = `translateX(-${promoIdx * 100}%)`;
+    dots.querySelectorAll('[data-pd]').forEach((b, i) => {
+      b.className = 'h-1.5 rounded-full transition-all ' + (i === promoIdx ? 'w-4 bg-grgold' : 'w-1.5 bg-white/30');
+    });
+    if (bar) { bar.style.animation = 'none'; void bar.offsetWidth; bar.style.animation = 'promoFill 4.5s linear infinite'; }
+  };
+  const next = () => { promoIdx = (promoIdx + 1) % count; render(); };
+  const start = () => { stop(); promoTimer = setInterval(next, 4500); };
+  const stop = () => { if (promoTimer) { clearInterval(promoTimer); promoTimer = null; } };
+  dots.querySelectorAll('[data-pd]').forEach(b => b.onclick = () => { promoIdx = +b.dataset.pd; render(); start(); });
+  let sx = 0;
+  wrap.addEventListener('touchstart', e => { sx = e.touches[0].clientX; stop(); }, { passive: true });
+  wrap.addEventListener('touchend', e => {
+    const dx = e.changedTouches[0].clientX - sx;
+    if (Math.abs(dx) > 40) promoIdx = (promoIdx + (dx < 0 ? 1 : count - 1)) % count;
+    render(); start();
+  }, { passive: true });
+  wrap.addEventListener('mouseenter', stop);
+  wrap.addEventListener('mouseleave', start);
+  render(); start();
+}
+document.addEventListener('DOMContentLoaded', initPromo);
+if (document.readyState !== 'loading') initPromo();
+
+
+/* ============================ PROFILE AVATARS ============================ */
+const AVATARS = [
+  ['lion', '🦁', 'Lion'], ['crown', '👑', 'King'], ['crane', '🕊️', 'Crane'], ['gorilla', '🦍', 'Silverback'],
+  ['rocket', '🚀', 'Rocket'], ['diamond', '💎', 'Diamond'], ['tiger', '🐯', 'Tiger'], ['dice', '🎲', 'Roller'],
+  ['trophy', '🏆', 'Champ'], ['flame', '🔥', 'Fire'], ['star', '⭐', 'Star'], ['chip', '🪙', 'Gold'],
+];
+function avatarGlyph(id, fallback) {
+  const f = AVATARS.find(a => a[0] === id);
+  return f ? f[1] : fallback;
+}
+function renderAvatarPicker(active) {
+  const grid = $('avatarGrid');
+  if (!grid) return;
+  grid.innerHTML = AVATARS.map(([id, icon, label]) => {
+    const on = id === active;
+    return `<button type="button" title="${label}" onclick="pickAvatar('${id}')" class="aspect-square rounded-xl flex items-center justify-center text-2xl transition-transform active:scale-90 ${on ? 'bg-amber-400/20 ring-2 ring-grgold scale-105' : 'bg-[#08150d] border border-emerald-900'}">${icon}</button>`;
+  }).join('');
+}
+async function pickAvatar(id) {
+  try {
+    buzz(8); sfx.tap();
+    await api('/profile/avatar', { avatar: id });
+    if (me) me.avatar = id;
+    lset('gr_avatar', id);
+    paintBalances();
+    const pf = $('pfAvatar'); if (pf) pf.textContent = avatarGlyph(id, String(me?.id || '').slice(-2));
+    renderAvatarPicker(id);
+    showToast('Avatar updated');
+  } catch (e) { showToast(e.message || 'Could not update avatar'); }
 }
 
 /* ============================ PWA ============================ */

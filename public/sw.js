@@ -2,7 +2,7 @@
    The shell (HTML + JS) is NETWORK-FIRST — the cache is only the offline fallback, so a deployed
    index.html can never run against a stale cached app.js. Every wallet, game and league API call
    always goes to the network. Bump CACHE on every shell change to drop old caches on activate. */
-const CACHE = 'greenroom-v2';
+const CACHE = 'greenroom-v9';
 const SHELL = ['/', '/app.js', '/game-bindings.js', '/qr.js', '/manifest.json', '/icon.svg', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -19,7 +19,7 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== location.origin) return;
+  if (url.origin !== location.origin || url.pathname.startsWith('/admin')) return;
   const isNav = req.mode === 'navigate' || url.pathname === '/';
   if (!isNav && !SHELL.includes(url.pathname)) return;
   e.respondWith(

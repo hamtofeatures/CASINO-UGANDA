@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>GREENROOM Admin</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { theme: { extend: { colors: { grgold: '#f5b727' } } } };
+  </script>
+  <style>
+    [hidden] { display: none !important; }
+    body {
+      background:
+        radial-gradient(ellipse 100% 55% at 50% -8%, rgba(34, 197, 94, 0.2), transparent 60%),
+        linear-gradient(180deg, #06180f 0%, #030a06 100%);
+      min-height: 100dvh;
+      color: #ecfdf5;
+    }
+    .gr-card { background: linear-gradient(170deg, #102f1f 0%, #071910 100%); border: 1px solid rgba(245, 183, 39, 0.28); }
+    .gr-play { background: linear-gradient(180deg, #ffd45c 0%, #e09a09 100%); color: #1a1203; }
+    .gr-green { background: linear-gradient(180deg, #22c55e 0%, #15803d 100%); color: #fff; }
+  </style>
+</head>
+<body class="font-sans antialiased">
+  <div id="toast" hidden class="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-amber-400 text-[#1a1203] text-xs font-black shadow-xl"></div>
+
+  <!-- LOGIN -->
+  <div id="loginView" class="min-h-[100dvh] flex items-center justify-center p-4">
+    <div class="gr-card rounded-3xl p-6 w-full max-w-sm space-y-4">
+      <div class="flex items-center gap-2.5">
+        <span class="text-2xl">👑</span>
+        <div>
+          <h1 class="text-lg font-black text-grgold leading-tight">GREENROOM Admin</h1>
+          <p class="text-[11px] text-emerald-200/60">Sign in with your Render ADMIN_KEY</p>
+        </div>
+      </div>
+      <div class="space-y-2.5">
+        <label class="block text-[11px] font-bold text-emerald-200/80">ADMIN_KEY</label>
+        <input id="inKey" type="password" autocomplete="off" placeholder="Paste your 16+ char secret" class="w-full px-3.5 py-3 rounded-xl bg-[#041009] border border-emerald-800 text-sm focus:border-grgold focus:outline-none" />
+        <label class="block text-[11px] font-bold text-emerald-200/80 pt-1">Admin Phrase (optional — only if set)</label>
+        <input id="inPhrase" type="password" autocomplete="off" placeholder="AGRO_ADMIN_PHRASE" class="w-full px-3.5 py-2.5 rounded-xl bg-[#041009] border border-emerald-800 text-xs focus:border-grgold focus:outline-none" />
+      </div>
+      <p id="loginErr" class="text-xs font-bold text-red-300" hidden></p>
+      <button id="btnLogin" class="w-full py-3 rounded-xl gr-play text-sm font-black">Unlock Console</button>
+      <a href="/" class="block text-center text-[11px] font-bold text-emerald-300/80 pt-1">← Back to Player App</a>
+    </div>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div id="dashView" hidden class="max-w-3xl mx-auto pb-16">
+    <header class="sticky top-0 z-30 bg-[#05130c]/95 backdrop-blur border-b border-emerald-900/70 px-4 h-16 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="text-xl">👑</span>
+        <span class="font-black text-grgold text-sm tracking-wide">ADMIN CONSOLE</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="loadAll()" class="px-3 py-1.5 rounded-xl bg-[#0a1f14] border border-emerald-800 text-[11px] font-bold">↻ Refresh</button>
+        <button onclick="logout()" class="px-3 py-1.5 rounded-xl bg-red-950/70 border border-red-800 text-[11px] font-bold text-red-200">Log out</button>
+      </div>
+    </header>
+
+    <div class="px-4 pt-4">
+      <div class="grid grid-cols-4 gap-1.5 p-1 rounded-2xl bg-[#06140c] border border-emerald-900/80 text-[11px] font-black">
+        <button data-tab="games" class="tab py-2 rounded-xl gr-play">Games</button>
+        <button data-tab="cashier" class="tab py-2 rounded-xl text-emerald-200/70">Cashier</button>
+        <button data-tab="players" class="tab py-2 rounded-xl text-emerald-200/70">Players</button>
+        <button data-tab="audit" class="tab py-2 rounded-xl text-emerald-200/70">Audit</button>
+      </div>
+    </div>
+
+    <!-- TAB: GAMES -->
+    <section id="tab-games" class="px-4 pt-4 space-y-3">
+      <div class="gr-card rounded-2xl p-4 space-y-1">
+        <h2 class="text-sm font-black">Game Controls (Open / Close)</h2>
+        <p class="text-[11px] text-emerald-200/70">Close any game instantly for maintenance. Players see a <b>CLOSED</b> badge and server requests are blocked immediately.</p>
+      </div>
+      <div id="gamesList" class="space-y-2"></div>
+    </section>
+
+    <!-- TAB: CASHIER -->
+    <section id="tab-cashier" hidden class="px-4 pt-4 space-y-4">
+      <div id="treasuryBox" class="gr-card rounded-2xl p-4 text-xs space-y-1"></div>
+      <div class="gr-card rounded-2xl p-4 space-y-2">
+        <h2 class="text-sm font-black">Pending Deposits</h2>
+        <div id="depQueue" class="space-y-2 text-xs"></div>
+      </div>
+      <div class="gr-card rounded-2xl p-4 space-y-2">
+        <h2 class="text-sm font-black">Pending Withdrawals</h2>
+        <div id="wdQueue" class="space-y-2 text-xs"></div>
+      </div>
+    </section>
+
+    <!-- TAB: PLAYERS -->
+    <section id="tab-players" hidden class="px-4 pt-4 space-y-4">
+      <div class="gr-card rounded-2xl p-4 space-y-2">
+        <h2 class="text-sm font-black">Suspend / Self-Exclude Player</h2>
+        <div class="flex gap-2 flex-wrap">
+          <input id="susUser" type="number" placeholder="User ID" class="w-28 px-3 py-2 rounded-xl bg-[#041009] border border-emerald-800 text-xs" />
+          <input id="susDays" type="number" value="7" placeholder="Days" class="w-24 px-3 py-2 rounded-xl bg-[#041009] border border-emerald-800 text-xs" />
+          <button onclick="suspendUser()" class="px-4 py-2 rounded-xl bg-red-700 text-white text-xs font-black">Suspend</button>
+        </div>
+      </div>
+      <div class="gr-card rounded-2xl p-4 space-y-2">
+        <h2 class="text-sm font-black">Pending ID Verification</h2>
+        <div id="verifyQueue" class="space-y-2 text-xs"></div>
+      </div>
+    </section>
+
+    <!-- TAB: AUDIT -->
+    <section id="tab-audit" hidden class="px-4 pt-4 space-y-2">
+      <div class="gr-card rounded-2xl p-4 space-y-2">
+        <h2 class="text-sm font-black">Admin Audit Trail</h2>
+        <div id="auditList" class="space-y-1.5 text-[11px] font-mono"></div>
+      </div>
+    </section>
+  </div>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = n => Number(n || 0).toLocaleString('en-UG');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+let toastTimer = null;
+function toast(msg) {
+  const el = $('toast'); el.textContent = msg; el.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 2800);
+}
+function creds() {
+  return {
+    key: sessionStorage.getItem('gr_admin_key') || '',
+    phrase: sessionStorage.getItem('gr_admin_phrase') || '',
+  };
+}
+async function adm(path, body) {
+  const c = creds();
+  const headers = { 'x-admin-key': c.key };
+  if (c.phrase) headers['x-admin-phrase'] = c.phrase;
+  if (body !== undefined) headers['content-type'] = 'application/json';
+  const r = await fetch(path, { method: body !== undefined ? 'POST' : 'GET', headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+  return d;
+}
+
+$('btnLogin').onclick = async () => {
+  const k = $('inKey').value.trim(), p = $('inPhrase').value.trim();
+  $('loginErr').hidden = true;
+  if (!k) { $('loginErr').textContent = 'Enter your ADMIN_KEY'; $('loginErr').hidden = false; return; }
+  sessionStorage.setItem('gr_admin_key', k);
+  sessionStorage.setItem('gr_admin_phrase', p);
+  try {
+    await adm('/admin/gr');
+    $('loginView').hidden = true;
+    $('dashView').hidden = false;
+    loadAll();
+  } catch (e) {
+    sessionStorage.removeItem('gr_admin_key');
+    sessionStorage.removeItem('gr_admin_phrase');
+    $('loginErr').textContent = e.message || 'Access denied';
+    $('loginErr').hidden = false;
+  }
+};
+$('inKey').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnLogin').click(); });
+
+function logout() {
+  sessionStorage.removeItem('gr_admin_key');
+  sessionStorage.removeItem('gr_admin_phrase');
+  $('dashView').hidden = true;
+  $('loginView').hidden = false;
+  $('inKey').value = '';
+}
+
+document.querySelectorAll('.tab').forEach(btn => {
+  btn.onclick = () => {
+    const t = btn.dataset.tab;
+    document.querySelectorAll('.tab').forEach(b => {
+      const on = b === btn;
+      b.className = 'tab py-2 rounded-xl ' + (on ? 'gr-play' : 'text-emerald-200/70');
+    });
+    ['games', 'cashier', 'players', 'audit'].forEach(x => $('tab-' + x).hidden = x !== t);
+  };
+});
+
+async function loadAll() {
+  await Promise.all([loadGames(), loadCashier(), loadPlayers(), loadAudit()]).catch(e => toast(e.message));
+}
+
+async function loadGames() {
+  const d = await adm('/admin/games');
+  $('gamesList').innerHTML = (d.games || []).map(g => {
+    const on = !!g.enabled;
+    return `<div class="gr-card rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5">
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center gap-2">
+          <span class="text-sm font-black capitalize">${esc(g.game)}</span>
+          <span class="px-2 py-0.5 rounded-full text-[9px] font-black ${on ? 'bg-emerald-500/20 text-emerald-300' : 'bg-red-500/20 text-red-300'}">${on ? 'OPEN' : 'CLOSED'}</span>
+          <span class="text-[10px] text-emerald-200/50">${esc(g.group)}</span>
+        </div>
+        <input id="gn-${esc(g.game)}" value="${esc(g.note || '')}" placeholder="Optional note (e.g. Maintenance)" class="mt-2 w-full px-2.5 py-1.5 rounded-lg bg-[#041009] border border-emerald-900 text-[11px]" />
+      </div>
+      <button onclick="toggleGame('${esc(g.game)}', ${!on})" class="px-4 py-2.5 rounded-xl text-xs font-black shrink-0 ${on ? 'bg-red-700/90 text-white' : 'gr-green'}">
+        ${on ? 'Close Game' : 'Open Game'}
+      </button>
+    </div>`;
+  }).join('');
+}
+
+async function toggleGame(game, enabled) {
+  try {
+    const note = ($('gn-' + game)?.value || '').trim();
+    await adm('/admin/games/toggle', { game, enabled, note });
+    toast(`${game} is now ${enabled ? 'OPEN' : 'CLOSED'}`);
+    loadGames();
+  } catch (e) { toast(e.message); }
+}
+
+async function loadCashier() {
+  const d = await adm('/admin/gr');
+  const tr = d.treasury || {};
+  $('treasuryBox').innerHTML = `
+    <div class="flex justify-between"><span class="text-emerald-200/70">Treasury wallet</span><b class="text-grgold truncate max-w-[200px]">${esc(tr.address || 'Not set')}</b></div>
+    <div class="flex justify-between"><span class="text-emerald-200/70">Tax owed to treasury</span><b>${fmt(tr.sweepOwedUgx)} UGX (${tr.taxEvents || 0} events)</b></div>`;
+  $('depQueue').innerHTML = (d.deposits || []).length
+    ? d.deposits.map(x => `<div class="rounded-xl bg-[#041009] border border-emerald-900 p-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="font-black">#${x.id} · User #${x.user} · ${fmt(x.ugx)} UGX (${x.usd} ${esc(x.asset)})</div>
+          <div class="text-[10px] text-emerald-200/60">Status: ${esc(x.status)} ${x.tx ? '· tx ' + esc(x.tx.slice(0, 14)) + '…' : ''}</div>
+        </div>
+        ${x.status === 'review' ? `<div class="flex gap-1.5">
+          <button onclick="resolveDep(${x.id},true)" class="px-3 py-1.5 rounded-lg gr-green text-[11px] font-black">Approve</button>
+          <button onclick="resolveDep(${x.id},false)" class="px-3 py-1.5 rounded-lg bg-red-700 text-white text-[11px] font-black">Reject</button>
+        </div>` : ''}
+      </div>`).join('')
+    : '<p class="text-emerald-200/50">No pending deposits.</p>';
+  $('wdQueue').innerHTML = (d.withdrawals || []).length
+    ? d.withdrawals.map(w => `<div class="rounded-xl bg-[#041009] border border-emerald-900 p-3 space-y-2">
+        <div>
+          <div class="font-black">#${w.id} · User #${w.user} · ${fmt(w.ugx)} UGX (tax ${fmt(w.tax)}) · ${esc(w.asset)}</div>
+          <div class="text-[10px] text-emerald-200/60 break-all">To: ${esc(w.dest)} ${w.note ? '· ' + esc(w.note) : ''}</div>
+        </div>
+        <div class="flex gap-1.5 flex-wrap">
+          <input id="wtx-${w.id}" placeholder="Broadcast tx hash" class="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg bg-[#08150d] border border-emerald-800 text-[11px]" />
+          <button onclick="resolveWd(${w.id},true)" class="px-3 py-1.5 rounded-lg gr-green text-[11px] font-black">Mark Paid</button>
+          <button onclick="resolveWd(${w.id},false)" class="px-3 py-1.5 rounded-lg bg-red-700 text-white text-[11px] font-black">Reject & Refund</button>
+        </div>
+      </div>`).join('')
+    : '<p class="text-emerald-200/50">No pending withdrawals.</p>';
+}
+
+async function resolveDep(id, approve) {
+  try { await adm('/admin/gr/deposit', { id, approve }); toast(approve ? 'Deposit approved' : 'Deposit rejected'); loadCashier(); }
+  catch (e) { toast(e.message); }
+}
+async function resolveWd(id, approve) {
+  try {
+    const tx = ($('wtx-' + id)?.value || '').trim();
+    await adm('/admin/gr/withdraw', { id, approve, tx });
+    toast(approve ? 'Withdrawal marked paid' : 'Withdrawal refunded');
+    loadCashier();
+  } catch (e) { toast(e.message); }
+}
+
+async function loadPlayers() {
+  const d = await adm('/admin/queue');
+  $('verifyQueue').innerHTML = (d.users || []).length
+    ? d.users.map(u => `<div class="rounded-xl bg-[#041009] border border-emerald-900 px-3 py-2 flex items-center justify-between gap-2">
+        <span class="font-bold">#${u.id} · ${esc(u.phone)}</span>
+        <button onclick="verifyUser(${u.id})" class="px-3 py-1 rounded-lg gr-green text-[11px] font-black">Verify</button>
+      </div>`).join('')
+    : '<p class="text-emerald-200/50">No unverified players.</p>';
+}
+async function verifyUser(user) {
+  try { await adm('/admin/verify', { user }); toast(`User #${user} verified`); loadPlayers(); }
+  catch (e) { toast(e.message); }
+}
+async function suspendUser() {
+  try {
+    await adm('/admin/suspend', { user: +$('susUser').value, days: +$('susDays').value || 7 });
+    toast('Player suspended');
+  } catch (e) { toast(e.message); }
+}
+
+async function loadAudit() {
+  const rows = await adm('/admin/audit');
+  $('auditList').innerHTML = (rows || []).slice(0, 80).map(r =>
+    `<div class="rounded-lg bg-[#041009] border border-emerald-900/70 px-2.5 py-1.5 break-all"><span class="text-grgold">${esc(r.action)}</span> · <span class="text-emerald-200/60">${esc(r.at)}</span> · ${esc(r.detail)}</div>`
+  ).join('') || '<p class="text-emerald-200/50">No admin actions yet.</p>';
+}
+
+if (creds().key) {
+  adm('/admin/gr').then(() => { $('loginView').hidden = true; $('dashView').hidden = false; loadAll(); }).catch(() => {});
+}
+</script>
+</body>
+</html>

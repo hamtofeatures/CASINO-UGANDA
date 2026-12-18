@@ -97,7 +97,23 @@ function bindGame(id) {
   if (id === 'lotto') {
     const sel = new Set();
     let playing = false;
-    const lock = on => { $('lottoGo').disabled = on; document.querySelectorAll('.lnb').forEach(b => b.disabled = on); };
+    const lock = on => {
+      $('lottoGo').disabled = on; $('lottoGo').classList.toggle('btn-busy', on);
+      if ($('lottoQuick')) $('lottoQuick').disabled = on;
+      if ($('lottoClear')) $('lottoClear').disabled = on;
+      document.querySelectorAll('.lnb').forEach(b => b.disabled = on);
+    };
+    const paintLotto = () => document.querySelectorAll('.lnb').forEach(b => {
+      const n = +b.dataset.ln;
+      b.className = 'lnb aspect-square rounded-lg text-[11px] font-black ' + (sel.has(n) ? 'gr-play' : 'bg-[#0a1f14] border border-emerald-800');
+    });
+    if ($('lottoQuick')) $('lottoQuick').onclick = () => {
+      if (playing) return;
+      sel.clear();
+      while (sel.size < 5) sel.add(1 + Math.floor(Math.random() * 36));
+      buzz(10); sfx.tap(); paintLotto();
+    };
+    if ($('lottoClear')) $('lottoClear').onclick = () => { if (playing) return; sel.clear(); buzz(6); paintLotto(); };
     document.querySelectorAll('.lnb').forEach(b => b.onclick = () => {
       const n = +b.dataset.ln; buzz(6);
       if (sel.has(n)) { sel.delete(n); b.className = 'lnb aspect-square rounded-lg bg-[#0a1f14] border border-emerald-800 text-[11px] font-black'; }
@@ -123,7 +139,23 @@ function bindGame(id) {
   if (id === 'keno') {
     const sel = new Set();
     let playing = false;
-    const lock = on => { $('kenoGo').disabled = on; document.querySelectorAll('.knb').forEach(b => b.disabled = on); };
+    const lock = on => {
+      $('kenoGo').disabled = on; $('kenoGo').classList.toggle('btn-busy', on);
+      if ($('kenoQuick')) $('kenoQuick').disabled = on;
+      if ($('kenoClear')) $('kenoClear').disabled = on;
+      document.querySelectorAll('.knb').forEach(b => b.disabled = on);
+    };
+    const paintKeno = () => document.querySelectorAll('.knb').forEach(b => {
+      const n = +b.dataset.kn;
+      b.className = 'knb aspect-square rounded-lg text-[10px] font-black ' + (sel.has(n) ? 'gr-play' : 'bg-[#0a1f14] border border-emerald-800');
+    });
+    if ($('kenoQuick')) $('kenoQuick').onclick = () => {
+      if (playing) return;
+      sel.clear();
+      while (sel.size < 5) sel.add(1 + Math.floor(Math.random() * 40));
+      buzz(10); sfx.tap(); paintKeno();
+    };
+    if ($('kenoClear')) $('kenoClear').onclick = () => { if (playing) return; sel.clear(); buzz(6); paintKeno(); };
     document.querySelectorAll('.knb').forEach(b => b.onclick = () => {
       const n = +b.dataset.kn; buzz(6);
       if (sel.has(n)) { sel.delete(n); b.className = 'knb aspect-square rounded-lg bg-[#0a1f14] border border-emerald-800 text-[10px] font-black'; }
@@ -147,12 +179,24 @@ function bindGame(id) {
     };
   }
   if (id === 'numbers') {
+    let busy = false;
+    const btns = [...document.querySelectorAll('[data-nd],[data-nm]')];
     const play = async body => {
+      if (busy) return;
       const s = stakeVal(); if (!s) return;
-      const d = await gsPlay('/play/numbers', { stake: s, ...body });
-      if (!d) return;
-      $('nFace').textContent = d.drawn;
-      gsMsg(d.won, d.won ? `You won ${fmt(d.payout)} UGX!` : 'No luck this time');
+      busy = true;
+      btns.forEach(b => { b.disabled = true; b.classList.add('btn-busy'); });
+      try {
+        const d = await gsPlay('/play/numbers', { stake: s, ...body });
+        if (!d) return;
+        const face = $('nFace');
+        face.textContent = d.drawn;
+        face.classList.remove('pop-in'); void face.offsetWidth; face.classList.add('pop-in');
+        gsMsg(d.won, d.won ? `You won ${fmt(d.payout)} UGX!` : 'No luck this time');
+      } finally {
+        busy = false;
+        btns.forEach(b => { b.disabled = false; b.classList.remove('btn-busy'); });
+      }
     };
     document.querySelectorAll('[data-nd]').forEach(b => b.onclick = () => play({ mode: 'digit', pick: +b.dataset.nd }));
     document.querySelectorAll('[data-nm]').forEach(b => b.onclick = () => play({ mode: 'oddEven', pick: b.dataset.nm }));
@@ -163,7 +207,7 @@ function bindGame(id) {
     const paint = () => {
       $('pCards').innerHTML = cards.map((c, i) => {
         const red = c.includes('♥') || c.includes('♦');
-        return `<button data-hi="${i}" class="card-face ${red ? 'card-red' : ''} w-14 h-20 text-xl font-black flex items-center justify-center ${holds.has(i) ? 'ring-4 ring-grgold' : ''}">${c}</button>`;
+        return `<button data-hi="${i}" class="relative card-face ${red ? 'card-red' : ''} w-14 h-20 text-xl font-black flex items-center justify-center transition-transform ${holds.has(i) ? 'ring-4 ring-grgold card-lift' : ''}">${c}${holds.has(i) ? '<span class="absolute -top-2.5 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-grgold text-[#1a1203] text-[8px] font-black tracking-wider">HELD</span>' : ''}</button>`;
       }).join('');
       $('pCards').querySelectorAll('[data-hi]').forEach(b => b.onclick = () => {
         if (drawn) return;
