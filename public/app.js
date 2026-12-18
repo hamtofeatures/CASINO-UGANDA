@@ -143,10 +143,10 @@ $('gameSearch').addEventListener('input', renderTiles);
 document.querySelectorAll('.cat-chip').forEach(ch => ch.addEventListener('click', () => pickCat(ch.dataset.cat)));
 
 /* ============================ NAV — hash router (Hub → Full-Screen) ============================ */
-const SCREENS = ['home', 'games', 'wallet', 'leagues', 'rewards', 'settings'];
+const SCREENS = ['home', 'games', 'wallet', 'leagues', 'rewards', 'settings', 'profile'];
 const SUB_TITLES = {
   games: { casino: 'Casino Games', ugandan: 'Ugandan Games', skill: '3D Skill Tables', fav: 'Favourites', all: 'All Games' },
-  wallet: 'Wallet', leagues: 'Weekly Leagues', rewards: 'Rewards & VIP', settings: 'Settings & Support',
+  wallet: 'Wallet', leagues: 'Weekly Leagues', rewards: 'Rewards & VIP', settings: 'Settings & Support', profile: 'Profile',
 };
 function openView(route, push = true) {
   const [name, param] = String(route).split('/');
@@ -162,6 +162,7 @@ function openView(route, push = true) {
   if (view === 'wallet') { refreshHistory(); paintGr(); }
   if (view === 'leagues') refreshLeagues();
   if (view === 'rewards') paintRewardsAndVip();
+  if (view === 'profile') paintProfile();
   if (view === 'settings' && !$('faq').children.length) renderFaq();
   if (view === 'home') initHero3D(); else stopHero3D();
   window.scrollTo({ top: 0 });
@@ -279,8 +280,83 @@ $('setHaptic').onchange = e => { hapticOn = e.target.checked; lset('gr_haptic', 
 $('setLang').onchange = e => { lang = e.target.value; lset('gr_lang', lang); applyLang(); renderTiles(); };
 $('btnMenu').onclick = () => { buzz(); $('drawer').hidden = false; tickSession(); };
 $('btnBell').onclick = async () => { buzz(); $('bellPanel').hidden = false; await refreshBell(); };
-$('btnProfile').onclick = () => { buzz(); $('drawer').hidden = false; };
+$('btnProfile').onclick = () => { buzz(); go('profile'); };
 $('btnWalletGo').onclick = $('btnWalletPlus').onclick = () => go('wallet');
+
+/* ============================ PROFILE ============================ */
+let breakOn = lget('gr_break') !== '0';
+const PF_TIERS = { 1: 'Bronze', 2: 'Silver', 3: 'Gold', 4: 'Diamond' };
+async function paintProfile() {
+  if (!token) return;
+  try {
+    const p = await api('/profile');
+    $('pfAvatar').textContent = String(p.id).slice(-2);
+    $('pfName').textContent = p.name;
+    $('pfMeta').textContent = `#${p.id} · Joined ${p.joined ? new Date(p.joined.replace(' ', 'T')).toLocaleDateString() : '—'}`;
+    const vb = $('pfVerified');
+    vb.textContent = p.verified ? 'Verified ✓' : 'Unverified';
+    vb.className = `px-2 py-0.5 rounded-full text-[9px] font-black shrink-0 ${p.verified ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`;
+    $('pfTier').textContent = `${PF_TIERS[p.tier] || 'Bronze'} tier`;
+    $('pfRounds').textContent = fmt(p.rounds);
+    $('pfWinRate').textContent = p.rounds ? Math.round(p.wins / p.rounds * 100) + '%' : '—';
+    $('pfBiggest').textContent = fmt(p.biggest);
+    const k = $('pfKyc');
+    k.textContent = p.verified ? 'Verified ✓' : 'Unverified';
+    k.className = `px-2 py-0.5 rounded-full text-[9px] font-black ${p.verified ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`;
+    $('pfKycNote').textContent = p.verified
+      ? 'Your identity is verified — withdrawals of any amount and all live games are unlocked.'
+      : 'Verification unlocks withdrawals of UGX 100,000 or more and live solo games & leagues. Demo play stays open meanwhile.';
+    $('pfKycBtn').classList.toggle('hidden', p.verified);
+    $('pfLimit').textContent = `${fmt(p.dailyLimit)} / day`;
+    $('pfExcl').textContent = p.excludedUntil > Date.now() ? `Until ${new Date(p.excludedUntil).toLocaleDateString()} ›` : 'Not active ›';
+    $('pfSess').textContent = `${p.sessions} active session${p.sessions === 1 ? '' : 's'}`;
+    $('pfBreak').checked = breakOn;
+    $('pfSound').checked = soundOn; $('pfHaptic').checked = hapticOn;
+    paintProfileSession();
+    api('/leagues').then(d => {
+      const m = d.mine;
+      if (!m) { $('pfLeague').textContent = '🏆 No active league — tap to view leagues'; return; }
+      const rank = d.standings.findIndex(r => r.user === me?.id) + 1;
+      $('pfLeague').textContent = `🏆 ${PF_TIERS[m.tier] || ''} league — rank ${rank || '—'} of ${d.standings.length} · ${m.score} pts`;
+    }).catch(() => {});
+  } catch (e) { showToast(e.message); }
+}
+function paintProfileSession() {
+  const el = $('pfSession'); if (!el) return;
+  const mins = Math.floor((Date.now() - sessionStart) / 60000);
+  el.textContent = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
+}
+$('pfLeague').onclick = () => go('leagues');
+$('pfLimit').onclick = () => go('wallet');
+$('pfExcl').onclick = () => go('settings');
+$('pfEditName').onclick = () => { $('pfNameInput').value = me?.name || ''; $('pfNameEdit').hidden = false; };
+$('pfNameCancel').onclick = () => { $('pfNameEdit').hidden = true; };
+$('pfNameSave').onclick = async () => {
+  try {
+    await api('/profile/name', { name: $('pfNameInput').value });
+    showToast('Name updated');
+    $('pfNameEdit').hidden = true;
+    await loadMe(); paintProfile();
+  } catch (e) { showToast(e.message); }
+};
+$('pfKycBtn').onclick = () => showToast('ID upload is coming soon — verification will unlock 100k+ withdrawals');
+$('pfPwToggle').onclick = () => { $('pfPwForm').hidden = !$('pfPwForm').hidden; };
+$('pfPwSave').onclick = async () => {
+  try {
+    await api('/profile/password', { currentPassword: $('pfPwCur').value, newPassword: $('pfPwNew').value });
+    showToast('Password changed');
+    $('pfPwCur').value = $('pfPwNew').value = '';
+    $('pfPwForm').hidden = true;
+  } catch (e) { showToast(e.message); }
+};
+$('pfLogoutAll').onclick = async () => {
+  try { await api('/logout/all'); } catch {}
+  signOut(); showToast('Logged out of all devices');
+};
+$('pfLogout').onclick = () => { signOut(); showToast('Logged out'); };
+$('pfBreak').onchange = e => { breakOn = e.target.checked; lset('gr_break', breakOn ? '1' : '0'); };
+$('pfSound').onchange = e => { soundOn = e.target.checked; lset('gr_sound', soundOn ? '1' : '0'); $('setSound').checked = soundOn; if (soundOn) sfx.tap(); };
+$('pfHaptic').onchange = e => { hapticOn = e.target.checked; lset('gr_haptic', hapticOn ? '1' : '0'); $('setHaptic').checked = hapticOn; buzz(20); };
 
 function sheet(kind) {
   buzz();

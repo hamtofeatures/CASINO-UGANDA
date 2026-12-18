@@ -325,6 +325,70 @@
       </div>
     </main>
 
+    <!-- ============ PROFILE ============ -->
+    <main id="view-profile" hidden class="px-4 pt-4 space-y-3 pb-24">
+      <section class="gr-card rounded-2xl p-4">
+        <div class="flex items-center gap-3">
+          <span id="pfAvatar" class="gr-crest w-12 h-12 rounded-2xl flex items-center justify-center text-base font-black">U</span>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <h2 id="pfName" class="text-sm font-black truncate">Player</h2>
+              <span id="pfVerified" class="px-2 py-0.5 rounded-full text-[9px] font-black shrink-0">—</span>
+            </div>
+            <div class="text-[10px] text-emerald-300/70" id="pfMeta">—</div>
+          </div>
+          <button id="pfEditName" class="px-2.5 py-1.5 rounded-lg bg-[#0a1f14] border border-emerald-800 text-[10px] font-black shrink-0">✏️ Edit</button>
+        </div>
+        <div id="pfNameEdit" hidden class="flex gap-2 mt-3">
+          <input id="pfNameInput" maxlength="40" class="flex-1 px-3 py-2 rounded-xl bg-[#0a1f14] border border-emerald-800 text-xs">
+          <button id="pfNameSave" class="px-3 py-2 rounded-xl gr-play text-[10px] font-black">Save</button>
+          <button id="pfNameCancel" class="px-3 py-2 rounded-xl bg-[#0a1f14] border border-emerald-800 text-[10px] font-black">✕</button>
+        </div>
+        <div class="flex flex-wrap gap-2 mt-3">
+          <span id="pfTier" class="px-2 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[10px] font-black">Tier</span>
+          <span id="pfVip" class="px-2 py-1 rounded-full bg-emerald-500/10 border border-emerald-800 text-emerald-200 text-[10px] font-black">VIP 1</span>
+        </div>
+      </section>
+
+      <section class="grid grid-cols-3 gap-2">
+        <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-2.5 text-center"><div id="pfRounds" class="text-sm font-black">0</div><div class="text-[9px] text-emerald-300/60 font-bold uppercase">Rounds</div></div>
+        <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-2.5 text-center"><div id="pfWinRate" class="text-sm font-black">—</div><div class="text-[9px] text-emerald-300/60 font-bold uppercase">Win rate</div></div>
+        <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-2.5 text-center"><div id="pfBiggest" class="text-sm font-black">0</div><div class="text-[9px] text-emerald-300/60 font-bold uppercase">Biggest win</div></div>
+      </section>
+      <button id="pfLeague" class="w-full py-2.5 rounded-xl bg-[#08150d] border border-emerald-900 text-[11px] font-black text-left px-3">🏆 No active league — tap to view leagues</button>
+
+      <section class="gr-card rounded-2xl p-4 space-y-2">
+        <div class="flex justify-between items-center"><h3 class="text-xs font-black">Verification</h3><span id="pfKyc" class="px-2 py-0.5 rounded-full text-[9px] font-black">—</span></div>
+        <p class="text-[10px] text-emerald-200/60" id="pfKycNote"></p>
+        <button id="pfKycBtn" class="w-full py-2.5 rounded-xl gr-play text-[11px] font-black">Submit ID (National ID / Passport)</button>
+      </section>
+
+      <section class="gr-card rounded-2xl p-4 space-y-2.5">
+        <h3 class="text-xs font-black">Safety & responsible play</h3>
+        <div class="flex justify-between items-center text-[11px]"><span class="text-emerald-200/70">Daily deposit limit</span><button id="pfLimit" class="font-black text-grgold">—</button></div>
+        <div class="flex justify-between items-center text-[11px]"><span class="text-emerald-200/70">Session time</span><span id="pfSession" class="font-black">0m</span></div>
+        <label class="flex justify-between items-center text-[11px]"><span class="text-emerald-200/70">Hourly break reminder</span><input id="pfBreak" type="checkbox" checked class="w-4 h-4 accent-lime-500"></label>
+        <div class="flex justify-between items-center text-[11px]"><span class="text-emerald-200/70">Cool-off / self-exclusion</span><button id="pfExcl" class="font-black text-grgold">Not active ›</button></div>
+      </section>
+
+      <section class="gr-card rounded-2xl p-4 space-y-2.5">
+        <h3 class="text-xs font-black">Security & account</h3>
+        <button id="pfPwToggle" class="w-full py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 text-[11px] font-black">Change password</button>
+        <div id="pfPwForm" hidden class="space-y-2">
+          <input id="pfPwCur" type="password" placeholder="Current password" class="w-full px-3 py-2 rounded-xl bg-[#0a1f14] border border-emerald-800 text-xs">
+          <input id="pfPwNew" type="password" placeholder="New password (8+ characters)" class="w-full px-3 py-2 rounded-xl bg-[#0a1f14] border border-emerald-800 text-xs">
+          <button id="pfPwSave" class="w-full py-2.5 rounded-xl gr-play text-[11px] font-black">Save password</button>
+        </div>
+        <div class="flex justify-between items-center text-[11px]"><span class="text-emerald-200/70" id="pfSess">1 active session</span><button id="pfLogoutAll" class="font-black text-grgold">Log out all devices</button></div>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="flex justify-between items-center rounded-xl bg-[#0a1f14] border border-emerald-800 px-3 py-2 text-[10px] font-bold"><span>Sound</span><input id="pfSound" type="checkbox" checked class="w-4 h-4 accent-lime-500"></label>
+          <label class="flex justify-between items-center rounded-xl bg-[#0a1f14] border border-emerald-800 px-3 py-2 text-[10px] font-bold"><span>Haptics</span><input id="pfHaptic" type="checkbox" checked class="w-4 h-4 accent-lime-500"></label>
+        </div>
+        <div class="flex justify-between items-center text-[11px]"><span class="text-emerald-200/70">Language</span><button onclick="go('settings')" class="font-black text-grgold">English / Luganda ›</button></div>
+        <button id="pfLogout" class="w-full py-2.5 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-[11px] font-black">Log out</button>
+      </section>
+    </main>
+
     <!-- ============ SETTINGS ============ -->
     <main id="view-settings" hidden class="px-4 pt-4 space-y-4">
       <div class="gr-card rounded-2xl p-4 flex items-center gap-3">
