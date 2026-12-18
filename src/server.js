@@ -16,6 +16,10 @@ const DATA = process.env.DATA_DIR || 'data';
 // (RENDER_EXTERNAL_URL is injected into every Render service); otherwise an
 // AGRO_ADMIN_IPS allowlist can never match behind the proxy.
 const TRUST_PROXY = /^(1|true|yes)$/i.test(process.env.TRUST_PROXY || '') || !!process.env.RENDER_EXTERNAL_URL;
+// cf-connecting-ip is only trusted behind Cloudflare itself, and only when the
+// operator says so: on a direct Render URL any client can forge that header to
+// dodge per-IP throttling and the admin IP allowlist.
+const BEHIND_CLOUDFLARE = /^(1|true|yes)$/i.test(process.env.BEHIND_CLOUDFLARE || '');
 const ADMIN_IPS = String(process.env.AGRO_ADMIN_IPS || '').split(',').map(s => s.trim()).filter(Boolean);
 const ADMIN_PHRASE = String(process.env.AGRO_ADMIN_PHRASE || '');
 if (ADMIN_IPS.length && !TRUST_PROXY && !process.env.RENDER_EXTERNAL_URL) console.warn('[admin] AGRO_ADMIN_IPS is set but TRUST_PROXY is off — behind a proxy every request shares the proxy IP and will be rejected. Set TRUST_PROXY=1.');
@@ -24,6 +28,9 @@ const BACKUP_KEY = String(process.env.AGRO_BACKUP_KEY || '');
 require('node:fs').mkdirSync(DATA, { recursive: true });
 // Separate files so demo credits can never turn into real money.
 const db = new DatabaseSync(`${DATA}/${LIVE ? 'arena-live.db' : 'arena-demo.db'}`);
+db.exec('PRAGMA journal_mode=WAL;');
+db.exec('PRAGMA busy_timeout=5000;');
+if (LIVE && !BACKUP_KEY) console.warn('[backup] AGRO_BACKUP_KEY is not set — database backups (password hashes, sessions, payments) are written UNENCRYPTED. Set AGRO_BACKUP_KEY before going live.');
 const fs = require('node:fs');
 const pages = { '/': 'index.html', '/practice.html': 'practice.html', '/showcase.html': 'showcase.html', '/admin.html': 'admin.html', '/admin': 'admin.html' };
 const JS = { '/app.js': 'app.js', '/game-bindings.js': 'game-bindings.js', '/qr.js': 'qr.js' };
@@ -246,9 +253,16 @@ async function changePassword(u, b) { // hashing awaits before the tx, like regi
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = await hashPw(pw, salt);
   db.exec('BEGIN IMMEDIATE');
-  try { run('UPDATE users SET salt=?, hash=? WHERE id=?', salt, hash, u.id); db.exec('COMMIT'); }
+  try {
+    // Revoking every session in the same transaction kicks out any stolen token.
+    // The requester is logged back in below with a fresh session token.
+    run('DELETE FROM sessions WHERE user=?', u.id);
+    const out = login(u.id);
+    run('UPDATE users SET salt=?, hash=? WHERE id=?', salt, hash, u.id);
+    db.exec('COMMIT');
+    return out;
+  }
   catch (e) { db.exec('ROLLBACK'); throw e; }
-  return { ok: true };
 }
 
 const open = {
@@ -378,6 +392,11 @@ const player = {
   },
   'POST /match/find': (b, u) => {
     canPlay(u.id);
+    // Signup-bonus laundering guard: in real-money mode a paid PvP match can
+    // only be entered by an account that has funded itself at least once.
+    // Otherwise colluding fresh accounts could shuttle bonus credits into one
+    // balance and unlock withdrawal with a single minimum deposit.
+    if (LIVE) need(get("SELECT 1 FROM ledger WHERE user=? AND type='deposit' AND amount>0 LIMIT 1", u.id), 'Make your first deposit before entering paid matches');
     const game = String(b.game || '').toLowerCase();
     need(GAMES.includes(game), 'Unknown game');
     needGameOpen(game);
@@ -566,7 +585,8 @@ const server = http.createServer((req, res) => {
   // dodge per-IP throttling. Set TRUST_PROXY=1 behind Caddy/Render.
   const fwd = String(req.headers['x-forwarded-for'] || '');
   const ip = LIVE && TRUST_PROXY
-    ? (req.headers['cf-connecting-ip'] || (fwd ? fwd.split(',')[0].trim() : '') || req.socket.remoteAddress)
+    ? (BEHIND_CLOUDFLARE ? (req.headers['cf-connecting-ip'] || (fwd ? fwd.split(',')[0].trim() : '') || req.socket.remoteAddress)
+      : (fwd ? fwd.split(',')[0].trim() : '') || req.socket.remoteAddress)
     : (req.socket.remoteAddress || 'unknown');
   if (req.method === 'GET' && (pages[path] || JS[path] || PWA[path])) {
     const [file, type] = PWA[path] || [pages[path] || JS[path], pages[path] ? 'text/html; charset=utf-8' : 'text/javascript; charset=utf-8'];
@@ -626,11 +646,15 @@ const server = http.createServer((req, res) => {
       let handler = open[route], user;
       if (!handler && admin[route]) {
         throttle(`admin:${ip}`, 100);
-        if (ADMIN_IPS.length && !ADMIN_IPS.includes(ip)) console.warn('[admin] rejected', route, '— IP', ip, 'is not in AGRO_ADMIN_IPS');
+        // Failed attempts get their own tight budget: 8 guesses per IP per 15
+        // minutes, so key brute-force is impractical without locking out the
+        // operator's normal (successful) admin traffic.
+        const deny = why => { throttle(`adminfail:${ip}`, 8); console.warn('[admin] rejected', route, '—', why, 'ip', ip); };
+        if (ADMIN_IPS.length && !ADMIN_IPS.includes(ip)) deny('IP is not in AGRO_ADMIN_IPS');
         need(!ADMIN_IPS.length || ADMIN_IPS.includes(ip), 'Forbidden', 403);
-        if (!same(req.headers['x-admin-key'] || '', ADMIN_KEY)) console.warn('[admin] rejected', route, '— x-admin-key did not match ADMIN_KEY');
+        if (!same(req.headers['x-admin-key'] || '', ADMIN_KEY)) deny('x-admin-key did not match ADMIN_KEY');
         need(same(req.headers['x-admin-key'] || '', ADMIN_KEY), 'Forbidden', 403);
-        if (ADMIN_PHRASE && !same(req.headers['x-admin-phrase'] || '', ADMIN_PHRASE)) console.warn('[admin] rejected', route, '— x-admin-phrase did not match AGRO_ADMIN_PHRASE');
+        if (ADMIN_PHRASE && !same(req.headers['x-admin-phrase'] || '', ADMIN_PHRASE)) deny('x-admin-phrase did not match AGRO_ADMIN_PHRASE');
         need(!ADMIN_PHRASE || same(req.headers['x-admin-phrase'] || '', ADMIN_PHRASE), 'Forbidden', 403);
         handler = admin[route];
       } else if (!handler) {

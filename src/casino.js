@@ -195,7 +195,9 @@ module.exports = ({ db, post, need, money, balance, canPlay }) => {
         else outcome = 'dealer_blackjack';
       }
       const id = round(u, 'blackjack', stake, { ...state, outcome }, status);
-      return { id, cards: cards.map(cardName), dealerUp: cardName(dealer[0]), outcome, payout, ...win(u, 'blackjack', payout) };
+      // When the round ended immediately (natural/push/dealer blackjack) the
+      // dealer's full hand is revealed — not just the up-card.
+      return { id, cards: cards.map(cardName), dealerUp: cardName(dealer[0]), ...(outcome ? { dealer: dealer.map(cardName) } : {}), outcome, payout, ...win(u, 'blackjack', payout) };
     },
     'POST /play/blackjack/action': (b, u) => { // hit | stand | double
       const r = load(u, b.id, 'blackjack');
