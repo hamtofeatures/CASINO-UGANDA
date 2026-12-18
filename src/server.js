@@ -25,11 +25,11 @@ function throttle(key, max) {
   need(t.n <= max, 'Too many attempts. Wait 15 minutes.', 429);
   return t.n;
 }
-// Accepts 0712345678, 256712345678, +256 712 345 678 — normalizes to +256712345678.
-const normPhone = v => {
-  const d = String(v || '').replace(/\D/g, '');
-  return d.startsWith('256') ? `+${d}` : `+256${d.replace(/^0+/, '')}`;
-};
+// Accounts are name-based now: stored (trimmed, lowercased) in the legacy
+// users.phone column so old SQLite databases keep working without a migration.
+const cleanName = v => String(v || '').replace(/[^\w .\-]/g, '').trim().replace(/\s+/g, ' ');
+const normName = v => cleanName(v).toLowerCase();
+const validName = n => n.length >= 2 && n.length <= 40;
 setInterval(() => { // evict expired throttle entries so the map cannot grow forever
   const now = Date.now();
   for (const [k, t] of tries) if (now - t.at > 900000) tries.delete(k);
@@ -39,14 +39,6 @@ const same = (a, b) => crypto.timingSafeEqual(Buffer.from(sha(a)), Buffer.from(s
 const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
 const pwOk = (pw, salt, hash) => { // timing-safe hash comparison for stored passwords
   try { return crypto.timingSafeEqual(Buffer.from(hashPw(pw, salt)), Buffer.from(hash)); } catch { return false; }
-};
-const age = dob => { // strict ISO calendar date, 18+
-  need(typeof dob === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dob), 'Date of birth must be YYYY-MM-DD');
-  const d = new Date(`${dob}T00:00:00Z`);
-  need(!Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === dob, 'Invalid date of birth');
-  const n = new Date();
-  n.setFullYear(n.getFullYear() - 18);
-  return d <= n;
 };
 db.exec(`
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, phone TEXT UNIQUE, salt TEXT, hash TEXT, dob TEXT, verified INT DEFAULT 0, token TEXT);
@@ -93,25 +85,24 @@ function settle(m, winner) { // winner: user id, or 0 to refund both
 const pay = require('./payments/deposits')({ db, post });
 const open = {
   'POST /register': b => {
-    b.phone = normPhone(b.phone);
-    need(/^\+256\d{9}$/.test(b.phone), 'Phone must look like +256XXXXXXXXX');
+    const name = normName(b.name || b.phone);
+    need(validName(name), 'Name must be 2 to 40 characters (letters, numbers, spaces, _ . -)');
     need(typeof b.password === 'string' && b.password.length >= 8 && b.password.length <= 128, 'Password needs 8 to 128 characters');
-    need(age(b.dob), 'You must be 18 or older');
-    need(!get('SELECT 1 FROM users WHERE phone=?', b.phone), 'Phone already registered');
+    need(!get('SELECT 1 FROM users WHERE LOWER(phone)=?', name), 'Name already registered');
     const salt = crypto.randomBytes(16).toString('hex');
-    const id = run('INSERT INTO users(phone,salt,hash,dob) VALUES(?,?,?,?)', b.phone, salt, hashPw(b.password, salt), b.dob).lastInsertRowid;
+    const id = run('INSERT INTO users(phone,salt,hash,dob) VALUES(?,?,?,?)', name, salt, hashPw(b.password, salt), null).lastInsertRowid;
     if (!LIVE) { post(id, 50000, 'demo_credit', `welcome:${id}`); run('UPDATE users SET verified=1 WHERE id=?', id); }
     return login(id);
   },
   'GET /config': () => ({ assets: LIVE && pay.enabled ? pay.assets : [], live: LIVE, licence: LIVE ? LICENCE : null, rate: LIVE && pay.enabled ? Math.round(pay.rate * 10) / 10 : null }),
   'POST /login': (b, _u, ip) => {
-    b.phone = normPhone(b.phone);
-    // 10 bad attempts per phone per visitor IP (one attacker cannot lock a victim
-    // out from their own device), plus a 30-per-phone hard cap against brute force.
-    throttle(`login:${b.phone}:${ip}`, 10);
-    throttle(`login:${b.phone}`, 30);
-    const u = get('SELECT * FROM users WHERE phone=?', String(b.phone));
-    need(u && pwOk(String(b.password), u.salt, u.hash), 'Wrong phone or password', 401);
+    const name = normName(b.name || b.phone);
+    // 10 bad attempts per account per visitor IP (one attacker cannot lock a victim
+    // out from their own device), plus a 30-per-account hard cap against brute force.
+    throttle(`login:${name}:${ip}`, 10);
+    throttle(`login:${name}`, 30);
+    const u = get('SELECT * FROM users WHERE LOWER(phone)=?', name);
+    need(u && pwOk(String(b.password), u.salt, u.hash), 'Wrong name or password', 401);
     return login(u.id);
   },
 };
@@ -124,7 +115,7 @@ const player = {
     run('INSERT INTO limits(user,daily) VALUES(?,?) ON CONFLICT(user) DO UPDATE SET daily=excluded.daily', u.id, b.daily);
     return { status: 'limit saved' };
   },
-  'GET /me': (b, u) => ({ id: u.id, phone: u.phone, verified: !!u.verified, balance: balance(u.id),
+  'GET /me': (b, u) => ({ id: u.id, name: u.phone, phone: u.phone, verified: !!u.verified, balance: balance(u.id),
     ledger: all('SELECT amount,type,at FROM ledger WHERE user=? ORDER BY id DESC LIMIT 50', u.id) }),
   // Deposit: the player submits a transaction reference; money is credited only after verification.
   'POST /dice': (b, u) => { // demo only: real wagering needs a certified RNG
