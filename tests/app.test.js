@@ -258,3 +258,39 @@ test('greenroom payments: deposits credit once, underpayment reviews, withdrawal
   const retry = await gr.claimDeposit(1, dep7.id, '0x' + '8'.repeat(64));
   assert.equal(retry.status, 'credited');
 });
+
+test('greenroom: admin network switches open/close deposits and withdrawals per asset', async t => {
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE ledger(id INTEGER PRIMARY KEY, user INT, amount INT, type TEXT, ref TEXT UNIQUE, at TEXT DEFAULT CURRENT_TIMESTAMP);
+    CREATE TABLE users(id INTEGER PRIMARY KEY, phone TEXT, salt TEXT, hash TEXT, dob TEXT, verified INT DEFAULT 0)`);
+  const need = (ok, m, c) => { if (!ok) throw Object.assign(new Error(m), { code: c }); };
+  const money = n => (Number.isSafeInteger(n) && n >= 1000 && n <= 5_000_000 ? n : need(false, 'bad amount'));
+  const balance = u => db.prepare('SELECT COALESCE(SUM(amount),0) b FROM ledger WHERE user=?').get(u).b;
+  const post = (u, a, ty, r) => db.prepare('INSERT INTO ledger(user,amount,type,ref) VALUES(?,?,?,?)').run(u, a, ty, r);
+  db.prepare("INSERT INTO users(id,phone) VALUES(1,'player 1')").run();
+  post(1, 100000, 'demo_credit', 'welcome');
+  process.env.GR_DEPOSIT_ADDRESS_BEP20 = '0x1111111111111111111111111111111111111111';
+  process.env.UGX_PER_USD = '3700';
+  delete require.cache[require.resolve('../src/payments/greenroom')];
+  const gr = require('../src/payments/greenroom')(
+    { db, post, need, money, balance, canPlay: () => {}, live: true, limits: () => ({ daily: 1000000 }) },
+    async () => ({ ok: true, confirmed: true, amountUsd: 10 }));
+
+  assert.ok(gr.config.flags['USDT-BEP20'].enabled, 'all networks start open');
+  const dep = gr.createDeposit(1, 'USDT-BEP20', 37000); // open by default
+  assert.ok(dep.id);
+
+  gr.setNetwork('USDT-BEP20', false, 'scheduled maintenance');
+  assert.equal(gr.config.flags['USDT-BEP20'].enabled, false);
+  assert.equal(gr.config.flags['USDT-BEP20'].note, 'scheduled maintenance');
+  assert.throws(() => gr.createDeposit(1, 'USDT-BEP20', 37000), /temporarily closed: scheduled maintenance/);
+  assert.throws(() => gr.requestWithdrawal(1, true, { amount: 5000, asset: 'USDT-BEP20', dest: '0x2222222222222222222222222222222222222222' }), /temporarily closed/);
+  assert.throws(() => gr.setNetwork('USDT-FAKE', true), /Unknown network/);
+  assert.equal(gr.adminQueue().networks.find(n => n.asset === 'USDT-BEP20').enabled, 0);
+
+  gr.setNetwork('USDT-BEP20', true, '');
+  const dep2 = gr.createDeposit(1, 'USDT-BEP20', 37000); // open again after re-enable
+  assert.ok(dep2.id);
+  assert.notEqual(dep2.id, dep.id);
+});

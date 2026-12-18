@@ -431,18 +431,24 @@ function paintCashierState() {
     }
   }
 }
+const grClosed = a => !!(grCfg && grCfg.flags && grCfg.flags[a] && grCfg.flags[a].enabled === false);
 async function loadGr() {
   try { grCfg = await api('/gr/config'); } catch { return; }
   paintCashierState();
   if (!grCfg.enabled) return;
-  const chips = grCfg.assets.map((a, i) => `<button data-ga="${a}" onclick="pickAsset('${a}')" class="gra px-2 py-2.5 rounded-xl border text-[11px] font-black ${i === 0 ? 'border-grgold bg-amber-500/15 text-grgold' : 'border-emerald-900 bg-[#08150d] text-emerald-200/80'}">${ASSET_TICKERS[a] || a}</button>`).join('')
+  const open = grCfg.assets.filter(a => !grClosed(a));
+  const chips = grCfg.assets.map(a => {
+    const closed = grClosed(a);
+    const note = closed && grCfg.flags[a].note ? ` title="${grCfg.flags[a].note.replace(/"/g, '&quot;')}"` : '';
+    return `<button data-ga="${a}"${closed ? '' : ` onclick="pickAsset('${a}')"`}${note} class="gra px-2 py-2.5 rounded-xl border text-[11px] font-black ${closed ? 'border-red-900/60 bg-red-950/30 text-red-300/50' : 'border-emerald-900 bg-[#08150d] text-emerald-200/80'}">${ASSET_TICKERS[a] || a}</button>`;
+  }).join('')
     + ['BTC', 'ETH', 'BNB'].map(t => `<div class="px-2 py-2.5 rounded-xl border border-emerald-900/60 bg-[#08150d]/60 text-[11px] font-black text-emerald-200/30 text-center">${t} · soon</div>`).join('');
   $('grAssets').innerHTML = chips;
-  $('grNet').innerHTML = grCfg.assets.map(a => `<option value="${a}">${ASSET_NAMES[a] || a}</option>`).join('');
-  $('wdAsset').innerHTML = grCfg.assets.map(a => `<option value="${a}">${ASSET_TICKERS[a] || a}</option>`).join('');
+  $('grNet').innerHTML = open.map(a => `<option value="${a}">${ASSET_NAMES[a] || a}</option>`).join('');
+  $('wdAsset').innerHTML = open.map(a => `<option value="${a}">${ASSET_TICKERS[a] || a}</option>`).join('');
   $('grMin').textContent = `${grCfg.minDepositUsd} USDT`;
-  $('grConf').textContent = `${GR_CONFIRMATIONS[grCfg.assets[0]] || 15} blocks`;
-  grPick = grCfg.assets[0];
+  $('grConf').textContent = `${GR_CONFIRMATIONS[open[0] || grCfg.assets[0]] || 15} blocks`;
+  grPick = open[0] || null;
   paintGr();
 }
 function pickAsset(a) {
