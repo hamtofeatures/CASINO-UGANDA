@@ -461,7 +461,7 @@ async function refresh() {
     } else {
       $('footMode').textContent = `Real money${cfg.licence ? ' · Licence ' + cfg.licence : ''} · 18+ · Play responsibly`;
     }
-    $('cashier').hidden = !(cfg.live && (cfg.assets || []).length);
+    paintCashierState();
     if (!$('cashier').hidden) loadGr();
   } catch { /* config optional for boot */ }
   if (token) {
