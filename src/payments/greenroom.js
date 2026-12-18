@@ -61,14 +61,15 @@ module.exports = ({ db, post, need, money, balance, canPlay, live, limits }, ver
 CREATE TABLE IF NOT EXISTS gr_deposits(id INTEGER PRIMARY KEY, user INT, asset TEXT, usd REAL, ugx INT,
   tx TEXT UNIQUE, status TEXT DEFAULT 'waiting', at INT);
 CREATE TABLE IF NOT EXISTS gr_withdrawals(id INTEGER PRIMARY KEY, user INT, ugx INT, asset TEXT, dest TEXT,
-  tax INT DEFAULT 0, taxable INT DEFAULT 0, status TEXT DEFAULT 'review', note TEXT, tx TEXT, at INT)`);
+  tax INT DEFAULT 0, taxable INT DEFAULT 0, status TEXT DEFAULT 'review', note TEXT, tx TEXT, at INT);
+CREATE TABLE IF NOT EXISTS gr_scan(asset TEXT PRIMARY KEY, block INT)`);
 
   const q = s => db.prepare(s);
   const all = (s, ...a) => db.prepare(s).all(...a);
   const fail = (m, code = 400) => need(false, m, code);
 
   const netWinnings = u => Number(q(`SELECT COALESCE(SUM(amount),0) s FROM ledger WHERE user=? AND
-    (type='win' OR type LIKE '%\\_win' ESCAPE '\\' OR type IN ('stake','casino_stake','dice_stake','refund','gr_wrefund'))`).get(u).s);
+    (type='win' OR type LIKE '%\\_win' ESCAPE '\\' OR type IN ('stake','casino_stake','dice_stake','refund','gr_wrefund','league_entry','league_prize'))`).get(u).s);
   const taxedBase = u => Number(q("SELECT COALESCE(SUM(taxable),0) s FROM gr_withdrawals WHERE user=? AND status!='rejected'").get(u).s);
   const taxFor = (u, amount) => {
     if (!TAX_PCT) return { tax: 0, taxable: 0 };
@@ -130,15 +131,31 @@ CREATE TABLE IF NOT EXISTS gr_withdrawals(id INTEGER PRIMARY KEY, user INT, ugx 
     let tx = String(hash).trim();
     need(chain.isValidTxHash(d.asset, tx), 'That is not a valid TxID');
     if (d.asset !== 'USDT-SOL') tx = tx.toLowerCase();
-    // Lock the first TxID submitted — a concurrent or later claim can never
-    // overwrite it (it may resubmit the same one while the chain is unreachable).
-    let okSet;
-    try { okSet = q('UPDATE gr_deposits SET tx=? WHERE id=? AND (tx IS NULL OR tx=?)').run(tx, id, tx).changes; }
-    catch { fail('TxID already used'); }
-    if (!okSet) fail('A TxID was already submitted for this deposit');
+    // Verify FIRST, then lock: a typo or on-chain-failed TxID must never
+    // permanently occupy the slot on a pending intent.
     const r = await verify({ asset: d.asset, txHash: tx, address: addrOf(d.asset) });
-    if (r.manual) return { status: 'checking', note: r.error };
-    if (!r.ok) fail(r.error || 'Could not verify yet, try again');
+    if (r.manual) {
+      // Chain unreachable — record it so the 60s checker retries it. While the
+      // intent is still waiting, the player may replace it with the real TxID.
+      let set;
+      try { set = q("UPDATE gr_deposits SET tx=? WHERE id=? AND status='waiting'").run(tx, id).changes; }
+      catch { fail('TxID already used'); }
+      if (!set) fail('Deposit is no longer open');
+      return { status: 'checking', note: r.error };
+    }
+    if (!r.ok) {
+      // Verified as failed (wrong chain/asset or reverted) — free the slot if
+      // this same TxID was locked earlier so the real one can be submitted.
+      q("UPDATE gr_deposits SET tx=NULL WHERE id=? AND status='waiting' AND tx=?").run(id, tx);
+      fail(r.error || 'Could not verify yet, try again');
+    }
+    // Verified good — lock the TxID on this intent (replacing any earlier
+    // manual entry). The UNIQUE constraint still blocks another intent from
+    // claiming the same transfer afterwards.
+    let okSet;
+    try { okSet = q("UPDATE gr_deposits SET tx=? WHERE id=? AND status='waiting'").run(tx, id).changes; }
+    catch { fail('TxID already used'); }
+    if (!okSet) fail('Deposit is no longer open');
     return queued(() => checkDeposit(id));
   }
 
@@ -151,21 +168,35 @@ CREATE TABLE IF NOT EXISTS gr_withdrawals(id INTEGER PRIMARY KEY, user INT, ugx 
     await autoDetect();
   }), 60000).unref();
 
-  /* ---- auto-detect: watch the shared wallet for incoming transfers ---- */
+  /* ---- auto-detect: watch the deposit wallet for incoming transfers ---- */
   const padTopic = a => '0x' + String(a).toLowerCase().replace(/^0x/, '').padStart(64, '0');
+  if (AUTO_DETECT) { // a shared AGRO_* address risks cross-app double-crediting
+    for (const a of assets) {
+      const envKeys = ADDRESS_ENV[a.key] || [];
+      const agroOnly = envKeys.slice(1).some(n => String(process.env[n] || '').trim() === a.address) && !envKeys.slice(0, 1).some(n => String(process.env[n] || '').trim());
+      if (agroOnly) console.warn(`[greenroom] ${a.key} deposits use AGRO_DEPOSIT_ADDRESS_* (shared with AgroTrade) — set ${envKeys[0]} to a dedicated GREENROOM address to avoid cross-app credit collisions`);
+    }
+  }
   async function chainIncoming(asset) {
     const cfg = chain.ASSETS[asset];
     const address = addrOf(asset);
     if (asset === 'USDT-SOL') {
+      // Signature-based scan with no cursor: gr_deposits.tx uniqueness already
+      // dedupes anything seen on a previous pass.
       const sigs = await chain.rpcPost(cfg.rpc, 'getSignaturesForAddress', [address, { limit: 12 }]);
       return (Array.isArray(sigs) ? sigs : []).filter(s => s && !s.err).map(s => s.signature);
     }
     const head = Number(BigInt(await chain.rpcPost(cfg.rpc, 'eth_blockNumber', [])));
-    const from = '0x' + Math.max(0, head - 120).toString(16); // ~last 6 minutes of blocks
+    // Resume from the last scanned block so restarts, RPC blips and slow
+    // confirmations never silently skip a transfer (capped at ~36h of BSC).
+    const cur = q('SELECT block FROM gr_scan WHERE asset=?').get(asset);
+    const from = Math.max(cur ? cur.block + 1 : head - 120, head - 43200, 0);
+    if (from > head) return [];
     const logs = await chain.rpcPost(cfg.rpc, 'eth_getLogs', [{
-      fromBlock: from, toBlock: 'latest', address: cfg.contracts,
+      fromBlock: '0x' + from.toString(16), toBlock: 'latest', address: cfg.contracts,
       topics: [chain.TRANSFER_TOPIC, null, padTopic(address)],
     }]);
+    q('INSERT INTO gr_scan(asset,block) VALUES(?,?) ON CONFLICT(asset) DO UPDATE SET block=excluded.block').run(asset, head);
     return (Array.isArray(logs) ? logs : []).map(l => l.transactionHash).filter(Boolean);
   }
   async function autoDetect() {
@@ -176,15 +207,19 @@ CREATE TABLE IF NOT EXISTS gr_withdrawals(id INTEGER PRIMARY KEY, user INT, ugx 
     for (const o of open) (byAsset[o.asset] = byAsset[o.asset] || []).push(o);
     for (const [asset, list] of Object.entries(byAsset)) {
       let hashes;
-      try { hashes = await chainIncoming(asset); } catch { continue; } // chain unreachable — TxID claim still works
+      try { hashes = await chainIncoming(asset); }
+      catch (e) { console.warn('[greenroom] autoDetect', asset, e.message); continue; } // TxID claim still works
       for (const h of hashes) {
         const tx = normTx(asset, h);
         if (q('SELECT 1 FROM gr_deposits WHERE tx=?').get(tx)) continue; // already recorded
-        const r = await verify({ asset, txHash: tx, address: addrOf(asset) }).catch(() => null);
-        if (!r || r.manual || !r.ok || !r.confirmed || typeof r.amountUsd !== 'number') continue;
-        // Credit ONLY an exact match to a pending intent — random incoming
-        // payments on the shared wallet are never auto-credited.
-        const m = list.find(o => Math.abs(o.usd - r.amountUsd) <= USDT_TOL);
+        const r = await verify({ asset, txHash: tx, address: addrOf(asset) })
+          .catch(e => { console.warn('[greenroom] autoDetect verify', asset, e.message); return null; });
+        if (!r || r.manual || !r.ok || !r.confirmed) continue;
+        // Credit ONLY an exact integer micro-USDT match to a pending intent —
+        // random incoming payments on the deposit wallet are never credited.
+        const m = r.amountMicro !== undefined
+          ? list.find(o => r.amountMicro === BigInt(Math.max(0, Math.round(o.usd * 1e6))))
+          : (typeof r.amountUsd === 'number' ? list.find(o => Math.abs(o.usd - r.amountUsd) <= USDT_TOL) : null);
         if (!m) continue;
         try { q('UPDATE gr_deposits SET tx=? WHERE id=? AND tx IS NULL').run(tx, m.id); } catch { continue; }
         await checkDeposit(m.id).catch(() => {});

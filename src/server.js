@@ -2,6 +2,7 @@
 // Demo: ADMIN_KEY=long-random-secret node server.js   (REAL_MONEY=1 only once licensed)
 const http = require('node:http');
 const crypto = require('node:crypto');
+const { promisify } = require('node:util');
 const { DatabaseSync } = require('node:sqlite');
 
 const ADMIN_KEY = process.env.ADMIN_KEY;
@@ -43,9 +44,10 @@ setInterval(() => { // evict expired throttle entries so the map cannot grow for
 }, 3600000).unref();
 const sha = v => crypto.createHash('sha256').update(String(v)).digest('hex');
 const same = (a, b) => crypto.timingSafeEqual(Buffer.from(sha(a)), Buffer.from(sha(b)));
-const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
-const pwOk = (pw, salt, hash) => { // timing-safe hash comparison for stored passwords
-  try { return crypto.timingSafeEqual(Buffer.from(hashPw(pw, salt)), Buffer.from(hash)); } catch { return false; }
+const scryptP = promisify(crypto.scrypt); // async so a burst of logins never blocks the event loop
+const hashPw = (pw, salt) => scryptP(String(pw).slice(0, 128), salt, 32).then(b => b.toString('hex'));
+const pwOk = async (pw, salt, hash) => { // timing-safe hash comparison for stored passwords
+  try { return crypto.timingSafeEqual(Buffer.from(await hashPw(pw, salt)), Buffer.from(hash)); } catch { return false; }
 };
 db.exec(`
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, phone TEXT UNIQUE, salt TEXT, hash TEXT, dob TEXT, verified INT DEFAULT 0, token TEXT);
@@ -103,12 +105,37 @@ const leagueRanks = id => all(
 function settleLeagues() { // pot = size * entry; 10% rake; the rest goes 50/30/20 to the top 3
   for (const l of all("SELECT * FROM leagues WHERE status='running' AND ends_at<=?", Date.now())) {
     const ranks = leagueRanks(l.id);
+    // A week where nobody played a single game is void: every entry is refunded
+    // and tiers stay untouched — an idle player never wins by default.
+    if (ranks.length && ranks.every(r => r.games === 0)) {
+      for (const r of ranks) post(r.user, l.entry, 'refund', `league_refund:${l.id}:${r.user}`);
+      run("UPDATE leagues SET status='voided' WHERE id=?", l.id);
+      continue;
+    }
     const netPot = Math.floor(l.size * l.entry * 0.9);
     const splits = l.size >= 3 ? [0.5, 0.3, 0.2] : l.size === 2 ? [0.7, 0.3] : [1];
     const prizes = splits.map(p => Math.floor(netPot * p));
-    ranks.slice(0, prizes.length).forEach((r, i) => { if (prizes[i] > 0) post(r.user, prizes[i], 'league_prize', `league_prize:${l.id}:${i + 1}`); });
+    // Tied standings (same score, wins, games and activity) pool their prize
+    // positions and split them equally — SQLite row order must never decide it.
+    const key = r => `${r.score}|${r.wins}|${r.games}|${r.activity}`;
+    let i = 0;
+    while (i < Math.min(ranks.length, prizes.length)) {
+      let j = i;
+      while (j + 1 < ranks.length && j + 1 < prizes.length && key(ranks[j + 1]) === key(ranks[i])) j++;
+      const pool = prizes.slice(i, j + 1).reduce((a, b) => a + b, 0);
+      const share = Math.floor(pool / (j - i + 1));
+      let rem = pool - share * (j - i + 1);
+      for (let k = i; k <= j; k++) {
+        const pay = share + (rem > 0 ? 1 : 0);
+        if (rem > 0) rem--;
+        if (pay > 0) post(ranks[k].user, pay, 'league_prize', `league_prize:${l.id}:${k + 1}`);
+      }
+      i = j + 1;
+    }
     const moves = l.size >= 6 ? 2 : 1;
-    ranks.slice(0, moves).forEach(r => run('UPDATE users SET tier=MIN(tier+1,4) WHERE id=?', r.user));
+    // Promotion only for players who actually scored — a 0-score co-leader at
+    // the top of an unplayed tier never climbs on a tie.
+    ranks.slice(0, moves).forEach(r => { if (r.score > 0) run('UPDATE users SET tier=MIN(tier+1,4) WHERE id=?', r.user); });
     ranks.slice(-moves).forEach(r => run('UPDATE users SET tier=MAX(tier-1,1) WHERE id=?', r.user));
     run("UPDATE leagues SET status='settled' WHERE id=?", l.id);
   }
@@ -127,25 +154,25 @@ function sweepLeagues() {
 }
 
 const open = {
-  'POST /register': b => {
+  'POST /register': async b => {
     const name = normName(b.name || b.phone);
     need(validName(name), 'Name must be 2 to 40 characters (letters, numbers, spaces, _ . -)');
     need(typeof b.password === 'string' && b.password.length >= 8 && b.password.length <= 128, 'Password needs 8 to 128 characters');
     need(!get('SELECT 1 FROM users WHERE LOWER(phone)=?', name), 'Name already registered');
     const salt = crypto.randomBytes(16).toString('hex');
-    const id = run('INSERT INTO users(phone,salt,hash,dob) VALUES(?,?,?,?)', name, salt, hashPw(b.password, salt), null).lastInsertRowid;
+    const id = run('INSERT INTO users(phone,salt,hash,dob) VALUES(?,?,?,?)', name, salt, await hashPw(b.password, salt), null).lastInsertRowid;
     if (!LIVE) { post(id, 50000, 'demo_credit', `welcome:${id}`); run('UPDATE users SET verified=1 WHERE id=?', id); }
     return login(id);
   },
   'GET /config': () => ({ assets: LIVE && gr.enabled ? gr.assets : [], live: LIVE, licence: LIVE ? LICENCE : null, rate: LIVE && gr.enabled ? gr.rate : null }),
-  'POST /login': (b, _u, ip) => {
+  'POST /login': async (b, _u, ip) => {
     const name = normName(b.name || b.phone);
     // 10 bad attempts per account per visitor IP (one attacker cannot lock a victim
     // out from their own device), plus a 30-per-account hard cap against brute force.
     throttle(`login:${name}:${ip}`, 10);
     throttle(`login:${name}`, 30);
     const u = get('SELECT * FROM users WHERE LOWER(phone)=?', name);
-    need(u && pwOk(String(b.password), u.salt, u.hash), 'Wrong name or password', 401);
+    need(u && await pwOk(String(b.password), u.salt, u.hash), 'Wrong name or password', 401);
     return login(u.id);
   },
 };
@@ -186,6 +213,8 @@ const player = {
     return { id };
   },
   'POST /solo/result': (b, u) => {
+    need(!LIVE, 'Wagered rounds are paused while outcomes are verified — free practice stays open', 403);
+    canPlay(u.id);
     const m = get("SELECT * FROM matches WHERE id=? AND p1=? AND p2=0 AND status='playing'", b.id, u.id);
     need(m, 'Round not found');
     need(['win', 'loss', 'draw'].includes(b.outcome), 'Invalid outcome');
@@ -212,6 +241,7 @@ const player = {
     return { status: 'settled', payout };
   },
   'POST /solo/cancel': (b, u) => {
+    need(!LIVE, 'Wagered rounds are paused while outcomes are verified — free practice stays open', 403);
     const m = get("SELECT * FROM matches WHERE id=? AND p1=? AND p2=0 AND status='playing'", b.id, u.id);
     need(m, 'Cannot cancel');
     post(u.id, m.stake, 'refund', `refund:${m.id}:${u.id}`);
@@ -269,6 +299,14 @@ const player = {
       return { status: 'running' };
     }
     return { status: 'waiting', filled };
+  },
+  'POST /league/leave': (b, u) => { // any member of an unfilled league may walk away; their entry is refunded
+    const l = get(`SELECT l.* FROM leagues l JOIN league_members m ON m.league_id=l.id AND m.user=?
+      WHERE l.id=? AND l.status='open'`, u.id, b.id);
+    need(l, 'You are not in an open league');
+    run('DELETE FROM league_members WHERE league_id=? AND user=?', l.id, u.id);
+    post(u.id, l.entry, 'refund', `league_refund:${l.id}:${u.id}`);
+    return { ok: true };
   },
   'POST /league/cancel': (b, u) => { // the creator can call off an unfilled league; everyone gets their entry back
     const l = get("SELECT * FROM leagues WHERE id=? AND creator=? AND status='open'", b.id, u.id);
@@ -359,7 +397,7 @@ const server = http.createServer((req, res) => {
         } else if (route === 'POST /gr/deposit/claim') {
           out = await gr.claimDeposit(u.id, body.id, body.txHash);
         } else {
-          need(pwOk(String(body.password), u.salt, u.hash), 'Password is wrong', 403);
+          need(await pwOk(String(body.password), u.salt, u.hash), 'Password is wrong', 403);
           db.exec('BEGIN IMMEDIATE');
           try { out = gr.requestWithdrawal(u.id, !!u.verified, body); db.exec('COMMIT'); }
           catch (e) { db.exec('ROLLBACK'); throw e; }

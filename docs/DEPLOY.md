@@ -7,7 +7,7 @@
    and your AGRO_DEPOSIT_ADDRESS_* values (your existing AGROTRADE env works as-is;
    GR_DEPOSIT_ADDRESS_* overrides if you ever want separate wallets). The app boots in live mode by default.
 4. `docker compose up -d --build`
-5. Open https://your-domain, create two accounts and try a match.
+5. Open https://your-domain, register an account and try the solo games; weekly leagues are demo-mode until round outcomes are verified server-side.
 
 Logs: `docker compose logs -f app`
 Copy backups off the server regularly: `docker compose cp app:/app/data/backups ./backups`

@@ -165,7 +165,12 @@ function openView(route, push = true) {
   if (view === 'settings' && !$('faq').children.length) renderFaq();
   if (view === 'home') initHero3D(); else stopHero3D();
   window.scrollTo({ top: 0 });
-  if (push) location.hash = '#/' + route;
+  if (push) { navPushes++; location.hash = '#/' + route; }
+}
+let navPushes = 0;
+function goBack() { // phone Back-safe: deep links fall back to Home instead of leaving the app
+  if (navPushes > 0) { navPushes--; history.back(); }
+  else location.hash = '#/home';
 }
 const go = v => openView(v, true);
 window.addEventListener('hashchange', () => {
@@ -413,6 +418,7 @@ async function refreshLeagues() {
           <span class="px-2 py-0.5 rounded-full text-[9px] font-black ${live ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${live ? 'LIVE' : 'FILLING'}</span></div>
         <div class="text-[11px] text-emerald-200/60">${(d.tiers[m.tier] || tier).name} tier · ${m.size} players · entry ${fmt(m.entry)} UGX${ends ? ` · ends ${ends}` : ' · starts when full'}</div>
         ${!live && m.creator === me.id ? `<button class="px-3 py-1.5 rounded-lg bg-[#0a1f14] border border-emerald-800 text-[10px] font-black text-emerald-200" onclick="leagueCancel(${m.id})">Cancel & refund everyone</button>` : ''}
+        ${!live && m.creator !== me.id ? `<button class="px-3 py-1.5 rounded-lg bg-[#0a1f14] border border-emerald-800 text-[10px] font-black text-emerald-200" onclick="leagueLeave(${m.id})">Leave & refund</button>` : ''}
         ${leagueTable(d.standings)}`;
     } else {
       $('leagueMine').innerHTML = `<h3 class="text-sm font-black">🏆 No league yet</h3>
@@ -442,6 +448,13 @@ async function leagueCancel(id) {
   try {
     await api('/league/cancel', { id });
     showToast('League cancelled — every entry has been refunded');
+    await refresh(); refreshLeagues();
+  } catch (e) { showToast(e.message); }
+}
+async function leagueLeave(id) {
+  try {
+    await api('/league/leave', { id });
+    showToast('You left the league — your entry has been refunded');
     await refresh(); refreshLeagues();
   } catch (e) { showToast(e.message); }
 }
