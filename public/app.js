@@ -72,7 +72,9 @@ async function api(path, body, method) {
   return d;
 }
 function signOut() {
-  token = ''; me = null; sessionStorage.removeItem('gr_token');
+  token = ''; me = null;
+  sessionStorage.removeItem('gr_token'); sessionStorage.setItem('gr_session', Date.now());
+  if (typeof breakBox !== 'undefined') breakBox.hidden = true;
   $('app').hidden = true; $('auth').classList.remove('hidden');
 }
 async function loadMe() { me = await api('/me'); paintBalances(); }

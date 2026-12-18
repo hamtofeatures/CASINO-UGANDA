@@ -64,7 +64,7 @@ const GAMES = ['omweso', 'drafts', 'chess', 'ludo', 'matatu', 'pool'];
 function login(u) {
   const token = crypto.randomBytes(32).toString('hex');
   run('DELETE FROM sessions WHERE user=? OR expires<?', u, Date.now()); // one session per account
-  run('INSERT INTO sessions VALUES(?,?,?)', sha(token), u, Date.now() + 1800000);
+  run('INSERT INTO sessions VALUES(?,?,?)', sha(token), u, Date.now() + 43200000);
   return { token };
 }
 
@@ -234,7 +234,13 @@ const server = http.createServer((req, res) => {
   // Live mode listens behind an HTTPS proxy that sets these headers.
   if (LIVE && req.headers['x-forwarded-proto'] !== 'https') { res.writeHead(403); return res.end('HTTPS required'); }
   if (LIVE) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
-  const ip = LIVE ? String(req.headers['x-forwarded-for'] || '').split(',').pop().trim() : req.socket.remoteAddress;
+  // Real visitor IP: Cloudflare's trusted header first, then the leftmost XFF hop
+  // (the original client) — the rightmost hop is our own proxy chain and is shared
+  // by every visitor, which used to merge all users into one throttle bucket.
+  const fwd = String(req.headers['x-forwarded-for'] || '');
+  const ip = LIVE
+    ? (req.headers['cf-connecting-ip'] || (fwd ? fwd.split(',')[0].trim() : '') || req.socket.remoteAddress)
+    : req.socket.remoteAddress;
   if (req.method === 'GET' && (pages[path] || JS[path])) {
     const file = pages[path] || JS[path];
     res.writeHead(200, { 'Content-Type': pages[path] ? 'text/html; charset=utf-8' : 'text/javascript; charset=utf-8' });

@@ -319,7 +319,7 @@
       <h3 class="text-base font-black" data-i18n="break_title">Time for a break?</h3>
       <p class="text-xs text-emerald-200/70" data-i18n="break_body">You have been playing for an hour. A short break keeps the game fun.</p>
       <div class="flex gap-2"><button class="flex-1 py-2.5 rounded-xl gr-play text-xs font-black" onclick="breakBox.hidden=true" data-i18n="continue">Continue</button>
-      <button class="flex-1 py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 text-xs font-black" onclick="closeGame();breakBox.hidden=true;go('home')" data-i18n="take_break">Take a break</button></div>
+      <button class="flex-1 py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 text-xs font-black" onclick="try{closeGame()}catch(e){};breakBox.hidden=true;try{go('home')}catch(e){}" data-i18n="take_break">Take a break</button></div>
     </div>
   </div>
 
