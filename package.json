@@ -1,2 +1,2 @@
 { "name": "uganda-arena", "version": "1.0.0", "private": true, "engines": { "node": ">=24" },
-  "scripts": { "start": "node src/server.js", "test": "node --test tests/*.test.js" } }
+  "scripts": { "start": "node src/server.js", "test": "node --experimental-sqlite --test tests/*.test.js" } }

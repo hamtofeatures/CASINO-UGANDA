@@ -52,6 +52,13 @@ function throttle(key, max) {
   need(t.n <= max, 'Too many attempts. Wait 15 minutes.', 429);
   return t.n;
 }
+// Check a counter WITHOUT incrementing: the login lockout must reject before
+// the password is verified, otherwise a 429 on wrong guesses and a 200 on the
+// right one tells an attacker exactly when they found the password.
+function gate(key, max) {
+  const t = tries.get(key);
+  if (t && Date.now() - t.at <= 900000 && t.n >= max) need(false, 'Too many attempts. Wait 15 minutes.', 429);
+}
 // Accounts are name-based now: stored (trimmed, lowercased) in the legacy
 // users.phone column so old SQLite databases keep working without a migration.
 const cleanName = v => String(v || '').replace(/[^\w .\-]/g, '').trim().replace(/\s+/g, ' ');
@@ -88,6 +95,7 @@ try { db.exec('ALTER TABLE leagues ADD COLUMN expires INT'); } catch {}
 try { db.exec("ALTER TABLE matches ADD COLUMN state TEXT DEFAULT '{}'"); } catch {}
 try { db.exec('ALTER TABLE matches ADD COLUMN turn INT'); } catch {}
 try { db.exec('ALTER TABLE matches ADD COLUMN winner INT'); } catch {}
+try { db.exec('ALTER TABLE matches ADD COLUMN touched INT DEFAULT 0'); } catch {}
 // Per-game Open/Close switch controlled live from /admin.html
 db.exec("CREATE TABLE IF NOT EXISTS game_flags(game TEXT PRIMARY KEY, enabled INT DEFAULT 1, note TEXT DEFAULT '', updated_at INT DEFAULT 0)");
 const ALL_GAMES = [
@@ -217,8 +225,9 @@ async function registerAccount(b) {
   need(validName(name), 'Name must be 2 to 40 characters (letters, numbers, spaces, _ . -)');
   const pw = String(b.password || '');
   need(pw.length >= 8 && pw.length <= 128, 'Password needs 8 to 128 characters');
-  // Optional but validated date of birth: the 18+ check and the admin
-  // verification queue both need real age data.
+  // Required in real-money mode (the 18+ check and the admin verification
+  // queue both need real age data); validated-but-optional in demo mode.
+  need(!LIVE || (typeof b.dob === 'string' && b.dob), 'Date of birth is required (YYYY-MM-DD)');
   let dob = null;
   if (b.dob) {
     need(typeof b.dob === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.dob), 'Date of birth must be YYYY-MM-DD');
@@ -242,17 +251,22 @@ async function registerAccount(b) {
 }
 async function loginAccount(b, ip) {
   const name = normName(b.name || b.phone);
+  // Lockout is consulted BEFORE any password work: once the caps are hit,
+  // every attempt from this name/IP gets 429 regardless of the password.
+  gate(`loginfail:${name}:${ip}`, 10); // one attacker cannot lock a victim out from their own device
+  gate(`loginfail:${name}`, 30); // hard per-account cap against brute force
   const u = get('SELECT * FROM users WHERE LOWER(phone)=?', name);
   // A dummy hash on unknown names keeps the response time level.
   const ok = u ? await pwOk(String(b.password || ''), u.salt, u.hash)
     : await hashPw(String(b.password || ''), '00').then(() => false);
-  // Lockout counters only count FAILURES: a shared IP (office, café) can log
+  // Counters only advance on FAILURE: a shared IP (office, café) can log
   // in all day, while wrong-password attempts build toward the caps.
   if (!ok) {
-    throttle(`loginfail:${name}:${ip}`, 10); // one attacker cannot lock a victim out from their own device
-    throttle(`loginfail:${name}`, 30); // hard per-account cap against brute force
+    throttle(`loginfail:${name}:${ip}`, 10);
+    throttle(`loginfail:${name}`, 30);
     need(false, 'Wrong name or password', 401);
   }
+  tries.delete(`loginfail:${name}:${ip}`); // a correct login clears the IP counter
   db.exec('BEGIN IMMEDIATE');
   try { const out = login(u.id); db.exec('COMMIT'); return out; }
   catch (e) { db.exec('ROLLBACK'); throw e; }
@@ -418,12 +432,12 @@ const player = {
     need(balance(u.id) >= stake, 'Insufficient balance — deposit or use your bonus');
     const waiting = get("SELECT * FROM matches WHERE status='open' AND p2 IS NULL AND game=? AND stake=? AND p1!=? ORDER BY id ASC LIMIT 1", game, stake, u.id);
     if (waiting) {
-      run("UPDATE matches SET p2=?, status='playing' WHERE id=? AND status='open' AND p2 IS NULL", u.id, waiting.id);
+      run("UPDATE matches SET p2=?, status='playing', touched=? WHERE id=? AND status='open' AND p2 IS NULL", u.id, Date.now(), waiting.id);
       post(u.id, -stake, 'stake', `match_stake:${waiting.id}:${u.id}`);
       const opp = get('SELECT phone FROM users WHERE id=?', waiting.p1);
       return { id: waiting.id, status: 'playing', game, stake, opponent: opp ? opp.phone : 'Player' };
     }
-    const id = Number(run("INSERT INTO matches(game,stake,p1,p2,status,created) VALUES(?,?,?,NULL,'open',?)", game, stake, u.id, Date.now()).lastInsertRowid);
+    const id = Number(run("INSERT INTO matches(game,stake,p1,p2,status,created,touched) VALUES(?,?,?,NULL,'open',?,?)", game, stake, u.id, Date.now(), Date.now()).lastInsertRowid);
     post(u.id, -stake, 'stake', `match_stake:${id}:${u.id}`);
     return { id, status: 'open', game, stake };
   },
@@ -446,7 +460,7 @@ const player = {
     state.moves = moves.slice(-200);
     if (b.board !== undefined) state.board = b.board;
     const nextTurn = u.id === m.p1 ? m.p2 : m.p1;
-    run('UPDATE matches SET state=?, turn=? WHERE id=?', JSON.stringify(state), nextTurn, m.id);
+    run('UPDATE matches SET state=?, turn=?, touched=? WHERE id=?', JSON.stringify(state), nextTurn, Date.now(), m.id);
     return { ok: true, turn: nextTurn, moveCount: state.moves.length };
   },
   'POST /match/forfeit': (b, u) => {
@@ -570,6 +584,7 @@ const admin = {
   'POST /admin/gr/withdraw': b => gr.resolveWithdrawal(b.id, b.approve === true, b.tx),
   'POST /admin/gr/network': b => gr.setNetwork(b.asset, b.enabled === true, b.note),
   'POST /admin/verify': b => { run('UPDATE users SET verified=1 WHERE id=?', b.user); return { ok: true }; },
+  'POST /admin/sweep': () => ({ leagues: (() => { sweepLeagues(); return 'ok'; })(), matches: sweepMatches() }),
   'POST /admin/request': b => {
     const r = get("SELECT * FROM requests WHERE id=? AND status='pending'", b.id);
     need(r && typeof b.approve === 'boolean', 'Invalid request');
@@ -623,7 +638,12 @@ const server = http.createServer((req, res) => {
       // polls status every ~450ms, so counting it here would lock a player out
       // (and cost them their stake) after ~8 minutes of play.
       const route = `${req.method} ${path}`;
-      if (route !== 'POST /play/crash/status') throttle(`all:${ip}`, 1000);
+      // In-game polling is exempt from the per-IP budget ONLY once the session
+      // check passes: unauthenticated spam against the route still counts.
+      const crashSession = route === 'POST /play/crash/status'
+        ? get('SELECT u.id FROM users u JOIN sessions s ON s.user=u.id WHERE s.hash=? AND s.expires>?', sha((req.headers.authorization || '').replace('Bearer ', '')), Date.now())
+        : null;
+      if (route !== 'POST /play/crash/status' || !crashSession) throttle(`all:${ip}`, 1000);
       if (route === 'POST /register' || route === 'POST /login') throttle(`auth:${ip}`, 100);
       if (route === 'POST /register' || route === 'POST /login') { // hashing awaits run before any transaction opens
         out = route === 'POST /register' ? await registerAccount(body) : await loginAccount(body, ip);
@@ -770,20 +790,37 @@ backup();
 setInterval(backup, 6 * 3600000).unref();
 setInterval(() => { try { sweepLeagues(); } catch {} }, 60000).unref(); // settle expired weeks, refund dead leagues
 // Match sweeper: stakes must never lock forever. Waiting matches expire and
-// refund after 48h; stalled played matches settle as a draw (both refunded).
-setInterval(() => {
-  try {
-    db.exec('BEGIN IMMEDIATE');
-    for (const m of all("SELECT * FROM matches WHERE status='open' AND created>0 AND created<?", Date.now() - 48 * 3600e3)) {
-      if (run("UPDATE matches SET status='cancelled' WHERE id=? AND status='open'", m.id).changes)
-        post(m.p1, m.stake, 'refund', `match_refund:${m.id}:${m.p1}`);
+// refund after 48h. A playing match with 30 minutes of NO MOVES is a timeout:
+// the player whose turn it is stalled, so the opponent wins (like a forfeit),
+// not a draw — stopping playing must never become a way to escape a loss.
+function sweepMatches() {
+  if (inRequestTx) return sweepMatchesBody();
+  db.exec('BEGIN IMMEDIATE');
+  try { const r = sweepMatchesBody(); db.exec('COMMIT'); return r; }
+  catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+function sweepMatchesBody() {
+  let expired = 0, timedOut = 0;
+  for (const m of all("SELECT * FROM matches WHERE status='open' AND created>0 AND created<?", Date.now() - 48 * 3600e3)) {
+    if (run("UPDATE matches SET status='cancelled' WHERE id=? AND status='open'", m.id).changes) {
+      post(m.p1, m.stake, 'refund', `match_refund:${m.id}:${m.p1}`);
+      expired++;
     }
-    for (const m of all("SELECT * FROM matches WHERE status='playing' AND created>0 AND created<?", Date.now() - 30 * 60e3)) {
-      if (run("UPDATE matches SET status='settled', winner=NULL WHERE id=? AND status='playing'", m.id).changes) {
-        post(m.p1, m.stake, 'refund', `match_draw:${m.id}:${m.p1}`);
-        if (m.p2) post(m.p2, m.stake, 'refund', `match_draw:${m.id}:${m.p2}`);
+  }
+  for (const m of all("SELECT * FROM matches WHERE status='playing' AND COALESCE(NULLIF(touched,0), created) BETWEEN 1 AND ?", Date.now() - 30 * 60e3)) {
+    const stalled = m.turn || m.p1;
+    const winner = stalled === m.p1 ? m.p2 : m.p1;
+    const payout = Math.floor(m.stake * 2 * 0.9); // 10% rake, same as a forfeit
+    if (winner) {
+      if (run("UPDATE matches SET status='settled', winner=? WHERE id=? AND status='playing'", winner, m.id).changes) {
+        post(winner, payout, 'win', `match_timeout_win:${m.id}:${winner}`);
+        timedOut++;
       }
+    } else if (run("UPDATE matches SET status='settled', winner=NULL WHERE id=? AND status='playing'", m.id).changes) {
+      post(m.p1, m.stake, 'refund', `match_draw:${m.id}:${m.p1}`);
+      timedOut++;
     }
-    db.exec('COMMIT');
-  } catch (e) { try { db.exec('ROLLBACK'); } catch {} console.warn('[matches] sweep failed:', e.message); }
-}, 60000).unref();
+  }
+  return { expired, timedOut };
+}
+setInterval(() => { try { sweepMatches(); } catch (e) { console.warn('[matches] sweep failed:', e.message); } }, 60000).unref();
