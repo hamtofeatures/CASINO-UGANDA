@@ -21,8 +21,15 @@ function throttle(key, max) {
   const now = Date.now();
   let t = tries.get(key);
   if (!t || now - t.at > 900000) tries.set(key, (t = { n: 0, at: now }));
-  need(++t.n <= max, 'Too many attempts. Wait 15 minutes.', 429);
+  ++t.n;
+  need(t.n <= max, 'Too many attempts. Wait 15 minutes.', 429);
+  return t.n;
 }
+// Accepts 0712345678, 256712345678, +256 712 345 678 — normalizes to +256712345678.
+const normPhone = v => {
+  const d = String(v || '').replace(/\D/g, '');
+  return d.startsWith('256') ? `+${d}` : `+256${d.replace(/^0+/, '')}`;
+};
 setInterval(() => { // evict expired throttle entries so the map cannot grow forever
   const now = Date.now();
   for (const [k, t] of tries) if (now - t.at > 900000) tries.delete(k);
@@ -86,6 +93,7 @@ function settle(m, winner) { // winner: user id, or 0 to refund both
 const pay = require('./payments/deposits')({ db, post });
 const open = {
   'POST /register': b => {
+    b.phone = normPhone(b.phone);
     need(/^\+256\d{9}$/.test(b.phone), 'Phone must look like +256XXXXXXXXX');
     need(typeof b.password === 'string' && b.password.length >= 8 && b.password.length <= 128, 'Password needs 8 to 128 characters');
     need(age(b.dob), 'You must be 18 or older');
@@ -96,8 +104,12 @@ const open = {
     return login(id);
   },
   'GET /config': () => ({ assets: LIVE && pay.enabled ? pay.assets : [], live: LIVE, licence: LIVE ? LICENCE : null, rate: LIVE && pay.enabled ? Math.round(pay.rate * 10) / 10 : null }),
-  'POST /login': b => {
-    throttle(`login:${b.phone}`, 10);
+  'POST /login': (b, _u, ip) => {
+    b.phone = normPhone(b.phone);
+    // 10 bad attempts per phone per visitor IP (one attacker cannot lock a victim
+    // out from their own device), plus a 30-per-phone hard cap against brute force.
+    throttle(`login:${b.phone}:${ip}`, 10);
+    throttle(`login:${b.phone}`, 30);
     const u = get('SELECT * FROM users WHERE phone=?', String(b.phone));
     need(u && pwOk(String(b.password), u.salt, u.hash), 'Wrong phone or password', 401);
     return login(u.id);
@@ -284,7 +296,7 @@ const server = http.createServer((req, res) => {
       }
       db.exec('BEGIN IMMEDIATE');
       try {
-        out = handler(body, user);
+        out = handler(body, user, ip);
         if (admin[route] && req.method === 'POST') run('INSERT INTO audit(action,detail,ip) VALUES(?,?,?)', route, raw, ip);
         db.exec('COMMIT');
       }

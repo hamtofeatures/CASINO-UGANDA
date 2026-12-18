@@ -1,11 +1,19 @@
 /* GREENROOM app — dashboard, wallet, full-screen casino games */
-let token = sessionStorage.getItem('gr_token') || '', me = null, cfg = null;
+const sget = k => { try { return sessionStorage.getItem(k); } catch { return null; } };
+const lget = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const lset = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+let token = sget('gr_token') || '', me = null, cfg = null;
 let filterCat = 'all', bannerIdx = 0, bannerTimer = null;
-let soundOn = localStorage.getItem('gr_sound') !== '0', hapticOn = localStorage.getItem('gr_haptic') !== '0';
-let lang = localStorage.getItem('gr_lang') || 'en';
-let favs = JSON.parse(localStorage.getItem('gr_favs') || '[]');
-let recents = JSON.parse(localStorage.getItem('gr_recents') || '[]');
-const sessionStart = Number(sessionStorage.getItem('gr_session') || 0) || (sessionStorage.setItem('gr_session', Date.now()), Date.now());
+let soundOn = lget('gr_sound') !== '0', hapticOn = lget('gr_haptic') !== '0';
+let lang = lget('gr_lang') || 'en';
+let favs = JSON.parse(lget('gr_favs') || '[]');
+let recents = JSON.parse(lget('gr_recents') || '[]');
+let sessionStart = Number(sget('gr_session') || 0) || Date.now();
+let lastBreakHour = 0;
+function resetSessionTimer() {
+  sessionStart = Date.now(); lastBreakHour = 0;
+  try { sessionStorage.setItem('gr_session', String(sessionStart)); } catch {}
+}
 const $ = id => document.getElementById(id);
 const fmt = n => Math.round(n).toLocaleString('en-US');
 const buzz = (ms = 12) => { if (hapticOn && navigator.vibrate) navigator.vibrate(ms); };
@@ -68,14 +76,15 @@ async function api(path, body, method) {
   if (path.includes('/admin')) h['x-admin-key'] = $('admKey').value; // the key only rides on admin routes
   const r = await fetch(path, { method: method || (body ? 'POST' : 'GET'), headers: h, body: body && JSON.stringify(body) });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) { if (r.status === 401) signOut(); throw Object.assign(new Error(d.error || 'Request failed'), { status: r.status }); }
+  if (!r.ok) { if (r.status === 401 && path !== '/login' && path !== '/register') signOut(); throw Object.assign(new Error(d.error || 'Request failed'), { status: r.status }); }
   return d;
 }
 function signOut() {
   token = ''; me = null;
-  sessionStorage.removeItem('gr_token'); sessionStorage.setItem('gr_session', Date.now());
+  try { sessionStorage.removeItem('gr_token'); } catch {}
+  resetSessionTimer();
   if (typeof breakBox !== 'undefined') breakBox.hidden = true;
-  $('app').hidden = true; $('auth').classList.remove('hidden');
+  $('app').hidden = true; $('auth').hidden = false;
 }
 async function loadMe() { me = await api('/me'); paintBalances(); }
 function paintBalances() {
@@ -128,7 +137,7 @@ function renderTiles() {
 function toggleFav(id) {
   buzz(); sfx.tap();
   favs = favs.includes(id) ? favs.filter(x => x !== id) : [...favs, id];
-  localStorage.setItem('gr_favs', JSON.stringify(favs));
+  lset('gr_favs', JSON.stringify(favs));
   renderTiles();
 }
 $('gameSearch').addEventListener('input', renderTiles);
@@ -167,9 +176,9 @@ function stopBanner() { clearInterval(bannerTimer); bannerTimer = null; }
 
 /* ============================ SETTINGS / SHEETS ============================ */
 $('setSound').checked = soundOn; $('setHaptic').checked = hapticOn;
-$('setSound').onchange = e => { soundOn = e.target.checked; localStorage.setItem('gr_sound', soundOn ? '1' : '0'); if (soundOn) sfx.tap(); };
-$('setHaptic').onchange = e => { hapticOn = e.target.checked; localStorage.setItem('gr_haptic', hapticOn ? '1' : '0'); buzz(20); };
-$('setLang').onchange = e => { lang = e.target.value; localStorage.setItem('gr_lang', lang); applyLang(); renderTiles(); };
+$('setSound').onchange = e => { soundOn = e.target.checked; lset('gr_sound', soundOn ? '1' : '0'); if (soundOn) sfx.tap(); };
+$('setHaptic').onchange = e => { hapticOn = e.target.checked; lset('gr_haptic', hapticOn ? '1' : '0'); buzz(20); };
+$('setLang').onchange = e => { lang = e.target.value; lset('gr_lang', lang); applyLang(); renderTiles(); };
 $('btnMenu').onclick = () => { buzz(); $('drawer').hidden = false; tickSession(); };
 $('btnBell').onclick = async () => { buzz(); $('bellPanel').hidden = false; await refreshBell(); };
 $('btnProfile').onclick = () => { buzz(); $('drawer').hidden = false; };
@@ -455,7 +464,7 @@ function closeGame() {
 }
 function recentsPush(id) {
   recents = [id, ...recents.filter(x => x !== id)].slice(0, 8);
-  localStorage.setItem('gr_recents', JSON.stringify(recents));
+  lset('gr_recents', JSON.stringify(recents));
   renderTiles();
 }
 const stakeVal = () => { const v = Math.floor(+$('gStake').value); if (!(v >= 1000)) { showToast('Minimum stake is 1,000 UGX'); return 0; } return v; };

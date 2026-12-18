@@ -232,8 +232,13 @@ function bindGame(id) {
 /* ============================ SESSION TIMER ============================ */
 function tickSession() {
   const mins = Math.floor((Date.now() - sessionStart) / 60000);
-  $('sessionLen').textContent = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
-  if (token && mins >= 60 && mins % 60 === 0 && $('breakBox').hidden && !$('app').hidden) { $('breakBox').hidden = false; buzz(60); }
+  const hours = Math.floor(mins / 60);
+  $('sessionLen').textContent = mins >= 60 ? `${hours}h ${mins % 60}m` : `${mins}m`;
+  if (token && !$('app').hidden && hours >= 1 && hours > lastBreakHour) {
+    lastBreakHour = hours;
+    $('breakBox').hidden = false;
+    buzz(60);
+  }
 }
 setInterval(tickSession, 60000);
 
@@ -252,20 +257,25 @@ $('tabReg').onclick = () => authTab('reg');
 $('btnAuth').onclick = async () => {
   const err = t2 => { $('authErr').textContent = t2; $('authErr').classList.remove('hidden'); };
   const ph = $('phone').value.trim().replace(/\s/g, ''), pw = $('password').value;
-  if (!/^\+?\d{9,15}$/.test(ph)) return err('Enter a valid phone, e.g. +256712345678');
+  const dg = ph.replace(/\D/g, '');
+  const norm = dg.startsWith('256') ? `+${dg}` : `+256${dg.replace(/^0+/, '')}`;
+  if (!/^\+256\d{9}$/.test(norm)) return err('Enter a Uganda number, e.g. 0712345678 or +256712345678');
   if (pw.length < 8) return err('Password needs at least 8 characters');
-  const body = { phone: ph, password: pw };
+  const body = { phone: norm, password: pw };
   if (authMode === 'reg') {
     body.dob = $('dob').value;
     if (!body.dob) return err('Date of birth is required');
-    const ageY = (Date.now() - new Date(body.dob + 'T00:00:00Z').getTime()) / 31557600000;
-    if (ageY < 18) return err('You must be 18 or older');
+    const d = new Date(body.dob + 'T00:00:00Z');
+    const cut = new Date();
+    cut.setUTCFullYear(cut.getUTCFullYear() - 18);
+    if (Number.isNaN(d.getTime()) || d > cut) return err('You must be 18 or older');
   }
   try {
     const d = await api(authMode === 'login' ? '/login' : '/register', body);
-    token = d.token; sessionStorage.setItem('gr_token', token);
-    sessionStorage.setItem('gr_session', Date.now());
-    $('auth').classList.add('hidden'); $('app').hidden = false;
+    token = d.token;
+    try { sessionStorage.setItem('gr_token', token); } catch {}
+    resetSessionTimer();
+    $('auth').hidden = true; $('app').hidden = false;
     await refresh();
     showToast(`Karibu GREENROOM, player #${me.id}!`);
   } catch (e) { err(e.message); }
@@ -301,7 +311,7 @@ async function refresh() {
     $('cashier').hidden = !(cfg.live && (cfg.assets || []).length);
   } catch { /* config optional for boot */ }
   if (token) {
-    try { await loadMe(); $('auth').classList.add('hidden'); $('app').hidden = false; await refresh(); }
+    try { await loadMe(); $('auth').hidden = true; $('app').hidden = false; await refresh(); }
     catch { /* 401 handled by signOut */ }
   }
   const deep = new URLSearchParams(location.search).get('game');
