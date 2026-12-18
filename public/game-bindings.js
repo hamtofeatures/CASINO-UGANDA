@@ -233,7 +233,7 @@ function bindGame(id) {
 function tickSession() {
   const mins = Math.floor((Date.now() - sessionStart) / 60000);
   $('sessionLen').textContent = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
-  if (mins >= 60 && mins % 60 === 0 && $('breakBox').hidden && !$('app').hidden) { $('breakBox').hidden = false; buzz(60); }
+  if (token && mins >= 60 && mins % 60 === 0 && $('breakBox').hidden && !$('app').hidden) { $('breakBox').hidden = false; buzz(60); }
 }
 setInterval(tickSession, 60000);
 
