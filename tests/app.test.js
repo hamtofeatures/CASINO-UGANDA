@@ -138,7 +138,7 @@ test('greenroom payments: deposits credit once, underpayment reviews, withdrawal
   delete require.cache[require.resolve('../src/payments/greenroom')];
   const gr = require('../src/payments/greenroom')(
     { db, post, need, money, balance, canPlay: () => {}, live: true, limits: () => ({ daily: dailyLimit }) },
-    async ({ txHash }) => ({ ...result, ok: true, confirmed: true, amountUsd: txHash[2] === 'b' ? 9.5 : result.amountUsd }));
+    async ({ txHash }) => ({ ...result, ok: result.ok !== false, confirmed: result.confirmed !== false, amountUsd: txHash[2] === 'b' ? 9.5 : result.amountUsd }));
 
   const dep = gr.createDeposit(1, 'USDT-BEP20', 37000);
   result.amountUsd = Number(dep.send);
@@ -174,14 +174,17 @@ test('greenroom payments: deposits credit once, underpayment reviews, withdrawal
   assert.equal(balance(1), 164100); // hold released on reject, paid one settled by its hold
   assert.throws(() => gr.requestWithdrawal(1, true, { amount: 5000, asset: 'USDT-BEP20', dest: 'SolanaAddress11111111111111111111111', password: 'x' }), /not a valid destination/);
 
-  // TxID overwrite guard: a manual (unreachable chain) claim locks the TxID in place
+  // Manual (unreachable chain) claims are recorded but replaceable while the
+  // deposit is waiting — a typo can always be swapped for the real TxID.
   result = { ok: true, confirmed: true, amountUsd: 0, manual: true };
   const dep3 = gr.createDeposit(1, 'USDT-BEP20', 37000);
   const manual = await gr.claimDeposit(1, dep3.id, '0x' + 'd'.repeat(64));
   assert.equal(manual.status, 'checking');
-  await assert.rejects(() => gr.claimDeposit(1, dep3.id, '0x' + 'e'.repeat(64)), /already submitted/);
+  const swapped = await gr.claimDeposit(1, dep3.id, '0x' + 'e'.repeat(64));
+  assert.equal(swapped.status, 'checking');
+  assert.equal(db.prepare('SELECT tx FROM gr_deposits WHERE id=?').get(dep3.id).tx, '0x' + 'e'.repeat(64));
   result = { ok: true, confirmed: true, amountUsd: Number(dep3.send) };
-  const resub = await gr.claimDeposit(1, dep3.id, '0x' + 'd'.repeat(64)); // resubmitting the same TxID is fine
+  const resub = await gr.claimDeposit(1, dep3.id, '0x' + 'd'.repeat(64)); // swapping back verifies and credits
   assert.equal(resub.status, 'credited');
 
   // Cross-intent TxID reuse stays blocked by the unique constraint
@@ -221,4 +224,14 @@ test('greenroom payments: deposits credit once, underpayment reviews, withdrawal
   await gr.autoDetect();
   assert.equal(db.prepare('SELECT status FROM gr_deposits WHERE id=?').get(orphan.id).status, 'waiting');
   chain.rpcPost = origRpc;
+
+  // A verified-failed TxID (wrong chain / reverted) frees the slot instead of
+  // locking it: the player can always submit the real one afterwards.
+  result = { ok: false, error: 'transaction reverted on-chain' };
+  const dep7 = gr.createDeposit(1, 'USDT-BEP20', 37000);
+  await assert.rejects(() => gr.claimDeposit(1, dep7.id, '0x' + '7'.repeat(64)), /reverted on-chain/);
+  assert.equal(db.prepare('SELECT tx FROM gr_deposits WHERE id=?').get(dep7.id).tx, null);
+  result = { ok: true, confirmed: true, amountUsd: Number(dep7.send) };
+  const retry = await gr.claimDeposit(1, dep7.id, '0x' + '8'.repeat(64));
+  assert.equal(retry.status, 'credited');
 });
