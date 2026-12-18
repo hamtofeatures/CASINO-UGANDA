@@ -54,11 +54,10 @@
         <button id="tabReg" class="flex-1 py-1.5 rounded-full text-xs font-extrabold text-emerald-200/70">Create account</button>
       </div>
       <div class="space-y-3">
-        <input id="phone" type="tel" inputmode="tel" placeholder="+256712345678" autocomplete="tel" class="w-full px-4 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold placeholder-emerald-200/30 focus:border-grgold focus:outline-none" />
+        <input id="phone" type="text" placeholder="Your name (e.g. John Doe)" autocomplete="name" maxlength="40" class="w-full px-4 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold placeholder-emerald-200/30 focus:border-grgold focus:outline-none" />
         <input id="password" type="password" placeholder="Password (8+ characters)" autocomplete="current-password" class="w-full px-4 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold placeholder-emerald-200/30 focus:border-grgold focus:outline-none" />
         <div id="regExtra" hidden>
-          <input id="dob" type="date" aria-label="Date of birth" class="w-full px-4 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-semibold focus:border-grgold focus:outline-none" />
-          <p class="text-[10px] text-emerald-200/50 mt-1">You must be 18 or older. Play responsibly.</p>
+          <p class="text-[10px] text-emerald-200/50 mt-1">Pick a name you will remember — you log in with it. Play responsibly.</p>
         </div>
         <p id="authErr" class="hidden text-[11px] font-bold text-red-300"></p>
         <button id="btnAuth" class="w-full py-3 rounded-xl gr-play text-sm font-black">Log in</button>

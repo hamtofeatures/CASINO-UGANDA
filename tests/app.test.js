@@ -12,7 +12,7 @@ async function start(t, port, env) {
   return async (url, body, token) => (await fetch(`http://localhost:${port}${url}`, { method: body ? 'POST' : 'GET',
     headers: { 'x-forwarded-proto': 'https', 'x-admin-key': KEY, Authorization: `Bearer ${token}` }, body: body && JSON.stringify(body) })).json();
 }
-const user = async (c, n) => (await c('/register', { phone: `+25670000000${n}`, password: 'password1', dob: '1990-01-01' })).token;
+const user = async (c, n) => (await c('/register', { name: `Player ${n}`, password: 'password1' })).token;
 
 test('demo: agreed match pays 90%, disputed match is resolved by admin', async t => {
   const c = await start(t, 3601, { REAL_MONEY: '0' }), a = await user(c, 1), b = await user(c, 2);
@@ -38,15 +38,17 @@ test('live: rejected withdrawal is refunded', async t => {
   assert.equal((await c('/me', null, a)).balance, 5000);
 });
 
-test('pages: deep links with query strings serve; age gate rejects under-18 and bad dates', async t => {
+test('pages: deep links with query strings serve; name auth validates, dedupes case-insensitively', async t => {
   const c = await start(t, 3603, { REAL_MONEY: '0' });
   for (const p of ['/practice.html?game=matatu', '/showcase.html', '/?x=1']) {
     const r = await fetch(`http://localhost:3603${p}`, { headers: { 'x-forwarded-proto': 'https' } });
     assert.equal(r.status, 200, p);
   }
-  assert.equal((await c('/register', { phone: '+256700000003', password: 'password1', dob: '2015-01-01' })).error, 'You must be 18 or older');
-  assert.equal((await c('/register', { phone: '+256700000003', password: 'password1', dob: '1990-02-31' })).error, 'Invalid date of birth');
-  assert.equal((await c('/register', { phone: '+256700000003', password: 'password1', dob: '1' })).error, 'Date of birth must be YYYY-MM-DD');
+  assert.equal((await c('/register', { name: 'J', password: 'password1' })).error, 'Name must be 2 to 40 characters (letters, numbers, spaces, _ . -)');
+  await c('/register', { name: 'John Doe', password: 'password1' });
+  assert.equal((await c('/register', { name: 'john doe', password: 'password1' })).error, 'Name already registered');
+  assert.ok((await c('/login', { name: 'JOHN DOE', password: 'password1' })).token);
+  assert.equal((await c('/login', { name: 'John Doe', password: 'wrongpass1' })).error, 'Wrong name or password');
 });
 
 test('matches: my-matches lists own matches with report and cancel flow', async t => {
