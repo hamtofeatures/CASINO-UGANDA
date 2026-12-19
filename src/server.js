@@ -144,6 +144,9 @@ const GAMES = ['omweso', 'drafts', 'chess', 'ludo', 'matatu', 'pool'];
 // and decides the result — the client can no longer report its own win.
 const ENGINES = { drafts: require('./engines/drafts'), matatu: require('./engines/matatu'), omweso: require('./engines/omweso') };
 const TURN_MS = Number(process.env.TURN_MS) || 2 * 60e3; // server-side per-turn clock for engine matches
+// Engines may set their own pace (omweso relays fast at 30s); the default clock
+// covers the rest.
+const turnMs = game => (ENGINES[game] && ENGINES[game].TURN_MS) || TURN_MS;
 // Weekly competitive leagues: entry fee is preset per tier; players only enter
 // leagues at their current tier and climb (or drop) by finishing top or bottom.
 const TIERS = { 1: { name: 'Bronze', entry: 2000 }, 2: { name: 'Silver', entry: 5000 }, 3: { name: 'Gold', entry: 20000 }, 4: { name: 'Diamond', entry: 50000 } };
@@ -463,29 +466,35 @@ const player = {
     // only ever meet inside the same variant; anything else keeps draft44.
     const M = ENGINES[game];
     const variant = game === 'matatu' && M.VARIANT_IDS.includes(b.variant) ? b.variant : (game === 'matatu' ? 'draft44' : undefined);
+    // Omweso opens either classic (4 seeds per back-row pit) or balanced
+    // (2 everywhere); players only ever meet inside the same opening.
+    const setup = game === 'omweso' ? (b.setup === 'balanced' ? 'balanced' : 'classic') : undefined;
     const existing = get("SELECT id, status, game, stake FROM matches WHERE status IN ('open','playing') AND (p1=? OR p2=?) LIMIT 1", u.id, u.id);
     need(!existing, 'You already have an active or waiting match');
     need(balance(u.id) >= stake, 'Insufficient balance — deposit or use your bonus');
+    const engArg = game === 'matatu' ? variant : setup;
     const waiting = game === 'matatu'
       ? get("SELECT * FROM matches WHERE status='open' AND p2 IS NULL AND game=? AND stake=? AND COALESCE(json_extract(state,'$.variant'),'draft44')=? AND p1!=? ORDER BY id ASC LIMIT 1", game, stake, variant, u.id)
-      : get("SELECT * FROM matches WHERE status='open' AND p2 IS NULL AND game=? AND stake=? AND p1!=? ORDER BY id ASC LIMIT 1", game, stake, u.id);
+      : game === 'omweso'
+        ? get("SELECT * FROM matches WHERE status='open' AND p2 IS NULL AND game=? AND stake=? AND COALESCE(json_extract(state,'$.setup'),'classic')=? AND p1!=? ORDER BY id ASC LIMIT 1", game, stake, setup, u.id)
+        : get("SELECT * FROM matches WHERE status='open' AND p2 IS NULL AND game=? AND stake=? AND p1!=? ORDER BY id ASC LIMIT 1", game, stake, u.id);
     if (waiting) {
       const joined = run("UPDATE matches SET p2=?, status='playing', touched=? WHERE id=? AND status='open' AND p2 IS NULL", u.id, Date.now(), waiting.id);
       need(joined.changes, 'Someone else just took that match');
       if (M) {
         let st0 = {};
         try { st0 = JSON.parse(waiting.state || '{}'); } catch {}
-        if (!st0.engine) st0 = { ...M.create(variant), engine: game, ...(game === 'matatu' ? { variant } : {}), moves: [] };
-        run('UPDATE matches SET state=?, turn=?, turn_deadline=? WHERE id=?', JSON.stringify(st0), waiting.p1, Date.now() + TURN_MS, waiting.id);
+        if (!st0.engine) st0 = { ...M.create(engArg), engine: game, ...(game === 'matatu' ? { variant } : {}), moves: [] };
+        run('UPDATE matches SET state=?, turn=?, turn_deadline=? WHERE id=?', JSON.stringify(st0), waiting.p1, Date.now() + turnMs(waiting.game), waiting.id);
       }
       post(u.id, -stake, 'stake', `match_stake:${waiting.id}:${u.id}`);
       const opp = get('SELECT phone FROM users WHERE id=?', waiting.p1);
-      return { id: waiting.id, status: 'playing', game, stake, ...(game === 'matatu' ? { variant } : {}), opponent: opp ? opp.phone : 'Player' };
+      return { id: waiting.id, status: 'playing', game, stake, ...(game === 'matatu' ? { variant } : {}), ...(game === 'omweso' ? { setup } : {}), opponent: opp ? opp.phone : 'Player' };
     }
-    const state0 = M ? JSON.stringify({ ...M.create(variant), engine: game, ...(game === 'matatu' ? { variant } : {}), moves: [] }) : '{}';
+    const state0 = M ? JSON.stringify({ ...M.create(engArg), engine: game, ...(game === 'matatu' ? { variant } : {}), moves: [] }) : '{}';
     const id = Number(run("INSERT INTO matches(game,stake,p1,p2,status,created,touched,state,turn) VALUES(?,?,?,NULL,'open',?,?,?,?)", game, stake, u.id, Date.now(), Date.now(), state0, u.id).lastInsertRowid);
     post(u.id, -stake, 'stake', `match_stake:${id}:${u.id}`);
-    return { id, status: 'open', game, stake, ...(game === 'matatu' ? { variant } : {}) };
+    return { id, status: 'open', game, stake, ...(game === 'matatu' ? { variant } : {}), ...(game === 'omweso' ? { setup } : {}) };
   },
   'GET /match/state': (b, u) => {
     const m = get('SELECT * FROM matches WHERE id=? AND (p1=? OR p2=?)', Number(b.id), u.id, u.id);
@@ -531,8 +540,10 @@ const player = {
       state.moves = log.slice(-200);
       const done = r.result || null;
       const nextTurn = state.t === 1 ? m.p1 : m.p2;
-      run('UPDATE matches SET state=?, turn=?, touched=?, turn_deadline=? WHERE id=?', JSON.stringify(state), nextTurn, Date.now(), done ? 0 : Date.now() + TURN_MS, m.id);
-      const settled = done ? settleMatch(m, done.winner === 1 ? m.p1 : m.p2) : null;
+      run('UPDATE matches SET state=?, turn=?, touched=?, turn_deadline=? WHERE id=?', JSON.stringify(state), nextTurn, Date.now(), done ? 0 : Date.now() + turnMs(m.game), m.id);
+      // A winner of 0 (or none) is a draw — omweso's annulled never-ending
+      // relay — and settles through the refund path like any timeout draw.
+      const settled = done ? settleMatch(m, done.winner === 1 ? m.p1 : done.winner === 2 ? m.p2 : null) : null;
       return { ok: true, turn: nextTurn, result: done, settled, moveCount: state.moves.length };
     }
     if (eng && Array.isArray(state.b)) {
@@ -548,7 +559,7 @@ const player = {
       state.moves = log.slice(-200);
       const done = r.result || null;
       const nextTurn = state.mid != null ? u.id : (state.t === 1 ? m.p1 : m.p2);
-      run('UPDATE matches SET state=?, turn=?, touched=?, turn_deadline=? WHERE id=?', JSON.stringify(state), nextTurn, Date.now(), done ? 0 : Date.now() + TURN_MS, m.id);
+      run('UPDATE matches SET state=?, turn=?, touched=?, turn_deadline=? WHERE id=?', JSON.stringify(state), nextTurn, Date.now(), done ? 0 : Date.now() + turnMs(m.game), m.id);
       const settled = done ? settleMatch(m, done.winner === 0 ? null : done.winner === 1 ? m.p1 : m.p2) : null;
       return { ok: true, turn: nextTurn, result: done, settled, moveCount: state.moves.length };
     }
