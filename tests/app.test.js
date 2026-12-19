@@ -167,7 +167,7 @@ test('greenroom payments: deposits credit once, underpayment reviews, withdrawal
 
   const dep = gr.createDeposit(1, 'USDT-BEP20', 37000);
   result.amountUsd = Number(dep.send);
-  assert.ok(dep.send.startsWith('10.00'));
+  assert.ok(dep.send.startsWith('10.')); // dust offset is now up to ~$1 (6 micro digits)
   const claimed = await gr.claimDeposit(1, dep.id, '0x' + 'a'.repeat(64));
   assert.equal(claimed.status, 'credited');
   assert.equal(balance(1), 137000);
@@ -182,7 +182,9 @@ test('greenroom payments: deposits credit once, underpayment reviews, withdrawal
   gr.resolveDeposit(dep2.id, true);
   assert.equal(db.prepare("SELECT status FROM gr_deposits WHERE id=?").get(dep2.id).status, 'credited');
 
-  post(1, 0, 'stake', 'p1'); // withdrawals unlock only after a wagered round
+  // Playthrough: deposits (74,100) must be wagered before withdrawal. A
+  // stake plus its refund keeps the balance math below unchanged.
+  post(1, -100000, 'stake', 'p1'); post(1, 100000, 'refund', 'p1r');
   const small = gr.requestWithdrawal(1, false, { amount: 50000, asset: 'USDT-BEP20', dest: '0x2222222222222222222222222222222222222222', password: 'x' });
   assert.equal(small.status, 'review');
   assert.equal(balance(1), 174100 - 50000);
@@ -194,7 +196,7 @@ test('greenroom payments: deposits credit once, underpayment reviews, withdrawal
   const taxed = gr.requestWithdrawal(1, true, { amount: 20000, asset: 'USDT-BEP20', dest: '0x3333333333333333333333333333333333333333', password: 'x' });
   assert.equal(taxed.tax, 1500); // 15% of the 10,000 untaxed winnings
   assert.equal(taxed.payout, 18500);
-  gr.resolveWithdrawal(taxed.id, true, '0x' + 'c'.repeat(64));
+  await gr.resolveWithdrawal(taxed.id, true, '0x' + 'c'.repeat(64), true); // force: a synthetic tx has no on-chain receipt
   assert.equal(db.prepare('SELECT status FROM gr_withdrawals WHERE id=?').get(taxed.id).status, 'paid');
   gr.resolveWithdrawal(small.id, false);
   assert.equal(balance(1), 164100); // hold released on reject, paid one settled by its hold
@@ -358,4 +360,83 @@ test('login: parallel bursts cannot slip past the lockout (correct password late
   // A success refunds its slot: after a correct login the counters are clear.
   const burst2 = await Promise.all(Array.from({ length: 30 }, () => c('/login', { name: 'Burst User', password: 'wrong-wrong' })));
   assert.equal(burst2.filter(r => r.error === 'Wrong name or password').length <= 10, true);
+});
+
+test('signup: reserved official-sounding names are rejected server-side', async t => {
+  const c = await start(t, 3613, { REAL_MONEY: '0' });
+  assert.match((await c('/register', { name: 'Admin', password: 'password1' })).error, /reserved/);
+  assert.match((await c('/register', { name: 'Support', password: 'password1' })).error, /reserved/);
+  assert.ok((await c('/register', { name: 'Admin Fan', password: 'password1' })).token);
+});
+
+test('casino: abandoned poker hands are refunded by the sweep, not lost', async t => {
+  const { DatabaseSync } = require('node:sqlite');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ua-rounds-'));
+  const c = await start(t, 3614, { REAL_MONEY: '0', DATA_DIR: dir });
+  const a = await user(c, 31);
+  const b0 = (await c('/me', null, a)).balance;
+  const deal = await c('/play/poker', { stake: 1000 }, a);
+  assert.ok(deal.id);
+  assert.equal((await c('/me', null, a)).balance, b0 - 1000);
+  const db = new DatabaseSync(path.join(dir, 'arena-demo.db'));
+  db.prepare("UPDATE casino_rounds SET at=datetime('now','-3 hours') WHERE id=?").run(deal.id);
+  db.close();
+  const swept = (await c('/admin/sweep', { _x: 1 })).rounds;
+  assert.equal(swept.refunded, 1);
+  assert.equal((await c('/me', null, a)).balance, b0, 'the stake comes back after the round is swept');
+});
+
+test('backup: sealed with scrypt KDF and decryptable by scripts/decrypt-backup.js', async t => {
+  const { execFile } = require('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ua-backup-'));
+  await start(t, 3615, { REAL_MONEY: '0', AGRO_BACKUP_KEY: 'test-backup-passphrase-123', DATA_DIR: dir });
+  const bdir = path.join(dir, 'backups');
+  const files = fs.existsSync(bdir) ? fs.readdirSync(bdir).filter(f => f.endsWith('.db.enc')) : [];
+  assert.ok(files.length, 'an encrypted backup is written at boot');
+  const out = path.join(os.tmpdir(), 'ua-backup-out.db');
+  await new Promise((res, rej) => execFile(process.execPath, ['scripts/decrypt-backup.js', path.join(bdir, files[0]), 'test-backup-passphrase-123', out], (e, so, se) => e ? rej(new Error(se)) : res(so)));
+  assert.equal(fs.readFileSync(out).subarray(0, 15).toString(), 'SQLite format 3');
+});
+
+test('greenroom: risk flags, payout caps and playthrough keep withdrawals under control', async t => {
+  const { DatabaseSync } = require('node:sqlite');
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE ledger(id INTEGER PRIMARY KEY, user INT, amount INT, type TEXT, ref TEXT UNIQUE, at TEXT DEFAULT CURRENT_TIMESTAMP);
+    CREATE TABLE users(id INTEGER PRIMARY KEY, phone TEXT, salt TEXT, hash TEXT, dob TEXT, verified INT DEFAULT 0)`);
+  const need = (ok, m, c) => { if (!ok) throw Object.assign(new Error(m), { code: c }); };
+  const money = n => (Number.isSafeInteger(n) && n >= 1000 && n <= 5_000_000 ? n : need(false, 'bad amount'));
+  const balance = u => db.prepare('SELECT COALESCE(SUM(amount),0) b FROM ledger WHERE user=?').get(u).b;
+  const post = (u, a, ty, r) => db.prepare('INSERT INTO ledger(user,amount,type,ref) VALUES(?,?,?,?)').run(u, a, ty, r);
+  db.prepare("INSERT INTO users(id,phone) VALUES(1,'player 1')").run();
+  db.prepare("INSERT INTO users(id,phone) VALUES(2,'player 2')").run();
+  post(1, 200000, 'deposit', 'dep1');
+  post(2, 100000, 'deposit', 'dep2'); post(2, -100000, 'stake', 's2'); post(2, 100000, 'refund', 's2r');
+  process.env.GR_HOT_EVM_KEY = '0x' + '11'.repeat(32);
+  process.env.GR_DAILY_PAYOUT_UGX = '150000';
+  process.env.GR_DEPOSIT_ADDRESS_BEP20 = '0x1111111111111111111111111111111111111111';
+  process.env.UGX_PER_USD = '3700';
+  delete require.cache[require.resolve('../src/payments/greenroom')];
+  const gr = require('../src/payments/greenroom')(
+    { db, post, need, money, balance, canPlay: () => { throw new Error('canPlay must never gate withdrawals'); }, live: true, limits: () => ({ daily: 1000000 }) },
+    async () => ({ ok: true, confirmed: true, amountUsd: 10 }));
+  try {
+    // Anti-mixer playthrough: a deposit that was never wagered cannot leave.
+    assert.throws(() => gr.requestWithdrawal(1, true, { amount: 5000, asset: 'USDT-BEP20', dest: '0x2222222222222222222222222222222222222222' }), /Wager at least/);
+    post(1, -200000, 'stake', 's1'); post(1, 200000, 'refund', 's1r');
+    // A flagged first withdrawal (new destination) stays in review even with a hot key.
+    const w1 = gr.requestWithdrawal(1, true, { amount: 50000, asset: 'USDT-BEP20', dest: '0x2222222222222222222222222222222222222222' });
+    assert.equal(w1.status, 'review');
+    const s1 = await gr.settleWithdrawal(w1.id);
+    assert.match(s1.note, /manual approval/);
+    assert.equal(db.prepare('SELECT status FROM gr_withdrawals WHERE id=?').get(w1.id).status, 'review');
+    // Unverified accounts never auto-pay either.
+    const w2 = gr.requestWithdrawal(2, false, { amount: 20000, asset: 'USDT-BEP20', dest: '0x4444444444444444444444444444444444444444' });
+    const s2 = await gr.settleWithdrawal(w2.id);
+    assert.match(s2.note, /unverified-account/);
+    // Aggregate per-user daily payout cap (50k pending + 101k > 150k).
+    assert.throws(() => gr.requestWithdrawal(1, true, { amount: 101000, asset: 'USDT-BEP20', dest: '0x2222222222222222222222222222222222222222' }), /Daily payout limit/);
+  } finally {
+    delete process.env.GR_HOT_EVM_KEY; delete process.env.GR_DAILY_PAYOUT_UGX;
+    delete process.env.GR_DEPOSIT_ADDRESS_BEP20; delete process.env.UGX_PER_USD;
+  }
 });

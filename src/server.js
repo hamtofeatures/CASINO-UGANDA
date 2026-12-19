@@ -33,7 +33,10 @@ db.exec('PRAGMA busy_timeout=5000;');
 if (LIVE && !BACKUP_KEY) console.warn('[backup] AGRO_BACKUP_KEY is not set — database backups (password hashes, sessions, payments) are written UNENCRYPTED. Set AGRO_BACKUP_KEY before going live.');
 const fs = require('node:fs');
 const pages = { '/': 'index.html', '/practice.html': 'practice.html', '/showcase.html': 'showcase.html', '/admin.html': 'admin.html', '/admin': 'admin.html' };
-const JS = { '/app.js': 'app.js', '/game-bindings.js': 'game-bindings.js', '/qr.js': 'qr.js' };
+const JS = { '/app.js': 'app.js', '/game-bindings.js': 'game-bindings.js', '/qr.js': 'qr.js',
+  '/theme.js': 'theme.js', '/theme-admin.js': 'theme-admin.js', '/act.js': 'act.js', '/admin-app.js': 'admin-app.js',
+  '/vendor/tailwind-3.4.16.js': 'vendor/tailwind-3.4.16.js', '/vendor/three-r128.min.js': 'vendor/three-r128.min.js',
+  '/vendor/confetti-1.9.3.min.js': 'vendor/confetti-1.9.3.min.js' };
 const PWA = {
   '/manifest.json': ['manifest.json', 'application/manifest+json; charset=utf-8'],
   '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'],
@@ -57,6 +60,10 @@ function throttle(key, max) {
 const cleanName = v => String(v || '').replace(/[^\w .\-]/g, '').trim().replace(/\s+/g, ' ');
 const normName = v => cleanName(v).toLowerCase();
 const validName = n => n.length >= 2 && n.length <= 40;
+// Names players must not be able to claim: they read as official accounts.
+const RESERVED_NAMES = new Set(['admin', 'administrator', 'moderator', 'support', 'help', 'staff',
+  'system', 'security', 'greenroom', 'casino', 'bank', 'banker', 'treasury', 'owner', 'official', 'house']);
+const reservedName = n => RESERVED_NAMES.has(n) || RESERVED_NAMES.has(n.replace(/\s+/g, ''));
 setInterval(() => { // evict expired throttle entries so the map cannot grow forever
   const now = Date.now();
   for (const [k, t] of tries) if (now - t.at > 900000) tries.delete(k);
@@ -89,6 +96,8 @@ try { db.exec("ALTER TABLE matches ADD COLUMN state TEXT DEFAULT '{}'"); } catch
 try { db.exec('ALTER TABLE matches ADD COLUMN turn INT'); } catch {}
 try { db.exec('ALTER TABLE matches ADD COLUMN winner INT'); } catch {}
 try { db.exec('ALTER TABLE matches ADD COLUMN touched INT DEFAULT 0'); } catch {}
+try { db.exec('ALTER TABLE users ADD COLUMN created INT DEFAULT 0'); } catch {}
+try { db.exec("ALTER TABLE users ADD COLUMN reg_ip TEXT DEFAULT ''"); } catch {}
 // Per-game Open/Close switch controlled live from /admin.html
 db.exec("CREATE TABLE IF NOT EXISTS game_flags(game TEXT PRIMARY KEY, enabled INT DEFAULT 1, note TEXT DEFAULT '', updated_at INT DEFAULT 0)");
 const ALL_GAMES = [
@@ -143,7 +152,16 @@ function login(u) {
 }
 
 const limits = u => get('SELECT * FROM limits WHERE user=?', u) || { excluded_until: 0, daily: 500000 };
-const canPlay = u => need(limits(u).excluded_until < Date.now(), 'You are self-excluded or suspended', 403);
+const canPlay = u => {
+  need(limits(u).excluded_until < Date.now(), 'You are self-excluded or suspended', 403);
+  // Daily LOSS limit (the same limit.daily that caps deposits): rolling 24h net
+  // over stakes, wins, prizes and stake refunds. Losing more than the limit
+  // pauses wagered play until the window rolls off. Withdrawals are unaffected.
+  const net = get(`SELECT COALESCE(SUM(amount),0) s FROM ledger WHERE user=? AND at>datetime('now','-1 day')
+    AND (type IN ('stake','casino_stake','dice_stake','league_entry','refund')
+      OR type='win' OR type LIKE '%\\_win' ESCAPE '\\' OR type='league_prize')`, u).s;
+  need(net > -limits(u).daily, 'Daily loss limit reached — take a break, your limit resets in 24 hours', 403);
+};
 const exclude = (u, days) => {
   need(Number.isInteger(days) && days >= 1 && days <= 3650, 'Days must be 1 to 3650');
   run('INSERT INTO limits(user,excluded_until) VALUES(?,?) ON CONFLICT(user) DO UPDATE SET excluded_until=MAX(excluded_until,excluded.excluded_until)', u, Date.now() + days * 86400000);
@@ -213,9 +231,10 @@ function sweepLeagues() {
 // Register/login run their password-hashing awaits BEFORE any write
 // transaction opens: an await inside the shared connection's BEGIN IMMEDIATE
 // would let a concurrent request hit SQLite while a transaction is still open.
-async function registerAccount(b) {
+async function registerAccount(b, ip) {
   const name = normName(b.name || b.phone);
   need(validName(name), 'Name must be 2 to 40 characters (letters, numbers, spaces, _ . -)');
+  need(!reservedName(name), 'That name is reserved — choose another');
   const pw = String(b.password || '');
   need(pw.length >= 8 && pw.length <= 128, 'Password needs 8 to 128 characters');
   // Required in real-money mode (the 18+ check and the admin verification
@@ -234,8 +253,16 @@ async function registerAccount(b) {
   db.exec('BEGIN IMMEDIATE');
   try {
     need(!get('SELECT 1 FROM users WHERE LOWER(phone)=?', name), 'Name already registered');
-    const id = run('INSERT INTO users(phone,salt,hash,dob) VALUES(?,?,?,?)', name, salt, hash, dob).lastInsertRowid;
-    if (SIGNUP_BONUS) post(id, SIGNUP_BONUS, 'bonus', `signup:${id}`);
+    // Bonus farming guard (real-money only): at most GR_SIGNUP_BONUS_PER_IP
+    // bonuses per IP per 24h. Demo mode stays unrestricted for testing.
+    let bonus = SIGNUP_BONUS;
+    if (SIGNUP_BONUS && LIVE) {
+      const recent = get('SELECT COUNT(*) n FROM users WHERE reg_ip=? AND created>?', ip, Date.now() - 86400000).n;
+      const cap = Math.max(1, Number(process.env.GR_SIGNUP_BONUS_PER_IP) || 3);
+      if (recent >= cap) bonus = 0;
+    }
+    const id = run('INSERT INTO users(phone,salt,hash,dob,created,reg_ip) VALUES(?,?,?,?,?,?)', name, salt, hash, dob, Date.now(), ip || '').lastInsertRowid;
+    if (bonus) post(id, bonus, 'bonus', `signup:${id}`);
     if (!LIVE) { post(id, 50000, 'demo_credit', `welcome:${id}`); run('UPDATE users SET verified=1 WHERE id=?', id); }
     const out = login(id);
     db.exec('COMMIT');
@@ -251,7 +278,11 @@ async function loginAccount(b, ip) {
   // caps are hit every attempt — correct password included — gets 429.
   const kIp = `loginfail:${name}:${ip}`, kName = `loginfail:${name}`;
   throttle(kIp, 10); // one attacker cannot lock a victim out from their own device
-  throttle(kName, 30); // hard per-account cap against distributed brute force
+  // Per-account cap: the anti-DoS / anti-brute-force trade-off. 100 per 15 min
+  // still limits distributed guessing to ~9,600/day per account (impractical
+  // against 8+ char passwords) while needing 100 wrong guesses — not 30 — to
+  // lock a victim's name for 15 minutes.
+  throttle(kName, 100);
   const u = get('SELECT * FROM users WHERE LOWER(phone)=?', name);
   // A dummy hash on unknown names keeps the response time level.
   const ok = u ? await pwOk(String(b.password || ''), u.salt, u.hash)
@@ -543,7 +574,8 @@ const player = {
 };
 
 // Instant & round-based casino games, settled by server-side crypto RNG.
-Object.assign(player, require('./casino')({ db, post, need, money, balance, canPlay }).routes);
+const casino = require('./casino')({ db, post, need, money, balance, canPlay });
+Object.assign(player, casino.routes);
 // GREENROOM cashier read routes.
 Object.assign(player, {
   'GET /gr/config': () => ({ live: LIVE, enabled: LIVE && gr.enabled, assets: LIVE ? gr.assets : [], rate: gr.rate, ...gr.config }),
@@ -573,10 +605,10 @@ const admin = {
   }),
   'GET /admin/gr': () => gr.adminQueue(),
   'POST /admin/gr/deposit': b => gr.resolveDeposit(b.id, b.approve === true),
-  'POST /admin/gr/withdraw': b => gr.resolveWithdrawal(b.id, b.approve === true, b.tx),
+  'POST /admin/gr/withdraw': b => gr.resolveWithdrawal(b.id, b.approve === true, b.tx, b.force === true),
   'POST /admin/gr/network': b => gr.setNetwork(b.asset, b.enabled === true, b.note),
   'POST /admin/verify': b => { run('UPDATE users SET verified=1 WHERE id=?', b.user); return { ok: true }; },
-  'POST /admin/sweep': () => ({ leagues: (() => { sweepLeagues(); return 'ok'; })(), matches: sweepMatches() }),
+  'POST /admin/sweep': () => ({ leagues: (() => { sweepLeagues(); return 'ok'; })(), matches: sweepMatches(), rounds: casino.sweepRounds() }),
   'POST /admin/request': b => {
     const r = get("SELECT * FROM requests WHERE id=? AND status='pending'", b.id);
     need(r && typeof b.approve === 'boolean', 'Invalid request');
@@ -593,9 +625,13 @@ const server = http.createServer((req, res) => {
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Cache-Control', 'no-store');
   const path = new URL(req.url, 'http://localhost').pathname;
-  // index loads Google Fonts; the 3D lobby also loads Tailwind and three.js CDNs.
-  const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'";
+  // All third-party scripts (Tailwind, three.js, confetti) are vendored under
+  // /vendor and served same-origin, so script-src needs no remote origins.
+  // 'unsafe-inline' stays only because the pages still use inline onclick
+  // attributes; with no remote script origins the CDN-compromise vector is gone.
+  const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none'";
   res.setHeader('Content-Security-Policy', CSP);
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
   // Live mode listens behind an HTTPS proxy that sets these headers.
   if (LIVE && req.headers['x-forwarded-proto'] !== 'https') { res.writeHead(403); return res.end('HTTPS required'); }
   if (LIVE) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
@@ -604,8 +640,8 @@ const server = http.createServer((req, res) => {
   // dodge per-IP throttling. Set TRUST_PROXY=1 behind Caddy/Render.
   const fwd = String(req.headers['x-forwarded-for'] || '');
   const ip = LIVE && TRUST_PROXY
-    ? (BEHIND_CLOUDFLARE ? (req.headers['cf-connecting-ip'] || (fwd ? fwd.split(',')[0].trim() : '') || req.socket.remoteAddress)
-      : (fwd ? fwd.split(',')[0].trim() : '') || req.socket.remoteAddress)
+    ? (BEHIND_CLOUDFLARE ? (req.headers['cf-connecting-ip'] || (fwd ? fwd.split(',').pop().trim() : '') || req.socket.remoteAddress)
+      : (fwd ? fwd.split(',').pop().trim() : '') || req.socket.remoteAddress) // RIGHTMOST hop: a client can prepend fake XFF entries, only the last one was set by our proxy
     : (req.socket.remoteAddress || 'unknown');
   if (req.method === 'GET' && (pages[path] || JS[path] || PWA[path])) {
     const [file, type] = PWA[path] || [pages[path] || JS[path], pages[path] ? 'text/html; charset=utf-8' : 'text/javascript; charset=utf-8'];
@@ -638,7 +674,7 @@ const server = http.createServer((req, res) => {
       if (route !== 'POST /play/crash/status' || !crashSession) throttle(`all:${ip}`, 1000);
       if (route === 'POST /register' || route === 'POST /login') throttle(`auth:${ip}`, 100);
       if (route === 'POST /register' || route === 'POST /login') { // hashing awaits run before any transaction opens
-        out = route === 'POST /register' ? await registerAccount(body) : await loginAccount(body, ip);
+        out = route === 'POST /register' ? await registerAccount(body, ip) : await loginAccount(body, ip);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify(out));
       }
@@ -724,11 +760,14 @@ const server = http.createServer((req, res) => {
 server.requestTimeout = 10000;
 server.listen(process.env.PORT || 3000, process.env.HOST || '0.0.0.0');
 
-function sealBackup(buf) { // AES-256-GCM with AGRO_BACKUP_KEY (key material = sha256 of the passphrase)
-  const key = crypto.createHash('sha256').update(BACKUP_KEY).digest();
+function sealBackup(buf) { // AES-256-GCM, key = scrypt(AGRO_BACKUP_KEY, per-file salt) — GRENC2
+  // scrypt (N=2^15) makes offline brute-force of a weak passphrase expensive;
+  // the salt is unique per backup so precomputed tables are useless.
+  const salt = crypto.randomBytes(16);
+  const key = crypto.scryptSync(BACKUP_KEY, salt, 32, { N: 1 << 14, r: 8, p: 1 });
   const iv = crypto.randomBytes(12);
   const c = crypto.createCipheriv('aes-256-gcm', key, iv);
-  return Buffer.concat([Buffer.from('GRENC1'), iv, c.update(buf), c.final(), c.getAuthTag()]);
+  return Buffer.concat([Buffer.from('GRENC2'), salt, iv, c.update(buf), c.final(), c.getAuthTag()]);
 }
 async function r2Put(key, body) { // S3 SigV4 PUT — Cloudflare R2 is S3-compatible
   const ep = new URL(process.env.R2_ENDPOINT);
@@ -816,3 +855,4 @@ function sweepMatchesBody() {
   return { expired, timedOut };
 }
 setInterval(() => { try { sweepMatches(); } catch (e) { console.warn('[matches] sweep failed:', e.message); } }, 60000).unref();
+setInterval(() => { try { casino.sweepRounds(); } catch (e) { console.warn('[rounds] sweep failed:', e.message); } }, 600000).unref(); // refund abandoned poker/blackjack hands
