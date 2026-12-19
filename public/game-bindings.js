@@ -316,6 +316,107 @@ function bindGame(id) {
     poll = setInterval(load, 2500);
     gsStop = () => { clearInterval(poll); poll = null; };
   }
+  if (id === 'omweso') {
+    let mid = null, dstate = null, poll = null, busy = false, resetView = false, pendingPit = null;
+    const status = (t, cls = 'text-emerald-200') => { const el = $('owStatus'); if (el) { el.textContent = t; el.className = 'w-full text-center text-sm font-black min-h-5 ' + cls; } };
+    const show = lobby => { if ($('owLobby')) $('owLobby').hidden = !lobby; if ($('owPlay')) $('owPlay').hidden = lobby; };
+    // Display rows top→bottom: opponent's back, opponent's front, your front, your back.
+    const ROWS = you => you === 1
+      ? [[24, 31], [16, 23], [0, 7], [8, 15]]
+      : [[8, 15], [0, 7], [16, 23], [24, 31]];
+    const paint = () => {
+      if (!dstate) return;
+      const st = dstate.state;
+      const legal = dstate.legal || [];
+      const myTurn = dstate.status === 'playing' && st.t === dstate.youAre;
+      const board = $('owBoard');
+      if (board) {
+        board.innerHTML = ROWS(dstate.youAre).map(([lo, hi]) => `<div class="grid grid-cols-8 gap-1 mb-1">${Array.from({ length: hi - lo + 1 }, (_, k) => {
+          const pit = dstate.youAre === 1 ? lo + k : hi - k;
+          const mine = dstate.youAre === 1 ? pit < 16 : pit >= 16;
+          const n = st.b[pit];
+          const lm = legal.find(m => m.pit === pit);
+          const ok = myTurn && !!lm;
+          const inner = dstate.youAre === 1 ? pit < 8 : pit >= 16 && pit < 24;
+          return `<button type="button" data-pit="${pit}" ${ok ? '' : 'disabled'} class="ow-pit ${ok ? 'cursor-pointer' : 'opacity-55'} rounded-lg flex flex-col items-center justify-center font-black"
+            style="aspect-ratio:.72;border:1px solid ${ok ? '#f5b727' : mine ? 'rgba(52,211,153,.35)' : 'rgba(148,163,184,.22)'};background:${inner ? 'rgba(16,185,129,.14)' : 'rgba(4,16,9,.5)'};color:${n ? '#f8fafc' : 'rgba(248,250,252,.35)'}">
+            <span class="text-sm leading-none">${n || ''}</span>${lm && lm.dir === 'cw' ? '<span class="text-[7px] text-grgold leading-none mt-0.5">⟳</span>' : ''}</button>`;
+        }).join('')}</div>`).join('');
+        board.querySelectorAll('[data-pit]').forEach(btn => btn.onclick = () => tapPit(+btn.dataset.pit));
+      }
+      if ($('owDirPick')) $('owDirPick').hidden = pendingPit == null;
+    };
+    const banner = () => {
+      const ff = $('owForfeit'), again = $('owAgain');
+      if (!dstate) return;
+      if (dstate.status === 'playing') {
+        const myTurn = dstate.state.t === dstate.youAre;
+        status(myTurn ? 'Your turn — sow from a pit with 2+ seeds' : 'Opponent thinking…', myTurn ? 'text-grgold' : 'text-emerald-200/70');
+        if (ff) ff.hidden = false; if (again) again.hidden = true;
+      } else if (dstate.status === 'settled') {
+        if (dstate.winner == null) status('Draw — both stakes refunded', 'text-emerald-300');
+        else if (dstate.winner === dstate.youAre) status('You win — your opponent cannot move 🎉', 'text-emerald-300');
+        else status('You cannot move — opponent wins', 'text-red-300');
+        if (ff) ff.hidden = true; if (again) again.hidden = false;
+      } else if (dstate.status === 'cancelled') { status('Match cancelled — stake refunded', 'text-emerald-200/70'); if (ff) ff.hidden = true; if (again) again.hidden = false; }
+      else status('Waiting for an opponent…', 'text-emerald-200/70');
+    };
+    const tapPit = pit => {
+      if (!dstate || dstate.status !== 'playing' || dstate.state.t !== dstate.youAre) return;
+      const opts = (dstate.legal || []).filter(m => m.pit === pit);
+      if (!opts.length) return;
+      if (opts.length === 1) { pendingPit = null; send({ pit, dir: opts[0].dir }); return; }
+      pendingPit = pit; // both directions capture — let the player choose
+      paint();
+    };
+    const send = async move => {
+      if (busy) return;
+      busy = true;
+      try { await api('/match/move', { id: mid, move }); }
+      catch (err) { status(err.message || 'Move failed', 'text-red-300'); }
+      finally { busy = false; pendingPit = null; if ($('owDirPick')) $('owDirPick').hidden = true; load(); }
+    };
+    const load = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const mine = await api('/match/mine');
+        const active = mine.active;
+        if (!active || active.game !== 'omweso') {
+          if (dstate && dstate.status === 'settled' && !resetView) return;
+          show(true); mid = null; dstate = null; resetView = false;
+          const f0 = $('owFind'); if (f0) { f0.disabled = false; f0.textContent = 'FIND OPPONENT'; }
+          return;
+        }
+        mid = active.id;
+        if (active.status === 'open') {
+          show(true);
+          const f = $('owFind'); if (f) { f.disabled = true; f.textContent = 'WAITING FOR OPPONENT…'; }
+          return;
+        }
+        const d = await api(`/match/state?id=${mid}`);
+        dstate = d;
+        show(false);
+        paint(); banner();
+        const f = $('owFind'); if (f) { f.disabled = false; f.textContent = 'FIND OPPONENT'; }
+      } catch {} finally { busy = false; }
+    };
+    if ($('owDirPick')) $('owDirPick').querySelectorAll('[data-dir]').forEach(btn => btn.onclick = () => {
+      if (pendingPit == null) return;
+      send({ pit: pendingPit, dir: btn.dataset.dir });
+    });
+    $('owFind').onclick = async () => {
+      const s = stakeVal(); if (!s) return;
+      const d = await gsPlay('/match/find', { game: 'omweso', stake: s });
+      if (d && d.id) { mid = d.id; showToast(d.status === 'playing' ? `Matched vs ${d.opponent}!` : 'Waiting for an opponent…'); load(); }
+    };
+    $('owForfeit').onclick = async () => { if (mid) { await gsPlay('/match/forfeit', { id: mid }); load(); } };
+    $('owAgain').onclick = () => { resetView = true; show(true); };
+    $('owRefresh').onclick = () => load();
+    load();
+    poll = setInterval(load, 2500);
+    gsStop = () => { clearInterval(poll); poll = null; };
+  }
   if (id === 'drafts') {
     const ownsSq = (s, p) => s && ((s === 'r' || s === 'R') === (p === 1));
     const KING = { r: 'R', b: 'B' };
