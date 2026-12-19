@@ -893,6 +893,7 @@ const GAMES_UI = {
         </div>
         <div class="flex items-center justify-center gap-5 my-3">
           <button id="mtDraw" class="w-16 h-24 rounded-xl text-center font-black flex flex-col items-center justify-center gap-1 border-2 border-grgold" style="background:linear-gradient(145deg,#0f5f42,#041e14);color:#fff3c4"><span id="mtDrawIco" class="text-xl">＋</span><span id="mtDrawLbl" class="text-[9px] uppercase tracking-wide">Draw</span></button>
+          <div id="mtCutBase" hidden class="w-12 h-[72px] rounded-lg border-2 border-grgold/60 flex flex-col justify-between p-1 font-black" style="background:linear-gradient(165deg,#0f4028,#04170d);color:#ffe08a" title="Cutter — the face-up base card that sets the cut suit"></div>
           <div id="mtTop" class="w-[72px] h-[104px] rounded-xl border-2 border-grgold flex flex-col justify-between p-1.5 font-black" style="background:linear-gradient(165deg,#fff,#e8edf2);color:#0f172a"></div>
         </div>
         <div class="flex justify-center gap-2">

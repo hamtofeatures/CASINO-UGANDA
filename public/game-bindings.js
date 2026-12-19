@@ -120,25 +120,26 @@ function bindGame(id) {
     const isRed = s => s === '♥' || s === '♦';
     let mid = null, sel = null, dstate = null, poll = null, busy = false, resetView = false, wildIdx = null;
     const VAR_META = {
-      draft44: { label: 'Draft 44', stack: 'a 2/3', rules: [
+      draft44: { label: 'Draft 44', stack: 'a 2/3', block: false, skips: [], rules: [
         "Match the top card's suit or rank — or play an Ace and name the suit.",
         '2 / 3 stack penalties: play one to pass them on, or draw them all.',
         '7 is a bonus — play again. Empty your hand to shout MATATU! and win.',
       ] },
-      classic52: { label: 'Classic 52', stack: 'a 2', rules: [
+      classic52: { label: 'Classic 52', stack: 'a 2', block: true, skips: ['8', 'J'], rules: [
         "Match the top card's suit or rank — or play an Ace and name the suit.",
         'A 2 forces 2 draws. Counter with your own 2, block with A♠, or take the cards.',
         '8 and J skip your opponent — you play again.',
         'The 7 of the cut suit ends the round: lowest hand total wins, ties go to the cutter.',
       ] },
-      joker54: { label: 'Joker 54', stack: 'a 2/3/Joker', rules: [
+      joker54: { label: 'Joker 54', stack: 'a 2/3/Joker', block: true, skips: ['8', 'J'], rules: [
         "Match the top card's suit or rank — or play an Ace and name the suit.",
         'Bombs stack: 2 (+2), 3 (+3), Joker (+5, names the suit). Any bomb answers a penalty.',
         'The opposite Joker counters a Joker bomb; A♠ cancels any penalty and opens the suit.',
         'Cut with the 7 of the cut suit only if the rest of your hand is 20 points or less.',
       ] },
     };
-    let mtVariant = localStorage.getItem('gr_mt_variant') || 'draft44';
+    let mtVariant = 'draft44';
+    try { mtVariant = localStorage.getItem('gr_mt_variant') || 'draft44'; } catch {}
     if (!VAR_META[mtVariant]) mtVariant = 'draft44';
     let cutIdx = null;
     const paintVariants = () => {
@@ -154,17 +155,34 @@ function bindGame(id) {
     paintVariants();
     if ($('mtVariants')) $('mtVariants').querySelectorAll('[data-variant]').forEach(b => b.onclick = () => {
       mtVariant = b.dataset.variant;
-      localStorage.setItem('gr_mt_variant', mtVariant);
+      try { localStorage.setItem('gr_mt_variant', mtVariant); } catch {}
       buzz(6); sfx.tap();
       paintVariants();
     });
     const status = (t, cls = 'text-emerald-200') => { const el = $('mtStatus'); if (el) { el.textContent = t; el.className = 'w-full text-center text-sm font-black min-h-5 ' + cls; } };
     const show = lobby => { if ($('mtLobby')) $('mtLobby').hidden = !lobby; if ($('mtPlay')) $('mtPlay').hidden = lobby; };
-    const cardFace = (c, extra = '', tag = null) => `<div class="w-[54px] h-[80px] rounded-lg border-2 flex flex-col justify-between p-1 font-black ${extra}" style="background:linear-gradient(165deg,#fff,#e5e9ef);border-color:#94a3b8;color:#0f172a">
-      <span class="text-[11px] ${isRed(c.s) ? 'text-red-600' : ''}">${c.r}${c.s}</span>
-      <span class="text-xl text-center ${isRed(c.s) ? 'text-red-600' : ''}">${c.s}</span>
-      <span class="text-[8px] uppercase text-center text-amber-700">${tag != null ? tag : c.r === '7' ? 'Bonus' : c.r === '2' || c.r === '3' ? '+' + c.r : c.r === 'A' ? 'Wild' : ''}</span>
-    </div>`;
+    const cardFace = (c, extra = '', tag = null, variant = 'draft44') => {
+      if (c.r === 'Joker') {
+        const red = c.s === 'red';
+        return `<div class="w-[54px] h-[80px] rounded-lg border-2 flex flex-col justify-between p-1 font-black ${extra}" style="background:linear-gradient(165deg,#fff,${red ? '#fde3e3' : '#e6ebf7'});border-color:#94a3b8;color:${red ? '#b91c1c' : '#1e3a8a'}">
+          <span class="text-[8px] uppercase font-black">${red ? 'Red' : 'Black'}</span>
+          <span class="text-2xl text-center leading-none">🃏</span>
+          <span class="text-[8px] uppercase text-center text-amber-700">+5</span>
+        </div>`;
+      }
+      const vm = VAR_META[variant] || VAR_META.draft44;
+      const auto = variant === 'draft44'
+        ? (c.r === '7' ? 'Bonus' : c.r === '2' || c.r === '3' ? '+' + c.r : c.r === 'A' ? 'Wild' : '')
+        : (c.r === 'A' ? (c.s === '♠' && vm.block ? 'Block' : 'Wild')
+          : c.r === '2' ? '+2'
+          : variant === 'joker54' && c.r === '3' ? '+3'
+          : vm.skips.includes(c.r) ? 'Skip' : '');
+      return `<div class="w-[54px] h-[80px] rounded-lg border-2 flex flex-col justify-between p-1 font-black ${extra}" style="background:linear-gradient(165deg,#fff,#e5e9ef);border-color:#94a3b8;color:#0f172a">
+        <span class="text-[11px] ${isRed(c.s) ? 'text-red-600' : ''}">${c.r}${c.s}</span>
+        <span class="text-xl text-center ${isRed(c.s) ? 'text-red-600' : ''}">${c.s}</span>
+        <span class="text-[8px] uppercase text-center text-amber-700">${tag != null ? tag : auto}</span>
+      </div>`;
+    };
     const paint = () => {
       if (!dstate) return;
       const st = dstate.state;
@@ -192,12 +210,23 @@ function bindGame(id) {
       cutIdx = cutEntry ? cutEntry.idx : null;
       const cutBtn = $('mtCut');
       if (cutBtn) cutBtn.hidden = !(myTurn && cutEntry);
-      const mid = (st.hand.length - 1) / 2;
+      const cb = $('mtCutBase');
+      if (cb) {
+        cb.hidden = !st.cut;
+        if (st.cut) {
+          const red = isRed(st.cut.s);
+          cb.innerHTML = `<span class="text-[10px] ${red ? 'text-red-300' : ''}">${st.cut.r}</span>
+            <span class="text-lg text-center ${red ? 'text-red-300' : ''}">${st.cut.s}</span>
+            <span class="text-[6px] uppercase text-center text-grgold">Cutter</span>`;
+        }
+      }
+      const fanMid = (st.hand.length - 1) / 2;
       $('mtHand').innerHTML = st.hand.map((c, i) => {
         const lm = legal.find(x => x.idx === i);
         const ok = myTurn && !!lm;
-        const rot = (i - mid) * Math.min(4, 16 / Math.max(1, st.hand.length));
-        return `<button type="button" data-mi="${i}" ${ok ? '' : 'disabled'} class="mt-card ${ok ? '' : 'opacity-45'}" style="transform:rotate(${rot}deg)">${cardFace(c, ok ? '!border-grgold' : '', lm && lm.cut && !lm.wild && !(st.suit && (c.s === st.suit || c.r === st.top.r)) ? 'Cut' : null)}</button>`;
+        const rot = (i - fanMid) * Math.min(4, 16 / Math.max(1, st.hand.length));
+        const cutOnly = lm && lm.cut && !lm.wild && !(st.suit && (c.s === st.suit || c.r === st.top.r));
+        return `<button type="button" data-mi="${i}" ${ok ? '' : 'disabled'} class="mt-card ${ok ? '' : 'opacity-45'}" style="transform:rotate(${rot}deg)">${cardFace(c, ok ? '!border-grgold' : '', cutOnly ? 'Cut' : null, st.variant)}</button>`;
       }).join('');
       $('mtHand').querySelectorAll('[data-mi]').forEach(btn => btn.onclick = () => tapCard(+btn.dataset.mi));
     };
@@ -207,7 +236,7 @@ function bindGame(id) {
       if (dstate.status === 'playing') {
         const myTurn = dstate.state.t === dstate.youAre;
         const vm = VAR_META[dstate.state.variant] || VAR_META.draft44;
-        status(myTurn ? (dstate.state.penalty > 0 ? `Penalty +${dstate.state.penalty} — stack ${vm.stack}, block with A♠, or draw` : 'Your turn') : 'Opponent thinking…', myTurn ? 'text-grgold' : 'text-emerald-200/70');
+        status(myTurn ? (dstate.state.penalty > 0 ? `Penalty +${dstate.state.penalty} — stack ${vm.stack}${vm.block ? ', block with A♠' : ''}, or draw` : 'Your turn') : 'Opponent thinking…', myTurn ? 'text-grgold' : 'text-emerald-200/70');
         if (ff) ff.hidden = false; if (again) again.hidden = true;
       } else if (dstate.status === 'settled') {
         if (dstate.winner == null) status('Draw — both stakes refunded', 'text-emerald-300');
@@ -225,11 +254,6 @@ function bindGame(id) {
         const st = dstate.state, c = st.hand[i];
         const normal = !!st.suit && (c.s === st.suit || c.r === st.top.r);
         if (!normal) { send({ type: 'cut', idx: i }); return; }
-      }
-      if (lm.wild && !dstate.state.suit) {
-        wildIdx = i;
-        $('mtSuitPick').hidden = false;
-        return;
       }
       if (lm.wild) { wildIdx = i; $('mtSuitPick').hidden = false; return; }
       send({ type: 'play', idx: i });

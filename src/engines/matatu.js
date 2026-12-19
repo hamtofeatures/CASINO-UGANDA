@@ -284,6 +284,7 @@ const view = (state, player) => ({
   penalty: state.penalty,
   variant: state.variant || 'draft44',
   cutSuit: state.cutSuit || null,
+  cut: state.cut || null,
   points: handPoints(state.hands[player - 1], state.variant),
   t: state.t,
   moves: (state.moves || []).slice(-10),
