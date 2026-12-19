@@ -7,6 +7,7 @@ function bindGame(id) {
       $('dCU').textContent = v + '%'; $('dCO').textContent = (99 - v) + '%';
       $('dMultU').textContent = (Math.floor(9900 / v) / 100).toFixed(2) + '×';
       $('dMultO').textContent = (Math.floor(9900 / (99 - v)) / 100).toFixed(2) + '×';
+      gsPayMult = Math.floor(9900 / v) / 100; gsPayLabel = 'Under win'; updGsPay();
     };
     $('dTarget').oninput = upd; upd();
     const run = async dir => {
@@ -35,6 +36,7 @@ function bindGame(id) {
     $('dOver').onclick = () => run('over');
   }
   if (id === 'slots') {
+    gsPayMult = 80; gsPayLabel = 'Top win'; updGsPay();
     $('spinBtn').onclick = async () => {
       const s = stakeVal(); if (!s) return;
       $('spinBtn').disabled = true; buzz();
@@ -64,12 +66,14 @@ function bindGame(id) {
     // European wheel pocket order — the animation must land where the real
     // wheel would, not in numerical sort order.
     const EURO = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
+    const rbMult = (kind, n) => kind === 'dozen' ? 3 : kind === 'straight' ? 36 : 2;
     const rbBtns = [...document.querySelectorAll('[data-rb]')];
     rbBtns.forEach(b => b.onclick = () => {
       const [kind, n] = b.dataset.rb.split(':');
       bet = n ? { kind, n: +n } : { kind }; buzz();
       rbBtns.forEach(x => x.classList.remove('ring-2', 'ring-grgold'));
       b.classList.add('ring-2', 'ring-grgold');
+      gsPayMult = rbMult(kind, n); gsPayLabel = 'Win'; updGsPay();
     });
     const spin = async b2 => {
       if (spinning) return;
@@ -94,7 +98,11 @@ function bindGame(id) {
       }, 2900);
       gsStop = () => { clearTimeout(reveal); spinning = false; };
     };
-    $('straightGo').onclick = () => { if (!spinning) spin({ kind: 'straight', n: +$('straightN').value || 0 }); };
+    $('straightGo').onclick = () => {
+      if (spinning) return;
+      gsPayMult = 36; gsPayLabel = 'Win'; updGsPay();
+      spin({ kind: 'straight', n: +$('straightN').value || 0 });
+    };
     bindGame._rouletteSpin = spin;
     // Tapping a bet only SELECTS it — a real stake needs the SPIN button, so a
     // mis-tap on mobile cannot place an instant wager.
@@ -102,6 +110,7 @@ function bindGame(id) {
     if (go) go.onclick = () => { if (!spinning) spin(bet); };
   }
   if (id === 'lotto') {
+    gsPayMult = 100000; gsPayLabel = 'Top win'; updGsPay();
     const sel = new Set();
     let playing = false;
     const lock = on => {
@@ -112,7 +121,7 @@ function bindGame(id) {
     };
     const paintLotto = () => document.querySelectorAll('.lnb').forEach(b => {
       const n = +b.dataset.ln;
-      b.className = 'lnb aspect-square rounded-lg text-[11px] font-black ' + (sel.has(n) ? 'gr-play' : 'bg-[#0a1f14] border border-emerald-800');
+      b.className = 'lnb aspect-square rounded-lg text-xs font-black ' + (sel.has(n) ? 'gr-play' : 'bg-[#0a1f14] border border-emerald-800');
     });
     if ($('lottoQuick')) $('lottoQuick').onclick = () => {
       if (playing) return;
@@ -123,8 +132,8 @@ function bindGame(id) {
     if ($('lottoClear')) $('lottoClear').onclick = () => { if (playing) return; sel.clear(); buzz(6); paintLotto(); };
     document.querySelectorAll('.lnb').forEach(b => b.onclick = () => {
       const n = +b.dataset.ln; buzz(6);
-      if (sel.has(n)) { sel.delete(n); b.className = 'lnb aspect-square rounded-lg bg-[#0a1f14] border border-emerald-800 text-[11px] font-black'; }
-      else if (sel.size < 5) { sel.add(n); b.className = 'lnb aspect-square rounded-lg gr-play text-[11px] font-black'; }
+      if (sel.has(n)) { sel.delete(n); b.className = 'lnb aspect-square rounded-lg bg-[#0a1f14] border border-emerald-800 text-xs font-black'; }
+      else if (sel.size < 5) { sel.add(n); b.className = 'lnb aspect-square rounded-lg gr-play text-xs font-black'; }
       else showToast('Only 5 numbers');
     });
     $('lottoGo').onclick = async () => {
@@ -137,13 +146,14 @@ function bindGame(id) {
         if (!d) return;
         document.querySelectorAll('.lnb').forEach(b => {
           const n = +b.dataset.ln;
-          b.className = 'lnb aspect-square rounded-lg text-[11px] font-black ' + (d.drawn.includes(n) ? (sel.has(n) ? 'gr-play ring-2 ring-white' : 'bg-emerald-600 text-white') : sel.has(n) ? 'bg-[#0a1f14] border border-grgold text-grgold' : 'bg-[#0a1f14] border border-emerald-800 text-emerald-100/50');
+          b.className = 'lnb aspect-square rounded-lg text-xs font-black ' + (d.drawn.includes(n) ? (sel.has(n) ? 'gr-play ring-2 ring-white' : 'bg-emerald-600 text-white') : sel.has(n) ? 'bg-[#0a1f14] border border-grgold text-grgold' : 'bg-[#0a1f14] border border-emerald-800 text-emerald-100/50');
         });
         gsMsg(d.payout > 0, d.payout > 0 ? `${d.matches} matches — ${fmt(d.payout)} UGX!` : `${d.matches} match${d.matches === 1 ? '' : 'es'} — no win`);
       } finally { playing = false; lock(false); }
     };
   }
   if (id === 'keno') {
+    gsPayMult = 60000; gsPayLabel = 'Top win'; updGsPay();
     const sel = new Set();
     let playing = false;
     const lock = on => {
@@ -154,7 +164,7 @@ function bindGame(id) {
     };
     const paintKeno = () => document.querySelectorAll('.knb').forEach(b => {
       const n = +b.dataset.kn;
-      b.className = 'knb aspect-square rounded-lg text-[10px] font-black ' + (sel.has(n) ? 'gr-play' : 'bg-[#0a1f14] border border-emerald-800');
+      b.className = 'knb aspect-square rounded-lg text-xs font-black ' + (sel.has(n) ? 'gr-play' : 'bg-[#0a1f14] border border-emerald-800');
     });
     if ($('kenoQuick')) $('kenoQuick').onclick = () => {
       if (playing) return;
@@ -165,8 +175,8 @@ function bindGame(id) {
     if ($('kenoClear')) $('kenoClear').onclick = () => { if (playing) return; sel.clear(); buzz(6); paintKeno(); };
     document.querySelectorAll('.knb').forEach(b => b.onclick = () => {
       const n = +b.dataset.kn; buzz(6);
-      if (sel.has(n)) { sel.delete(n); b.className = 'knb aspect-square rounded-lg bg-[#0a1f14] border border-emerald-800 text-[10px] font-black'; }
-      else if (sel.size < 10) { sel.add(n); b.className = 'knb aspect-square rounded-lg gr-play text-[10px] font-black'; }
+      if (sel.has(n)) { sel.delete(n); b.className = 'knb aspect-square rounded-lg bg-[#0a1f14] border border-emerald-800 text-xs font-black'; }
+      else if (sel.size < 10) { sel.add(n); b.className = 'knb aspect-square rounded-lg gr-play text-xs font-black'; }
       else showToast('Max 10 numbers');
     });
     $('kenoGo').onclick = async () => {
@@ -179,7 +189,7 @@ function bindGame(id) {
         if (!d) return;
         document.querySelectorAll('.knb').forEach(b => {
           const n = +b.dataset.kn;
-          b.className = 'knb aspect-square rounded-lg text-[10px] font-black ' + (d.drawn.includes(n) ? (sel.has(n) ? 'gr-play ring-2 ring-white' : 'bg-emerald-600 text-white') : sel.has(n) ? 'bg-[#0a1f14] border border-grgold text-grgold' : 'bg-[#0a1f14] border border-emerald-800 text-emerald-100/50');
+          b.className = 'knb aspect-square rounded-lg text-xs font-black ' + (d.drawn.includes(n) ? (sel.has(n) ? 'gr-play ring-2 ring-white' : 'bg-emerald-600 text-white') : sel.has(n) ? 'bg-[#0a1f14] border border-grgold text-grgold' : 'bg-[#0a1f14] border border-emerald-800 text-emerald-100/50');
         });
         gsMsg(d.payout > 0, d.payout > 0 ? `${d.matches} hits — ${fmt(d.payout)} UGX!` : `${d.matches} hits — no win`);
       } finally { playing = false; lock(false); }
@@ -205,10 +215,11 @@ function bindGame(id) {
         btns.forEach(b => { b.disabled = false; b.classList.remove('btn-busy'); });
       }
     };
-    document.querySelectorAll('[data-nd]').forEach(b => b.onclick = () => play({ mode: 'digit', pick: +b.dataset.nd }));
-    document.querySelectorAll('[data-nm]').forEach(b => b.onclick = () => play({ mode: 'oddEven', pick: b.dataset.nm }));
+    document.querySelectorAll('[data-nd]').forEach(b => b.onclick = () => { gsPayMult = 8.5; gsPayLabel = 'Win'; updGsPay(); play({ mode: 'digit', pick: +b.dataset.nd }); });
+    document.querySelectorAll('[data-nm]').forEach(b => b.onclick = () => { gsPayMult = 1.95; gsPayLabel = 'Win'; updGsPay(); play({ mode: 'oddEven', pick: b.dataset.nm }); });
   }
   if (id === 'poker') {
+    gsPayMult = 250; gsPayLabel = 'Top win'; updGsPay();
     let roundId = null, drawn = false, busy = false;
     let cards = [], holds = new Set();
     const paint = () => {
@@ -254,8 +265,16 @@ function bindGame(id) {
         $('pDeal').hidden = false;
       } finally { busy = false; $('pDraw').disabled = false; }
     };
+    api('/play/poker/state').then(st => {
+      if (!st || !st.live) return;
+      roundId = st.id; drawn = false; holds = new Set(); cards = st.cards;
+      paint();
+      $('pDraw').hidden = false; $('pDeal').hidden = true;
+      gsMsg(null, 'Live hand resumed — tap cards to hold, then draw');
+    }).catch(() => {});
   }
   if (id === 'blackjack') {
+    gsPayMult = 2; gsPayLabel = 'Win'; updGsPay();
     let roundId = null, acting = false;
     const cardHtml = (c, hide) => `<div class="card-face ${!hide && (c.includes('♥') || c.includes('♦')) ? 'card-red' : ''} w-12 h-[68px] text-base font-black flex items-center justify-center">${hide ? '🂠' : c}</div>`;
     const btns = on => { $('bjHit').hidden = $('bjStand').hidden = $('bjDouble').hidden = !on; };
@@ -284,7 +303,11 @@ function bindGame(id) {
       try {
         const d = await gsPlay('/play/blackjack/action', { id: roundId, action });
         if (!d) return null;
-        if (d.cards) $('bjPlayer').innerHTML = d.cards.map(c => cardHtml(c)).join('');
+        if (d.cards) {
+          $('bjPlayer').innerHTML = d.cards.map(c => cardHtml(c)).join('');
+          // Double is only legal on the first two cards: hide it once they're gone.
+          if (d.cards.length > 2) $('bjDouble').hidden = true;
+        }
         if (d.dealer) $('bjDealer').innerHTML = d.dealer.map(c => cardHtml(c)).join('');
         return d;
       } finally { acting = false; lock(false); }
@@ -305,11 +328,34 @@ function bindGame(id) {
       if (d.outcome === 'bust') { gsMsg(false, 'Bust!'); endRound(); }
       else if (d.dealer) { gsMsg(d.payout > 0, d.outcome === 'push' ? 'Push' : d.payout > 0 ? `Doubled win +${fmt(d.payout)}!` : 'Dealer wins'); endRound(); }
     };
+    api('/play/blackjack/state').then(st => {
+      if (!st || !st.live) return;
+      roundId = st.id;
+      $('bjPlayer').innerHTML = st.cards.map(c => cardHtml(c)).join('');
+      $('bjDealer').innerHTML = cardHtml(st.dealerUp) + cardHtml(null, true);
+      $('bjDeal').hidden = true;
+      btns(true);
+      if (st.doubled || st.cards.length > 2) $('bjDouble').hidden = true;
+      gsMsg(null, 'Live hand resumed — hit or stand');
+    }).catch(() => {});
   }
   if (id === 'crash') {
     let roundId = null, raf = null, poll = null, startAt = 0, localStart = 0, running = false;
     const growth = 0.25;
     const KEY = 'gr_crash_round';
+    const HKEY = 'gr_crash_hist';
+    const paintHist = () => {
+      const el = $('cHist'); if (!el) return;
+      let h = [];
+      try { h = JSON.parse(localStorage.getItem(HKEY)) || []; } catch {}
+      el.innerHTML = h.slice(-10).reverse().map(v =>
+        `<span class="px-1.5 py-0.5 rounded-md text-xs font-black tabular-nums ${v >= 2 ? 'bg-emerald-600/40 text-emerald-100' : 'bg-red-900/40 text-red-200'}">${v.toFixed(2)}×</span>`).join('');
+    };
+    const addHist = v => {
+      try { const h = JSON.parse(localStorage.getItem(HKEY)) || []; h.push(v); localStorage.setItem(HKEY, JSON.stringify(h.slice(-10))); } catch {}
+      paintHist();
+    };
+    paintHist();
     const saveRound = () => { try { localStorage.setItem(KEY, JSON.stringify({ id: roundId, start: startAt })); } catch {} };
     const clearRound = () => { try { localStorage.removeItem(KEY); } catch {} };
     const drawCurve = mult => {
@@ -345,6 +391,7 @@ function bindGame(id) {
     };
     const bust = cp => {
       stopAll(); clearRound();
+      buzz(120); addHist(cp);
       $('cRocket').textContent = '💥'; $('cRocket').classList.add('busted');
       $('cMult').classList.add('busted');
       $('cMult').textContent = cp.toFixed(2) + '×';
@@ -398,6 +445,7 @@ function bindGame(id) {
         $('cMult').textContent = d.mult.toFixed(2) + '×';
         drawCurve(d.mult);
         sfx.cash(); buzz(30);
+        addHist(d.mult);
         celebrate(d.mult >= 2);
         gsMsg(true, `Cashed out at ${d.mult.toFixed(2)}× — +${fmt(d.payout)} UGX!`);
         $('cCash').hidden = true; $('cGo').hidden = false; $('cGo').textContent = 'LAUNCH AGAIN';

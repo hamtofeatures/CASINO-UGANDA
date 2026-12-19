@@ -9,6 +9,7 @@ let filterCat = 'all';
 let soundOn = lget('gr_sound') !== '0', hapticOn = lget('gr_haptic') !== '0';
 let lang = lget('gr_lang') || 'en';
 let sessionStart = Number(sget('gr_session') || 0) || Date.now();
+let sessionStartBal = null;
 let lastBreakHour = 0;
 function resetSessionTimer() {
   sessionStart = Date.now(); lastBreakHour = 0;
@@ -89,6 +90,12 @@ async function loadMe() { me = await api('/me'); paintBalances(); paintHeroStats
 function paintBalances() {
   const b = `${fmt(me.balance)} UGX`;
   $('walletBalance').textContent = b; $('walletBig').textContent = b; $('gsBalance').textContent = b;
+  if (sessionStartBal == null) sessionStartBal = me.balance;
+  if (typeof me.balance === 'number' && $('gsSession')) {
+    const net = me.balance - sessionStartBal;
+    $('gsSession').textContent = `Session: ${net >= 0 ? '+' : '−'}${fmt(Math.abs(net))} UGX`;
+    $('gsSession').className = `text-xs font-black tabular-nums ${net >= 0 ? 'text-emerald-300' : 'text-red-300'}`;
+  }
   $('playerTag').textContent = `${me.name || me.phone}${me.verified ? ' · ID ✓' : ' · ID pending'}`;
   $('verifiedTick').classList.toggle('hidden', !me.verified);
   const init = avatarGlyph(me.avatar, String(me.id).slice(-2));
@@ -100,21 +107,21 @@ function paintBalances() {
 
 /* ============================ CATALOG & TILES ============================ */
 const CATALOG = [
-  { id: 'lotto', name: 'Uganda Lotto', icon: '🎱', cat: 'ugandan', blurb: 'Pick 5 of 36 · match to win' },
-  { id: 'keno', name: 'Keno', icon: '🔴', cat: 'ugandan', blurb: 'Pick up to 10 of 40' },
-  { id: 'numbers', name: 'Local Numbers', icon: '🔢', cat: 'ugandan', blurb: 'Lucky digit & odd/even' },
-  { id: 'omweso', name: 'Omweso', icon: '🪵', cat: 'ugandan', blurb: '3D board · sow & capture', lobby: true },
-  { id: 'slots', name: 'Slots', icon: '🎰', cat: 'casino', blurb: '3 reels · triple pays big' },
-  { id: 'roulette', name: 'Roulette', icon: '🎡', cat: 'casino', blurb: 'Single-zero wheel' },
-  { id: 'blackjack', name: 'Blackjack', icon: '🂡', cat: 'casino', blurb: 'Beat the dealer to 21' },
-  { id: 'poker', name: 'Poker', icon: '🃏', cat: 'casino', blurb: 'Jacks or Better draw' },
-  { id: 'crash', name: 'Crash', icon: '🚀', cat: 'casino', blurb: 'Cash out before the bust' },
-  { id: 'dice', name: 'Dice', icon: '🎲', cat: 'casino', blurb: 'Set your own odds' },
-  { id: 'matatu', name: 'Matatu', icon: '🂱', cat: 'skill', blurb: '3D cards vs CPU', lobby: true },
-  { id: 'drafts', name: 'Drafts', icon: '👑', cat: 'skill', blurb: '3D board vs CPU', lobby: true },
-  { id: 'chess', name: 'Mini Chess', icon: '♟️', cat: 'skill', blurb: '5×5 legal chess', lobby: true },
-  { id: 'ludo', name: 'Quick Ludo', icon: '🎯', cat: 'skill', blurb: '3D die race', lobby: true },
-  { id: 'pool', name: '8-Ball Pool', icon: '🎱', cat: 'skill', blurb: '3D cue physics', lobby: true },
+  { id: 'lotto', name: 'Uganda Lotto', icon: '🎱', cat: 'ugandan', vs: 'house', blurb: 'Pick 5 of 36 · match to win' },
+  { id: 'keno', name: 'Keno', icon: '🔴', cat: 'ugandan', vs: 'house', blurb: 'Pick up to 10 of 40' },
+  { id: 'numbers', name: 'Local Numbers', icon: '🔢', cat: 'ugandan', vs: 'house', blurb: 'Lucky digit & odd/even' },
+  { id: 'omweso', name: 'Omweso', icon: '🪵', cat: 'ugandan', vs: 'cpu', blurb: '3D board · sow & capture', lobby: true },
+  { id: 'slots', name: 'Slots', icon: '🎰', cat: 'casino', vs: 'house', blurb: '3 reels · triple pays big' },
+  { id: 'roulette', name: 'Roulette', icon: '🎡', cat: 'casino', vs: 'house', blurb: 'Single-zero wheel' },
+  { id: 'blackjack', name: 'Blackjack', icon: '🂡', cat: 'casino', vs: 'house', blurb: 'Beat the dealer to 21' },
+  { id: 'poker', name: 'Poker', icon: '🃏', cat: 'casino', vs: 'house', blurb: 'Jacks or Better draw' },
+  { id: 'crash', name: 'Crash', icon: '🚀', cat: 'casino', vs: 'house', blurb: 'Cash out before the bust' },
+  { id: 'dice', name: 'Dice', icon: '🎲', cat: 'casino', vs: 'house', blurb: 'Set your own odds' },
+  { id: 'matatu', name: 'Matatu', icon: '🂱', cat: 'skill', vs: 'cpu', blurb: '3D cards · vs CPU or players', lobby: true },
+  { id: 'drafts', name: 'Drafts', icon: '👑', cat: 'skill', vs: 'cpu', blurb: '3D board · vs CPU or players', lobby: true },
+  { id: 'chess', name: 'Mini Chess', icon: '♟️', cat: 'skill', vs: 'cpu', blurb: '5×5 legal chess', lobby: true },
+  { id: 'ludo', name: 'Quick Ludo', icon: '🎯', cat: 'skill', vs: 'cpu', blurb: '3D die race', lobby: true },
+  { id: 'pool', name: '8-Ball Pool', icon: '🎱', cat: 'skill', vs: 'cpu', blurb: '3D cue physics', lobby: true },
 ];
 let GAME_FLAGS = {};
 async function loadGameFlags() {
@@ -137,7 +144,7 @@ const duelCard = g => {
     <div class="deck-icon-stage">${g.icon}</div>
     <div class="text-center px-2">
       <div class="text-lg font-black text-white leading-tight">${esc(g.name)}</div>
-      <div class="text-[11px] text-emerald-100/70 leading-snug mt-1">${esc(closed && GAME_FLAGS[g.id].note ? GAME_FLAGS[g.id].note : g.blurb)}</div>
+      <div class="text-xs text-emerald-100/70 leading-snug mt-1">${esc(closed && GAME_FLAGS[g.id].note ? GAME_FLAGS[g.id].note : g.blurb)}</div>
     </div>
     <button class="w-4/5 py-2.5 rounded-xl ${closed ? 'bg-slate-800 text-slate-400' : 'gr-play'} text-xs font-black" onclick="openGame('${g.id}')">${closed ? 'Closed' : t('play') + ' ▸'}</button>
   </div>`;
@@ -171,7 +178,7 @@ function syncDots() {
     b.className = 'h-1.5 rounded-full transition-all ' + (i === idx ? 'w-5 bg-grgold' : 'w-1.5 bg-emerald-500/35');
   });
   const g = shelfList[idx];
-  if (g && $('gamesDockHint')) $('gamesDockHint').textContent = `Tap to launch ${g.name}`;
+  if (g && $('gamesDockHint')) $('gamesDockHint').textContent = `Tap to launch ${g.name}<span class="ml-1 px-1.5 py-0.5 rounded-full align-middle ${g.vs === 'house' ? 'bg-amber-400/15 text-amber-300 border border-amber-400/30' : g.vs === 'cpu' ? 'bg-white/5 text-emerald-200/80 border border-white/10' : 'bg-emerald-400/15 text-emerald-300 border border-emerald-400/30'} text-[10px] font-black tracking-wide">${g.vs === 'house' ? 'VS HOUSE' : g.vs === 'cpu' ? 'VS CPU' : 'VS PLAYER'}</span>`;
 }
 $('gamesDock').addEventListener('click', () => {
   const g = shelfList[shelfIdx];
@@ -311,6 +318,7 @@ function stopHero3D() {
 }
 function celebrate(big) {
   if (typeof confetti !== 'function' || document.hidden) return;
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   confetti({ particleCount: big ? 130 : 60, spread: big ? 80 : 55, origin: { y: 0.65 },
     colors: ['#fde047', '#f5b727', '#22c55e', '#ffffff'] });
 }
@@ -706,9 +714,34 @@ function paintRewardsAndVip() {
 
 /* ============================ FULL-SCREEN GAMES ============================ */
 let gsStop = null;
-const stakeRow = (def = 1000) => `<div class="flex items-center gap-2 w-full max-w-xs">
-  <input id="gStake" type="number" inputmode="numeric" value="${def}" class="flex-1 px-4 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-sm font-black tabular-nums" />
-  <div class="flex gap-1">${[1000, 2000, 5000].map(v => `<button class="px-2.5 py-2 rounded-lg bg-[#0a1f14] border border-emerald-800 text-[10px] font-black" onclick="$('gStake').value=${v};buzz()">${fmt(v)}</button>`).join('')}</div></div>`;
+let gsPayMult = 0, gsPayLabel = 'Win'; // set per game by bindGame; 0 hides the preview
+function setStake(v) { const el = $('gStake'); if (!el) return; el.value = v; updGsPay(); buzz(); }
+function adjStake(f) { const el = $('gStake'); if (!el) return; el.value = Math.max(1000, Math.min(5000000, Math.floor((+el.value || 0) * f))); updGsPay(); buzz(); }
+function updGsPay() { // what a win actually pays: 10% platform charge on the PROFIT only
+  const el = $('gsPay'); if (!el) return;
+  const st = Math.floor(+$('gStake').value || 0);
+  if (!(st >= 1000) || !(gsPayMult > 0)) { el.textContent = ''; return; }
+  const gross = Math.floor(st * gsPayMult);
+  const net = gross - Math.floor((gross - st) * 0.1);
+  el.textContent = `${gsPayLabel} → you receive ≈ ${fmt(net)} UGX (a 10% platform charge applies to the profit)`;
+}
+const stakeRow = (def = 1000) => {
+  let last = 0;
+  try { last = +localStorage.getItem('gr_stake_' + (currentGame || '')) || 0; } catch {}
+  const start = last >= 1000 ? last : def;
+  return `<div class="w-full max-w-xs space-y-1.5">
+  <div class="flex items-center gap-2">
+    <input id="gStake" type="number" inputmode="numeric" value="${start}" oninput="updGsPay()" aria-label="Stake in UGX" class="flex-1 min-w-0 px-4 py-3 rounded-xl bg-[#08150d] border border-emerald-900 text-base font-black tabular-nums" />
+    <div class="flex gap-1">${[1000, 5000, 10000].map(v => `<button type="button" class="px-3 py-3 rounded-lg bg-[#0a1f14] border border-emerald-800 text-xs font-black" onclick="setStake(${v})">${fmt(v)}</button>`).join('')}</div>
+  </div>
+  <div class="flex gap-1">
+    <button type="button" class="flex-1 py-2.5 rounded-lg bg-[#0a1f14] border border-emerald-800 text-xs font-black" onclick="adjStake(0.5)">½×</button>
+    <button type="button" class="flex-1 py-2.5 rounded-lg bg-[#0a1f14] border border-emerald-800 text-xs font-black" onclick="adjStake(2)">2×</button>
+    <button type="button" class="flex-1 py-2.5 rounded-lg bg-[#0a1f14] border border-emerald-800 text-xs font-black" onclick="setStake(${start})">Repeat</button>
+  </div>
+  <div id="gsPay" class="text-xs font-bold text-emerald-200/80 text-center min-h-5" aria-live="polite"></div>
+</div>`;
+};
 const gsMsg = (ok, msg) => { const el = $('gsMsg'); el.textContent = msg; el.className = 'text-sm font-black ' + (ok === true ? 'text-emerald-300' : ok === false ? 'text-red-300' : 'text-emerald-200/70'); if (ok === true) sfx.win(); else if (ok === false) sfx.lose(); };
 const wrap = inner => `<div class="w-full max-w-sm flex flex-col items-center gap-4">${inner}</div>`;
 const GAMES_UI = {
@@ -718,16 +751,16 @@ const GAMES_UI = {
     <div class="w-full max-w-xs space-y-2">
       <div class="flex justify-between text-xs font-bold"><span>Target</span><b id="dTargetV">50</b></div>
       <input id="dTarget" type="range" min="2" max="98" value="50" class="w-full range-gold">
-      <div class="text-center text-[11px] font-bold text-emerald-200/70">Pays <b id="dMultU" class="text-grgold tabular-nums">1.98×</b> under · <b id="dMultO" class="text-grgold tabular-nums">2.02×</b> over</div>
+      <div class="text-center text-xs font-bold text-emerald-200/70">Pays <b id="dMultU" class="text-grgold tabular-nums">1.98×</b> under · <b id="dMultO" class="text-grgold tabular-nums">2.02×</b> over · RTP ≈ 99%</div>
       <div class="grid grid-cols-2 gap-2">
         <button id="dUnder" class="py-3 rounded-xl gr-green-btn text-xs font-black">Roll Under (<b id="dCU">50%</b>)</button>
         <button id="dOver" class="py-3 rounded-xl gr-play text-xs font-black">Roll Over (<b id="dCO">49%</b>)</button>
       </div>
     </div>
-    <div id="gsMsg" class="text-sm font-black h-5"></div>`),
+    <div id="gsMsg" class="text-sm font-black h-5" role="status" aria-live="polite"></div>`),
   slots: () => wrap(`
     <div class="flex gap-2.5">${[0, 1, 2].map(i => `<div class="reel-window w-20 h-24 sm:w-24 sm:h-28 rounded-2xl flex items-center justify-center overflow-hidden"><div id="reel${i}" class="text-4xl sm:text-5xl select-none">🍒</div></div>`).join('')}</div>
-    <div class="flex flex-wrap justify-center gap-1.5 text-[10px] font-bold text-emerald-200/75 max-w-xs">
+    <div class="flex flex-wrap justify-center gap-1.5 text-xs font-bold text-emerald-200/75 max-w-xs">
       <span class="px-2 py-0.5 rounded-full bg-white/5 border border-white/10">⭐ ×80</span>
       <span class="px-2 py-0.5 rounded-full bg-white/5 border border-white/10">7️⃣ ×40</span>
       <span class="px-2 py-0.5 rounded-full bg-white/5 border border-white/10">💎 ×20</span>
@@ -737,14 +770,14 @@ const GAMES_UI = {
     </div>
     ${stakeRow()}
     <button id="spinBtn" class="w-full max-w-xs py-3.5 rounded-2xl gr-play text-sm font-black tracking-wide">SPIN REELS</button>
-    <div id="gsMsg" class="text-sm font-black h-5"></div>`),
+    <div id="gsMsg" class="text-sm font-black h-5" role="status" aria-live="polite"></div>`),
   roulette: () => wrap(`
     <div class="relative w-56 h-56">
       <div id="wheel" class="wheel absolute inset-0 rounded-full border-8 border-grgold transition-transform duration-[3s]" style="transform: rotate(0deg)"></div>
       <div class="absolute inset-0 flex items-center justify-center"><div id="pocket" class="w-16 h-16 rounded-full bg-[#041009] border-4 border-grgold flex items-center justify-center text-2xl font-black">0</div></div>
     </div>
     ${stakeRow()}
-    <div class="grid grid-cols-3 gap-1.5 w-full max-w-xs text-[11px] font-black">
+    <div class="grid grid-cols-3 gap-1.5 w-full max-w-xs text-xs font-black">
       <button data-rb="red" class="py-2.5 rounded-lg bg-red-600 ring-2 ring-grgold">Red ×2</button>
       <button data-rb="black" class="py-2.5 rounded-lg bg-black border border-white/30">Black ×2</button>
       <button data-rb="odd" class="py-2.5 rounded-lg bg-[#0a1f14] border border-emerald-800">Odd ×2</button>
@@ -755,34 +788,34 @@ const GAMES_UI = {
       <button data-rb="dozen:2" class="py-2.5 rounded-lg bg-[#0a1f14] border border-emerald-800">2nd12 ×3</button>
       <button data-rb="dozen:3" class="py-2.5 rounded-lg bg-[#0a1f14] border border-emerald-800">3rd12 ×3</button>
     </div>
-    <button id="rbGo" class="w-full max-w-xs py-3 rounded-xl gr-play text-sm font-black">SPIN ▸</button>
+    <button id="rbGo" class="w-full max-w-xs py-3.5 rounded-xl gr-play text-sm font-black">SPIN ▸</button>
     <div class="flex items-center gap-2 w-full max-w-xs">
       <input id="straightN" type="number" min="0" max="36" placeholder="Straight number (×36)" class="flex-1 px-3 py-2.5 rounded-xl bg-[#08150d] border border-emerald-900 text-xs font-semibold">
       <button id="straightGo" class="px-4 py-2.5 rounded-xl gr-play text-xs font-black">Bet</button>
     </div>
-    <div id="gsMsg" class="text-sm font-black h-5"></div>`),
+    <div id="gsMsg" class="text-sm font-black h-5" role="status" aria-live="polite"></div>`),
   lotto: () => wrap(`
-    <div class="text-[11px] text-emerald-200/70 text-center">Pick exactly 5 numbers (1-36) · 2×2 · 3×10 · 4×500 · 5×100,000</div>
-    <div class="grid grid-cols-6 gap-1.5 w-full max-w-xs">${Array.from({ length: 36 }, (_, i) => `<button data-ln="${i + 1}" class="lnb aspect-square rounded-lg bg-[#0a1f14] border border-emerald-800 text-[11px] font-black">${i + 1}</button>`).join('')}</div>
+    <div class="text-xs text-emerald-200/70 text-center">Pick exactly 5 numbers (1-36) · 2×2 · 3×10 · 4×500 · 5×100,000 · RTP ≈ 83%</div>
+    <div class="grid grid-cols-6 gap-1.5 w-full max-w-xs">${Array.from({ length: 36 }, (_, i) => `<button data-ln="${i + 1}" class="lnb aspect-square rounded-lg bg-[#0a1f14] border border-emerald-800 text-xs font-black">${i + 1}</button>`).join('')}</div>
     ${stakeRow()}
     <div class="flex gap-2 w-full max-w-xs">
       <button id="lottoQuick" type="button" class="flex-1 py-2.5 rounded-xl bg-[#0a1f14] border border-grgold/50 text-xs font-black text-grgold">⚡ Quick Pick</button>
       <button id="lottoClear" type="button" class="px-4 py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 text-xs font-black text-emerald-200/80">Clear</button>
     </div>
     <button id="lottoGo" class="px-8 py-3 rounded-xl gr-play text-sm font-black">DRAW</button>
-    <div id="gsMsg" class="text-sm font-black h-5"></div>`),
+    <div id="gsMsg" class="text-sm font-black h-5" role="status" aria-live="polite"></div>`),
   keno: () => wrap(`
-    <div class="text-[11px] text-emerald-200/70 text-center">Pick 1-10 numbers (1-40) · 10 drawn</div>
-    <div class="grid grid-cols-5 gap-1.5 w-full max-w-xs">${Array.from({ length: 40 }, (_, i) => `<button data-kn="${i + 1}" class="knb aspect-square rounded-lg bg-[#0a1f14] border border-emerald-800 text-[10px] font-black">${i + 1}</button>`).join('')}</div>
+    <div class="text-xs text-emerald-200/70 text-center">Pick 1-10 numbers (1-40) · 10 drawn · RTP ≈ 80–95%</div>
+    <div class="grid grid-cols-5 gap-1.5 w-full max-w-xs">${Array.from({ length: 40 }, (_, i) => `<button data-kn="${i + 1}" class="knb aspect-square rounded-lg bg-[#0a1f14] border border-emerald-800 text-xs font-black">${i + 1}</button>`).join('')}</div>
     ${stakeRow()}
     <div class="flex gap-2 w-full max-w-xs">
       <button id="kenoQuick" type="button" class="flex-1 py-2.5 rounded-xl bg-[#0a1f14] border border-grgold/50 text-xs font-black text-grgold">⚡ Quick Pick 5</button>
       <button id="kenoClear" type="button" class="px-4 py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 text-xs font-black text-emerald-200/80">Clear</button>
     </div>
     <button id="kenoGo" class="px-8 py-3 rounded-xl gr-play text-sm font-black">DRAW</button>
-    <div id="gsMsg" class="text-sm font-black h-5"></div>`),
+    <div id="gsMsg" class="text-sm font-black h-5" role="status" aria-live="polite"></div>`),
   numbers: () => wrap(`
-    <div class="text-[11px] text-emerald-200/70 text-center">Lucky digit: match 0-9 for ×8.5 · or coin flip for ×1.95</div>
+    <div class="text-xs text-emerald-200/70 text-center">Lucky digit: match 0-9 for ×8.5 · or coin flip for ×1.95</div>
     <div class="grid grid-cols-5 gap-2 w-full max-w-xs">${Array.from({ length: 10 }, (_, i) => `<button data-nd="${i}" class="py-3 rounded-xl bg-[#0a1f14] border border-emerald-800 text-lg font-black">${i}</button>`).join('')}</div>
     <div class="grid grid-cols-2 gap-2 w-full max-w-xs">
       <button data-nm="odd" class="py-3 rounded-xl gr-green-btn text-xs font-black">ODD ×1.95</button>
@@ -790,42 +823,43 @@ const GAMES_UI = {
     </div>
     ${stakeRow()}
     <div class="text-6xl" id="nFace">❓</div>
-    <div id="gsMsg" class="text-sm font-black h-5"></div>`),
+    <div id="gsMsg" class="text-sm font-black h-5" role="status" aria-live="polite"></div>`),
   poker: () => wrap(`
-    <div class="text-[11px] text-emerald-200/70 text-center">Jacks or Better: tap cards to HOLD, then draw · pair J+ ×1 · two pair ×2 · trips ×3 · straight ×4 · flush ×6 · full house ×9 · quads ×25 · straight flush ×50 · royal ×250</div>
+    <div class="text-xs text-emerald-200/70 text-center">Jacks or Better: tap cards to HOLD, then draw · pair J+ ×1 · two pair ×2 · trips ×3 · straight ×4 · flush ×6 · full house ×9 · quads ×25 · straight flush ×50 · royal ×250</div>
     <div class="flex gap-1.5" id="pCards"></div>
     ${stakeRow()}
     <div class="flex gap-2">
       <button id="pDeal" class="px-6 py-3 rounded-xl gr-play text-xs font-black">DEAL</button>
       <button id="pDraw" class="px-6 py-3 rounded-xl gr-green-btn text-xs font-black" hidden>DRAW</button>
     </div>
-    <div id="gsMsg" class="text-sm font-black h-5"></div>`),
+    <div id="gsMsg" class="text-sm font-black h-5" role="status" aria-live="polite"></div>`),
   blackjack: () => wrap(`
-    <div class="text-[11px] text-emerald-200/70 text-center">Dealer stands on 17 · blackjack pays 3:2</div>
+    <div class="text-xs text-emerald-200/70 text-center">Dealer stands on 17 · blackjack pays 3:2 · RTP ≈ 99.5%</div>
     <div class="w-full max-w-xs space-y-3">
-      <div><div class="text-[10px] font-bold uppercase text-emerald-300/70 mb-1">Dealer</div><div class="flex gap-1.5 min-h-[68px]" id="bjDealer"></div></div>
-      <div><div class="text-[10px] font-bold uppercase text-grgold mb-1">You</div><div class="flex gap-1.5 min-h-[68px]" id="bjPlayer"></div></div>
+      <div><div class="text-xs font-bold uppercase text-emerald-300/70 mb-1">Dealer</div><div class="flex gap-1.5 min-h-[68px]" id="bjDealer"></div></div>
+      <div><div class="text-xs font-bold uppercase text-grgold mb-1">You</div><div class="flex gap-1.5 min-h-[68px]" id="bjPlayer"></div></div>
     </div>
     ${stakeRow()}
     <div class="flex gap-2 flex-wrap justify-center">
-      <button id="bjDeal" class="px-6 py-3 rounded-xl gr-play text-xs font-black">DEAL</button>
-      <button id="bjHit" class="px-5 py-3 rounded-xl gr-green-btn text-xs font-black" hidden>HIT</button>
-      <button id="bjStand" class="px-5 py-3 rounded-xl bg-[#0a1f14] border border-emerald-700 text-xs font-black" hidden>STAND</button>
-      <button id="bjDouble" class="px-5 py-3 rounded-xl bg-[#0a1f14] border border-grgold/60 text-xs font-black text-grgold" hidden>×2</button>
+      <button id="bjDeal" class="px-8 py-4 rounded-xl gr-play text-sm font-black">DEAL</button>
+      <button id="bjHit" class="flex-1 max-w-[9rem] py-4 rounded-xl gr-green-btn text-sm font-black" hidden>HIT</button>
+      <button id="bjStand" class="flex-1 max-w-[9rem] py-4 rounded-xl bg-[#0a1f14] border border-emerald-700 text-sm font-black" hidden>STAND</button>
+      <button id="bjDouble" class="flex-1 max-w-[7rem] py-4 rounded-xl bg-[#0a1f14] border border-grgold/60 text-sm font-black text-grgold" hidden>DOUBLE</button>
     </div>
-    <div id="gsMsg" class="text-sm font-black h-5"></div>`),
+    <div id="gsMsg" class="text-sm font-black h-5" role="status" aria-live="polite"></div>`),
   crash: () => wrap(`
     <div class="text-7xl" id="cRocket">🚀</div>
     <div class="text-6xl font-black rocket-glow tabular-nums" id="cMult">1.00×</div>
     <canvas id="cChart" width="320" height="140" class="w-full max-w-xs rounded-2xl bg-[#08150d] border border-emerald-900"></canvas>
     <div class="w-full max-w-xs space-y-1.5">
-      <div class="flex justify-between text-[11px] font-bold"><span class="text-emerald-200/70">Auto cashout</span><b id="cAutoV" class="text-grgold tabular-nums">2.00×</b></div>
+      <div class="flex justify-between text-xs font-bold"><span class="text-emerald-200/70">Auto cashout</span><b id="cAutoV" class="text-grgold tabular-nums">2.00×</b></div>
       <input id="cAuto" type="range" min="1.2" max="10" step="0.1" value="2" class="w-full range-gold">
     </div>
     ${stakeRow()}
-    <button id="cGo" class="px-10 py-3.5 rounded-xl gr-play text-sm font-black">LAUNCH</button>
-    <button id="cCash" class="px-10 py-3.5 rounded-xl gr-green-btn text-sm font-black" hidden>CASH OUT</button>
-    <div id="gsMsg" class="text-sm font-black h-5"></div>`),
+    <button id="cGo" class="w-full max-w-xs py-4 rounded-xl gr-play text-base font-black tracking-wide">LAUNCH</button>
+    <button id="cCash" class="w-full max-w-xs py-5 rounded-xl gr-green-btn text-base font-black tracking-wide" hidden>CASH OUT</button>
+    <div id="cHist" class="flex flex-wrap justify-center gap-1 max-w-xs"></div>
+    <div id="gsMsg" class="text-sm font-black h-5" role="status" aria-live="polite"></div>`),
 };
 
 let currentGame = null;
@@ -844,6 +878,12 @@ function showGame(id) {
   if (!$('gameScreen').hidden && gsStop) { gsStop(); gsStop = null; }
   currentGame = id;
   $('gsTitle').textContent = g.name;
+  const vsEl = $('gsVs');
+  if (vsEl) {
+    vsEl.textContent = g.vs === 'house' ? 'VS HOUSE' : g.vs === 'cpu' ? 'VS CPU' : 'VS PLAYER';
+    vsEl.className = `px-1.5 py-0.5 rounded-full text-[10px] font-black tracking-wide ${g.vs === 'house' ? 'bg-amber-400/15 text-amber-300 border border-amber-400/30' : g.vs === 'cpu' ? 'bg-white/5 text-emerald-200/80 border border-white/10' : 'bg-emerald-400/15 text-emerald-300 border border-emerald-400/30'}`;
+  }
+  gsPayMult = 0; gsPayLabel = 'Win'; // each bindGame sets its own
   $('gsBody').innerHTML = GAMES_UI[id]();
   $('gameScreen').hidden = false;
   paintBalances();
@@ -859,7 +899,7 @@ function closeGame(fromHash = false) {
     else location.hash = '#/home';
   }
 }
-const stakeVal = () => { const v = Math.floor(+$('gStake').value); if (!(v >= 1000)) { showToast('Minimum stake is 1,000 UGX'); return 0; } return v; };
+const stakeVal = () => { const v = Math.floor(+$('gStake').value); if (!(v >= 1000)) { showToast('Minimum stake is 1,000 UGX'); return 0; } try { localStorage.setItem('gr_stake_' + (currentGame || ''), String(v)); } catch {} return v; };
 async function gsPlay(path, body) {
   try {
     const d = await api(path, body);
