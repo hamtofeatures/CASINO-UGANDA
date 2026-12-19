@@ -222,6 +222,12 @@
     }
     .promo-bar { position: absolute; bottom: 0; left: 0; height: 2px; background: linear-gradient(90deg, #f5b727, #fde68a); width: 0%; animation: promoFill 4.5s linear infinite; }
     @keyframes promoFill { from { width: 0%; } to { width: 100%; } }
+    @media (prefers-reduced-motion: reduce) {
+      .reel-spin, .wheel, .pop-in, .win-pulse, .rocket-glow, .promo-ico, .promo-bar, .pop {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
   </style>
 </head>
 <body class="min-h-screen antialiased selection:bg-lime-400/30">
@@ -732,10 +738,18 @@
   <div id="gameScreen" hidden class="fixed inset-0 z-[85] bg-[#05130c] flex flex-col">
     <div class="px-4 h-14 flex items-center justify-between border-b border-emerald-900/70 shrink-0">
       <button class="px-3 py-1.5 rounded-xl bg-[#0a1f14] border border-emerald-800 text-xs font-black" onclick="closeGame()">← <span data-i18n="exit">Back</span></button>
-      <div class="text-sm font-black gold-text" id="gsTitle"></div>
-      <div class="text-xs font-black tabular-nums text-emerald-200" id="gsBalance"></div>
+      <div class="flex items-center gap-2 min-w-0">
+        <span id="gsVs" hidden class="px-1.5 py-0.5 rounded-full text-[10px] font-black tracking-wider whitespace-nowrap"></span>
+        <div class="text-sm font-black gold-text truncate" id="gsTitle"></div>
+      </div>
+      <div class="text-xs font-black tabular-nums text-emerald-200" id="gsBalance" aria-live="polite"></div>
     </div>
     <div id="gsBody" class="flex-1 overflow-y-auto no-scrollbar p-4 flex flex-col items-center justify-start sm:justify-center gap-4 game-stage-landscape"></div>
+    <div class="px-4 py-2 border-t border-emerald-900/70 shrink-0 flex items-center justify-between gap-2 text-[11px] font-bold">
+      <span id="gsSession" class="tabular-nums text-emerald-200/80"></span>
+      <span class="text-emerald-200/50 text-center hidden sm:inline">10% charge on wins · 15% tax on withdrawals · 18+</span>
+      <button class="px-2 py-1 rounded-lg bg-[#0a1f14] border border-emerald-800 text-grgold whitespace-nowrap" onclick="try{closeGame()}catch(e){};go('profile')">Limits</button>
+    </div>
   </div>
 
   <div id="breakBox" hidden class="fixed inset-0 z-[95] bg-black/85 flex items-center justify-center p-4">

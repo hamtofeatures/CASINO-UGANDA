@@ -179,6 +179,12 @@ module.exports = ({ db, post, need, money, balance, canPlay }) => {
       const id = round(u, 'poker', stake, { deck, cards });
       return { id, cards: cards.map(cardName), ...win(u, 'poker', 0) };
     },
+    'GET /play/poker/state': (b, u) => { // a reloaded browser can resume its live hand
+      const r = get("SELECT * FROM casino_rounds WHERE user=? AND game='poker' AND status='live'", u.id);
+      if (!r) return { live: false };
+      const st = JSON.parse(r.state);
+      return { live: true, id: r.id, stake: r.stake, cards: st.cards.map(cardName) };
+    },
     'POST /play/poker/draw': (b, u) => { // keep `hold` indices, replace the rest, evaluate
       const r = load(u, b.id, 'poker');
       need(r.status === 'live', 'Round already drawn');
@@ -209,6 +215,12 @@ module.exports = ({ db, post, need, money, balance, canPlay }) => {
       // When the round ended immediately (natural/push/dealer blackjack) the
       // dealer's full hand is revealed — not just the up-card.
       return { id, cards: cards.map(cardName), dealerUp: cardName(dealer[0]), ...(outcome ? { dealer: dealer.map(cardName) } : {}), outcome, payout, ...win(u, 'blackjack', payout, stake) };
+    },
+    'GET /play/blackjack/state': (b, u) => { // a reloaded browser can resume its live hand
+      const r = get("SELECT * FROM casino_rounds WHERE user=? AND game='blackjack' AND status='live'", u.id);
+      if (!r) return { live: false };
+      const s = JSON.parse(r.state);
+      return { live: true, id: r.id, stake: r.stake, doubled: !!s.doubled, cards: s.cards.map(cardName), dealerUp: cardName(s.dealer[0]) };
     },
     'POST /play/blackjack/action': (b, u) => { // hit | stand | double
       const r = load(u, b.id, 'blackjack');
