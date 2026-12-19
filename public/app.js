@@ -127,7 +127,7 @@ const CATALOG = [
   { id: 'lotto', name: 'Uganda Lotto', icon: '🎱', cat: 'ugandan', vs: 'house', blurb: 'Pick 5 of 36 · match to win' },
   { id: 'keno', name: 'Keno', icon: '🔴', cat: 'ugandan', vs: 'house', blurb: 'Pick up to 10 of 40' },
   { id: 'numbers', name: 'Local Numbers', icon: '🔢', cat: 'ugandan', vs: 'house', blurb: 'Lucky digit & odd/even' },
-  { id: 'omweso', pvp: true, name: 'Omweso', icon: '🪵', cat: 'ugandan', vs: 'cpu', blurb: '3D board · sow & capture', lobby: true },
+  { id: 'omweso', pvp: true, name: 'Omweso', icon: '🪵', cat: 'ugandan', vs: 'player', blurb: 'Staked 1v1 · server referee' },
   { id: 'slots', name: 'Slots', icon: '🎰', cat: 'casino', vs: 'house', blurb: '3 reels · triple pays big' },
   { id: 'roulette', name: 'Roulette', icon: '🎡', cat: 'casino', vs: 'house', blurb: 'Single-zero wheel' },
   { id: 'blackjack', name: 'Blackjack', icon: '🂡', cat: 'casino', vs: 'house', blurb: 'Beat the dealer to 21' },
@@ -143,7 +143,7 @@ const CATALOG = [
 let GAME_FLAGS = {};
 // Games with a live server-side rules engine: open for staked play even in
 // real-money mode (mirrors ENGINES in src/server.js).
-const PVP_OPEN = ['drafts', 'matatu'];
+const PVP_OPEN = ['drafts', 'matatu', 'omweso'];
 // Platform charge (%) and live mode come from GET /config so the UI never
 // hard-codes them; defaults only cover the moment before the fetch lands.
 let PLATFORM_CHARGE = 0.10, IS_LIVE = false;
@@ -393,7 +393,7 @@ async function paintAccount() {
     if (!p.verified) {
       $('acKyc').textContent = 'Unverified';
       $('acKyc').className = 'px-2 py-0.5 rounded-full text-[9px] font-black bg-amber-500/20 text-amber-300';
-      $('acKycNote').textContent = 'Verification unlocks withdrawals of UGX 100,000 or more and live solo games & leagues. Demo play stays open meanwhile.';
+      $('acKycNote').textContent = 'Verification unlocks withdrawals of UGX 100,000 or more. Leagues are scored from verified 1v1 matches. Demo play stays open meanwhile.';
     }
     $('acLimit').textContent = `${fmt(p.dailyLimit)} / day`;
     $('acExcl').textContent = p.excludedUntil > Date.now() ? `Until ${new Date(p.excludedUntil).toLocaleDateString()} ›` : 'Not active ›';
@@ -911,6 +911,41 @@ const GAMES_UI = {
         <button id="mtForfeit" class="flex-1 py-2.5 rounded-xl bg-red-900/40 border border-red-700/50 text-xs font-black text-red-200">Resign</button>
         <button id="mtAgain" hidden class="flex-1 py-2.5 rounded-xl gr-play text-xs font-black">New match</button>
         <button id="mtRefresh" class="flex-1 py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 text-xs font-black text-emerald-100">Refresh</button>
+      </div>
+    </div>`),
+  omweso: () => wrap(`
+    <div id="owLobby" class="w-full max-w-xs flex flex-col items-center gap-4">
+      <div class="text-xs text-emerald-200/70 text-center">Staked 1 vs 1 Omweso — Uganda's royal mancala. The server owns the board and every seed.</div>
+      <div class="w-full max-w-xs rounded-2xl bg-[#08150d] border border-emerald-900 p-3.5 text-xs text-emerald-200/80">
+        <div class="font-black text-emerald-300 mb-1">Rules in ten seconds</div>
+        <ul class="list-disc pl-4 space-y-0.5">
+          <li>Sow from any of your pits holding 2+ seeds, counter-clockwise around your two rows.</li>
+          <li>Land your last seed in an occupied pit and that pit sows too — keep going until it lands empty.</li>
+          <li>End on an occupied inner pit while both enemy pits in the column hold seeds: you capture them all and sow on.</li>
+          <li>Reverse-sow clockwise — but only from your four leftmost inner pits, and only to capture.</li>
+          <li>Leave your opponent with no pit of 2+ seeds and you win.</li>
+        </ul>
+        <div class="mt-1.5 text-[11px] text-amber-300">Server turn clock: 2 minutes per move. Idle players lose by timeout.</div>
+      </div>
+      ${stakeRow()}
+      <button id="owFind" class="w-full max-w-xs py-4 rounded-2xl text-base font-black tracking-wide text-[#1c1002]" style="background:linear-gradient(135deg,#ffe08a,#f5b727 55%,#d97706);box-shadow:0 10px 24px rgba(245,183,39,.32),inset 0 1px 0 rgba(255,255,255,.5)">FIND OPPONENT</button>
+      <a href="/practice.html?game=omweso" class="text-xs font-bold text-emerald-300 underline">or practice free vs CPU</a>
+      <div id="gsMsg" class="text-sm font-black h-5" role="status" aria-live="polite"></div>
+    </div>
+    <div id="owPlay" hidden class="w-full max-w-xs flex flex-col items-center gap-3">
+      <div id="owStatus" class="w-full text-center text-sm font-black text-emerald-200 min-h-5" role="status" aria-live="polite"></div>
+      <div id="owDirPick" hidden class="w-full max-w-xs rounded-xl bg-[#041009] border border-grgold/40 p-2.5">
+        <div class="text-[10px] font-black uppercase tracking-wide text-grgold text-center mb-1.5">Both directions capture — pick one</div>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" data-dir="ccw" class="py-3 rounded-lg bg-[#0a1f14] border border-emerald-800 text-xs font-black text-emerald-100">⟲ Counter-clockwise</button>
+          <button type="button" data-dir="cw" class="py-3 rounded-lg bg-[#0a1f14] border border-grgold/50 text-xs font-black text-grgold">⟳ Reverse</button>
+        </div>
+      </div>
+      <div id="owBoard" class="w-full max-w-xs rounded-2xl border-2 border-grgold/35 p-2" style="background:radial-gradient(ellipse at 50% 35%, #0f4028, #04170d 85%)"></div>
+      <div class="flex gap-2 w-full max-w-xs">
+        <button id="owForfeit" class="flex-1 py-2.5 rounded-xl bg-red-900/40 border border-red-700/50 text-xs font-black text-red-200">Resign</button>
+        <button id="owAgain" hidden class="flex-1 py-2.5 rounded-xl gr-play text-xs font-black">New match</button>
+        <button id="owRefresh" class="flex-1 py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 text-xs font-black text-emerald-100">Refresh</button>
       </div>
     </div>`),
   drafts: () => wrap(`

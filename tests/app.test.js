@@ -66,11 +66,12 @@ test('leagues: entry debit, score from solo rounds, top-3 prize split and promot
   assert.equal((await c('/me', null, a)).balance, 53320); // every entry refunded
 });
 
-test('live: wagered solo rounds and league entry are gated until outcome verification', async t => {
+test('live: wagered solo rounds stay gated; leagues are open (scored from verified engine matches)', async t => {
   const c = await start(t, 3604, { REAL_MONEY: '1', LICENCE_NUMBER: 'T' }), a = await user(c, 1);
   assert.equal((await c('/solo/create', { game: 'chess', stake: 1000 }, a)).error, 'Wagered rounds are paused while outcomes are verified — free practice stays open');
-  assert.equal((await c('/league/create', { size: 4 }, a)).error, 'Leagues are paused in real-money mode until round outcomes are verified');
-  assert.equal((await c('/league/join', { id: 1 }, a)).error, 'Leagues are paused in real-money mode until round outcomes are verified');
+  const cr = await c('/league/create', { size: 4 }, a);
+  assert.ok(cr.id, `a live league opens (entry 2000 == signup bonus): ${cr.error || ''}`);
+  assert.match((await c('/league/join', { id: 1 }, a)).error || '', /already in (this |an active )league/i);
 });
 
 test('withdrawals: signup bonus, 5k minimum and deposit+play eligibility gate', async t => {
@@ -368,7 +369,7 @@ test('matches: sweep refunds move-less matches; timeout win only when moves exis
   const st2 = await c(`/match/state?id=${m2.id}`, null, b);
   assert.equal(st2.status, 'settled');
   assert.equal(st2.winner, bId, 'p1 stalled after moving, so p2 wins the pot (no draw escape)');
-  assert.equal((await c('/me', null, b)).balance, 50000 + 2000 - 1000 + 1800); // refund restored 52k, new stake back + 90% of the pot
+  assert.equal((await c('/me', null, b)).balance, 50000 + 2000 - 1000 + 1900); // refund restored 52k, new stake back + 1900 — the stall path now pays the same as a forfeit or engine result (stake + 90% of profit), not the old flat 90% of the pot
   assert.equal((await c('/me', null, a)).balance, 50000 + 2000 - 1000 + 1000 - 1000);
 });
 

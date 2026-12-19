@@ -142,7 +142,7 @@ const GAMES = ['omweso', 'drafts', 'chess', 'ludo', 'matatu', 'pool'];
 // Server-authoritative rules engines. A staked game is only open in live mode
 // when its engine is here: the server owns the board, validates every move
 // and decides the result — the client can no longer report its own win.
-const ENGINES = { drafts: require('./engines/drafts'), matatu: require('./engines/matatu') };
+const ENGINES = { drafts: require('./engines/drafts'), matatu: require('./engines/matatu'), omweso: require('./engines/omweso') };
 const TURN_MS = Number(process.env.TURN_MS) || 2 * 60e3; // server-side per-turn clock for engine matches
 // Weekly competitive leagues: entry fee is preset per tier; players only enter
 // leagues at their current tier and climb (or drop) by finishing top or bottom.
@@ -462,7 +462,7 @@ const player = {
     // Matatu comes in three rule sets (see docs/MATATU-1v1-DESIGN.md). Players
     // only ever meet inside the same variant; anything else keeps draft44.
     const M = ENGINES[game];
-    const variant = game === 'matatu' && M.VARIANT_IDS.includes(b.variant) ? b.variant : 'draft44';
+    const variant = game === 'matatu' && M.VARIANT_IDS.includes(b.variant) ? b.variant : (game === 'matatu' ? 'draft44' : undefined);
     const existing = get("SELECT id, status, game, stake FROM matches WHERE status IN ('open','playing') AND (p1=? OR p2=?) LIMIT 1", u.id, u.id);
     need(!existing, 'You already have an active or waiting match');
     need(balance(u.id) >= stake, 'Insufficient balance — deposit or use your bonus');
@@ -475,17 +475,17 @@ const player = {
       if (M) {
         let st0 = {};
         try { st0 = JSON.parse(waiting.state || '{}'); } catch {}
-        if (!st0.engine) st0 = { ...M.create(variant), engine: game, variant, moves: [] };
+        if (!st0.engine) st0 = { ...M.create(variant), engine: game, ...(game === 'matatu' ? { variant } : {}), moves: [] };
         run('UPDATE matches SET state=?, turn=?, turn_deadline=? WHERE id=?', JSON.stringify(st0), waiting.p1, Date.now() + TURN_MS, waiting.id);
       }
       post(u.id, -stake, 'stake', `match_stake:${waiting.id}:${u.id}`);
       const opp = get('SELECT phone FROM users WHERE id=?', waiting.p1);
-      return { id: waiting.id, status: 'playing', game, stake, variant, opponent: opp ? opp.phone : 'Player' };
+      return { id: waiting.id, status: 'playing', game, stake, ...(game === 'matatu' ? { variant } : {}), opponent: opp ? opp.phone : 'Player' };
     }
-    const state0 = M ? JSON.stringify({ ...M.create(variant), engine: game, variant, moves: [] }) : '{}';
+    const state0 = M ? JSON.stringify({ ...M.create(variant), engine: game, ...(game === 'matatu' ? { variant } : {}), moves: [] }) : '{}';
     const id = Number(run("INSERT INTO matches(game,stake,p1,p2,status,created,touched,state,turn) VALUES(?,?,?,NULL,'open',?,?,?,?)", game, stake, u.id, Date.now(), Date.now(), state0, u.id).lastInsertRowid);
     post(u.id, -stake, 'stake', `match_stake:${id}:${u.id}`);
-    return { id, status: 'open', game, stake, variant };
+    return { id, status: 'open', game, stake, ...(game === 'matatu' ? { variant } : {}) };
   },
   'GET /match/state': (b, u) => {
     const m = get('SELECT * FROM matches WHERE id=? AND (p1=? OR p2=?)', Number(b.id), u.id, u.id);
@@ -591,7 +591,6 @@ const player = {
     };
   },
   'POST /league/create': (b, u) => {
-    need(!LIVE, 'Leagues are paused in real-money mode until round outcomes are verified', 403);
     canPlay(u.id);
     const tier = get('SELECT tier FROM users WHERE id=?', u.id).tier || 1;
     need(LEAGUE_SIZES.includes(b.size), 'League size must be 2, 4, 8 or 16');
@@ -605,7 +604,6 @@ const player = {
     return { id, entry: TIERS[tier].entry };
   },
   'POST /league/join': (b, u) => {
-    need(!LIVE, 'Leagues are paused in real-money mode until round outcomes are verified', 403);
     canPlay(u.id);
     const tier = get('SELECT tier FROM users WHERE id=?', u.id).tier || 1;
     const l = get("SELECT * FROM leagues WHERE id=? AND status='open'", b.id);
@@ -901,6 +899,29 @@ function sweepMatches() {
   try { const r = sweepMatchesBody(); db.exec('COMMIT'); return r; }
   catch (e) { db.exec('ROLLBACK'); throw e; }
 }
+// Verified PvP results feed the weekly leagues. Every point comes from a
+// server-settled engine match (result, forfeit or turn timeout) — the client
+// can never report a score, and /solo/result (which is paused in live mode
+// anyway) no longer writes standings in live play. Each player scores in
+// their own running league; a draw refunds and scores nothing.
+function creditLeagueMatch(winner, loser, m) {
+  for (const [uid, won] of [[winner, true], [loser, false]]) {
+    const lm = get(`SELECT m.* FROM league_members m JOIN leagues l ON l.id=m.league_id WHERE m.user=? AND l.status='running'`, uid);
+    if (!lm) continue;
+    const dur = m.created ? Date.now() - m.created : 0;
+    const games = lm.games + 1;
+    const streak = won ? lm.streak + 1 : 0;
+    const speed = won && dur > 0 ? (dur <= 60000 ? 2 : dur <= 180000 ? 1 : 0) : 0;
+    const fastest = won && dur > 0 ? (lm.fastest_ms == null ? dur : Math.min(lm.fastest_ms, dur)) : lm.fastest_ms;
+    const activity = Math.min(lm.activity + (games % 5 === 0 ? 1 : 0), 5);
+    const actBonus = activity > lm.activity ? 1 : 0; // engagement points stop at the cap too
+    const score = Math.max(0, lm.score
+      + (won ? 3 + speed + Math.min(streak, 3) : -1)
+      + actBonus);
+    run('UPDATE league_members SET score=?, wins=wins+?, losses=losses+?, games=?, streak=?, fastest_ms=?, activity=? WHERE league_id=? AND user=?',
+      score, won ? 1 : 0, won ? 0 : 1, games, streak, fastest, activity, lm.league_id, uid);
+  }
+}
 // Single settlement path for every PvP outcome (engine result, forfeit,
 // timeout): guarded by the status flip, so it can never pay twice. A null
 // winner refunds both stakes; otherwise the winner takes the pot minus the
@@ -915,6 +936,7 @@ function settleMatch(m, winner) {
   const payout = payoutMath.net(m.stake, 2);
   if (!run("UPDATE matches SET status='settled', winner=? WHERE id=? AND status='playing'", winner, m.id).changes) return null;
   post(winner, payout, 'win', `match_win:${m.id}:${winner}`);
+  creditLeagueMatch(winner, winner === m.p1 ? m.p2 : m.p1, m);
   return { winner, payout };
 }
 function sweepMatchesBody() {
@@ -952,16 +974,11 @@ function sweepMatchesBody() {
     }
     const stalled = m.turn || m.p1;
     const winner = stalled === m.p1 ? m.p2 : m.p1;
-    const payout = Math.floor(m.stake * 2 * 0.9); // 10% rake, same as a forfeit
-    if (winner) {
-      if (run("UPDATE matches SET status='settled', winner=? WHERE id=? AND status='playing'", winner, m.id).changes) {
-        post(winner, payout, 'win', `match_timeout_win:${m.id}:${winner}`);
-        timedOut++;
-      }
-    } else if (run("UPDATE matches SET status='settled', winner=NULL WHERE id=? AND status='playing'", m.id).changes) {
-      post(m.p1, m.stake, 'refund', `match_draw:${m.id}:${m.p1}`);
-      timedOut++;
-    }
+    // Same single settlement path as every other win — payout, idempotence
+    // guard and league scoring included. A solo round (p2=0) has no winner:
+    // null settles it as the draw/refund it always was.
+    if (!winner) { if (settleMatch(m, null)) timedOut++; }
+    else if (settleMatch(m, winner)) timedOut++;
   }
   return { expired, timedOut };
 }
