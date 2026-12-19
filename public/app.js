@@ -5,7 +5,14 @@ const lset = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 // Escape every server- or admin-controlled string before it goes through innerHTML.
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let token = sget('gr_token') || '', me = null, cfg = null;
-let filterCat = 'all';
+let filterCat = 'house';
+const VS_PILL = g => {
+  const cls = g.vs === 'house' ? 'bg-amber-400/15 text-amber-300 border-amber-400/30' : g.vs === 'cpu' ? 'bg-white/5 text-emerald-200/80 border-white/10' : 'bg-emerald-400/15 text-emerald-300 border-emerald-400/30';
+  const label = g.vs === 'house' ? 'VS HOUSE' : g.vs === 'cpu' ? 'VS CPU · FREE' : 'VS PLAYER';
+  return `<span class="px-2 py-0.5 rounded-full border ${cls} text-[9px] font-black uppercase tracking-wide">${label}</span>`;
+};
+// Legacy deep links (#/games/ugandan, #/games/all, …) map onto the three counterparty tabs.
+const TAB_MAP = { people: 'people', house: 'house', practice: 'practice', casino: 'house', ugandan: 'house', skill: 'practice', all: 'house' };
 let soundOn = lget('gr_sound') !== '0', hapticOn = lget('gr_haptic') !== '0';
 let lang = lget('gr_lang') || 'en';
 let sessionStart = Number(sget('gr_session') || 0) || Date.now();
@@ -110,18 +117,18 @@ const CATALOG = [
   { id: 'lotto', name: 'Uganda Lotto', icon: '🎱', cat: 'ugandan', vs: 'house', blurb: 'Pick 5 of 36 · match to win' },
   { id: 'keno', name: 'Keno', icon: '🔴', cat: 'ugandan', vs: 'house', blurb: 'Pick up to 10 of 40' },
   { id: 'numbers', name: 'Local Numbers', icon: '🔢', cat: 'ugandan', vs: 'house', blurb: 'Lucky digit & odd/even' },
-  { id: 'omweso', name: 'Omweso', icon: '🪵', cat: 'ugandan', vs: 'cpu', blurb: '3D board · sow & capture', lobby: true },
+  { id: 'omweso', pvp: true, name: 'Omweso', icon: '🪵', cat: 'ugandan', vs: 'cpu', blurb: '3D board · sow & capture', lobby: true },
   { id: 'slots', name: 'Slots', icon: '🎰', cat: 'casino', vs: 'house', blurb: '3 reels · triple pays big' },
   { id: 'roulette', name: 'Roulette', icon: '🎡', cat: 'casino', vs: 'house', blurb: 'Single-zero wheel' },
   { id: 'blackjack', name: 'Blackjack', icon: '🂡', cat: 'casino', vs: 'house', blurb: 'Beat the dealer to 21' },
   { id: 'poker', name: 'Poker', icon: '🃏', cat: 'casino', vs: 'house', blurb: 'Jacks or Better draw' },
   { id: 'crash', name: 'Crash', icon: '🚀', cat: 'casino', vs: 'house', blurb: 'Cash out before the bust' },
   { id: 'dice', name: 'Dice', icon: '🎲', cat: 'casino', vs: 'house', blurb: 'Set your own odds' },
-  { id: 'matatu', name: 'Matatu', icon: '🂱', cat: 'skill', vs: 'cpu', blurb: '3D cards · vs CPU or players', lobby: true },
-  { id: 'drafts', name: 'Drafts', icon: '👑', cat: 'skill', vs: 'cpu', blurb: '3D board · vs CPU or players', lobby: true },
-  { id: 'chess', name: 'Mini Chess', icon: '♟️', cat: 'skill', vs: 'cpu', blurb: '5×5 legal chess', lobby: true },
-  { id: 'ludo', name: 'Quick Ludo', icon: '🎯', cat: 'skill', vs: 'cpu', blurb: '3D die race', lobby: true },
-  { id: 'pool', name: '8-Ball Pool', icon: '🎱', cat: 'skill', vs: 'cpu', blurb: '3D cue physics', lobby: true },
+  { id: 'matatu', pvp: true, name: 'Matatu', icon: '🂱', cat: 'skill', vs: 'cpu', blurb: '3D cards · vs CPU or players', lobby: true },
+  { id: 'drafts', pvp: true, name: 'Drafts', icon: '👑', cat: 'skill', vs: 'cpu', blurb: '3D board · vs CPU or players', lobby: true },
+  { id: 'chess', pvp: true, name: 'Mini Chess', icon: '♟️', cat: 'skill', vs: 'cpu', blurb: '5×5 legal chess', lobby: true },
+  { id: 'ludo', pvp: true, name: 'Quick Ludo', icon: '🎯', cat: 'skill', vs: 'cpu', blurb: '3D die race', lobby: true },
+  { id: 'pool', pvp: true, name: '8-Ball Pool', icon: '🎱', cat: 'skill', vs: 'cpu', blurb: '3D cue physics', lobby: true },
 ];
 let GAME_FLAGS = {};
 async function loadGameFlags() {
@@ -137,7 +144,7 @@ const duelCard = g => {
   const closed = isGameClosed(g.id);
   const badge = closed
     ? '<span class="px-2 py-0.5 rounded-full bg-red-950/90 border border-red-700/70 text-[9px] font-black text-red-300 uppercase tracking-wide">Closed</span>'
-    : g.lobby ? '<span class="px-2 py-0.5 rounded-full bg-emerald-950/90 border border-emerald-700/70 text-[9px] font-black text-emerald-300 uppercase tracking-wide">Practice</span>' : '';
+    : VS_PILL(g);
   return `
   <div class="duel-card${closed ? ' is-closed' : ''}" data-tile="${g.id}">
     <div class="absolute top-3 right-3">${badge}</div>
@@ -146,7 +153,7 @@ const duelCard = g => {
       <div class="text-lg font-black text-white leading-tight">${esc(g.name)}</div>
       <div class="text-xs text-emerald-100/70 leading-snug mt-1">${esc(closed && GAME_FLAGS[g.id].note ? GAME_FLAGS[g.id].note : g.blurb)}</div>
     </div>
-    <button class="w-4/5 py-2.5 rounded-xl ${closed ? 'bg-slate-800 text-slate-400' : 'gr-play'} text-xs font-black" onclick="openGame('${g.id}')">${closed ? 'Closed' : t('play') + ' ▸'}</button>
+    <button class="w-4/5 py-2.5 rounded-xl ${closed ? 'bg-slate-800 text-slate-400' : 'gr-play'} text-xs font-black" onclick="${g.pvp && !closed ? `openPvp('${g.id}')` : `openGame('${g.id}')`}">${closed ? 'Closed' : g.pvp ? 'Find opponent ▸' : t('play') + ' ▸'}</button>
   </div>`;
 };
 let shelfList = [], shelfIdx = 0;
@@ -155,7 +162,7 @@ function renderTiles() {
   if (!shelf) return;
   const q = ($('gameSearch').value || '').toLowerCase();
   const list = CATALOG.filter(g =>
-    (filterCat === 'all' || g.cat === filterCat) &&
+    (filterCat === 'people' ? g.pvp : filterCat === 'practice' ? g.lobby : g.vs === 'house' && !g.pvp) &&
     (!q || g.name.toLowerCase().includes(q) || g.blurb.toLowerCase().includes(q)));
   shelfList = list;
   shelfIdx = 0;
@@ -194,12 +201,12 @@ $('gamesDots').addEventListener('click', e => {
   $('gamesShelf').scrollTo({ left: +b.dataset.dot * shelfStep(), behavior: 'smooth' });
 });
 $('gameSearch').addEventListener('input', renderTiles);
-document.querySelectorAll('.cat-chip').forEach(ch => ch.addEventListener('click', () => pickCat(ch.dataset.cat)));
+document.querySelectorAll('.cat-chip').forEach(ch => ch.addEventListener('click', () => pickCat(ch.dataset.tab)));
 
 /* ============================ NAV — hash router (Hub → Full-Screen) ============================ */
 const SCREENS = ['home', 'games', 'wallet', 'deposit', 'withdraw', 'leagues', 'rewards', 'settings', 'profile'];
 const SUB_TITLES = {
-  games: { casino: 'Casino Games', ugandan: 'Ugandan Games', skill: '3D Skill Tables', all: 'All Games' },
+  games: { people: 'Play People', house: 'Casino — vs the house', practice: 'Practice — vs CPU, free' },
   wallet: 'Wallet', deposit: 'Deposit Crypto', withdraw: 'Withdraw Funds', leagues: 'Weekly Leagues', rewards: 'Rewards & VIP', settings: 'Settings & Support', profile: 'Profile',
 };
 function openView(route, push = true) {
@@ -214,8 +221,8 @@ function openView(route, push = true) {
   });
   if (view === 'games') {
     if ($('gameSearch')) $('gameSearch').value = '';
-    filterCat = param || 'all'; syncCatChips(); renderTiles(); loadGameFlags();
-    if ($('gamesPrompt')) $('gamesPrompt').textContent = SUB_TITLES.games[filterCat] || SUB_TITLES.games.all;
+    filterCat = TAB_MAP[param] || 'house'; syncCatChips(); renderTiles(); loadGameFlags();
+    if ($('gamesPrompt')) $('gamesPrompt').textContent = SUB_TITLES.games[filterCat] || SUB_TITLES.games.house;
   }
   if (view === 'wallet' || view === 'deposit' || view === 'withdraw') { paintCashierState(); paintGr(); if (!grCfg) loadGr(); if (view === 'wallet') refreshHistory(); }
   if (view === 'leagues') { refreshLeagues(); refreshQuickMatch(); }
@@ -243,7 +250,7 @@ window.addEventListener('hashchange', () => {
 });
 function syncCatChips() {
   document.querySelectorAll('.cat-chip').forEach(c => {
-    const on = c.dataset.cat === filterCat;
+    const on = c.dataset.tab === filterCat;
     c.className = `cat-chip px-3.5 py-1.5 rounded-full text-[11px] font-extrabold ${on ? 'bg-grgold text-[#1a1203]' : 'bg-[#0a1f14] border border-emerald-800 text-emerald-100'}`;
   });
 }
@@ -871,6 +878,23 @@ function openGame(id) {
   if (location.hash === '#/game/' + id) return showGame(id);
   location.hash = '#/game/' + id;
 }
+function openPvp(id) {
+  const g = CATALOG.find(x => x.id === id);
+  if (!g) return;
+  if (isGameClosed(id)) { showToast(GAME_FLAGS[id].note ? `${g.name} closed: ${GAME_FLAGS[id].note}` : `${g.name} is temporarily closed`); return; }
+  buzz(14); sfx.tap();
+  go('leagues');
+  const sel = $('qmGame');
+  if (sel) {
+    sel.value = id;
+    const card = sel.closest('.gr-card');
+    if (card) {
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      card.classList.add('ring-2', 'ring-grgold');
+      setTimeout(() => card.classList.remove('ring-2', 'ring-grgold'), 1600);
+    }
+  }
+}
 function showGame(id) {
   buzz(); sfx.tap();
   const g = CATALOG.find(x => x.id === id);
@@ -880,8 +904,7 @@ function showGame(id) {
   $('gsTitle').textContent = g.name;
   const vsEl = $('gsVs');
   if (vsEl) {
-    vsEl.textContent = g.vs === 'house' ? 'VS HOUSE' : g.vs === 'cpu' ? 'VS CPU' : 'VS PLAYER';
-    vsEl.className = `px-1.5 py-0.5 rounded-full text-[10px] font-black tracking-wide ${g.vs === 'house' ? 'bg-amber-400/15 text-amber-300 border border-amber-400/30' : g.vs === 'cpu' ? 'bg-white/5 text-emerald-200/80 border border-white/10' : 'bg-emerald-400/15 text-emerald-300 border border-emerald-400/30'}`;
+    vsEl.outerHTML = VS_PILL(g).replace('<span ', '<span id="gsVs" ');
   }
   gsPayMult = 0; gsPayLabel = 'Win'; // each bindGame sets its own
   $('gsBody').innerHTML = GAMES_UI[id]();
@@ -924,7 +947,10 @@ function buildDeckCards() {
   if (!vp) return;
   vp.innerHTML = DECK_CARDS.map((c, i) => `
     <div class="deck-card" data-di="${i}" data-theme="${c.theme}">
-      <span class="px-2 py-0.5 rounded-full bg-black/40 border border-amber-300/30 text-[8px] font-black tracking-widest text-amber-200">${esc(c.badge)}</span>
+      <span class="flex gap-1">
+        <span class="px-2 py-0.5 rounded-full bg-black/40 border border-amber-300/30 text-[8px] font-black tracking-widest text-amber-200">${esc(c.badge)}</span>
+        <span class="px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/30 text-[8px] font-black tracking-widest text-amber-300">VS HOUSE</span>
+      </span>
       <div class="text-5xl drop-shadow">${c.icon}</div>
       <div class="text-center">
         <div class="text-sm font-black text-white leading-tight">${esc(c.title)}</div>
