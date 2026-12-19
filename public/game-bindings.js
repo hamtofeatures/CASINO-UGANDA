@@ -115,27 +115,131 @@ function bindGame(id) {
     };
     $('rollBtn').onclick = run;
   }
+  if (id === 'drafts') {
+    const ownsSq = (s, p) => s && ((s === 'r' || s === 'R') === (p === 1));
+    const KING = { r: 'R', b: 'B' };
+    let mid = null, sel = null, dstate = null, poll = null, lastKey = '', busy = false, resetView = false;
+    const status = (t, cls = 'text-emerald-200') => { const el = $('drStatus'); if (el) { el.textContent = t; el.className = 'w-full text-center text-sm font-black min-h-5 ' + cls; } };
+    const show = lobby => { if ($('drLobby')) $('drLobby').hidden = !lobby; if ($('drPlay')) $('drPlay').hidden = lobby; };
+    const disc = s => `<span class="dr-disc ${s === 'r' || s === 'R' ? 'dr-red' : 'dr-blue'}${s === 'R' || s === 'B' ? ' dr-king' : ''}"></span>`;
+    const paint = () => {
+      const board = $('drBoard'); if (!board || !dstate) return;
+      const flip = dstate.youAre === 2;
+      const b = dstate.state.b;
+      const targets = sel != null ? (dstate.legal || []).filter(m => m.from === sel).map(m => m.to) : [];
+      const myTurn = dstate.status === 'playing' && (dstate.state.mid != null ? dstate.state.t === dstate.youAre : dstate.state.t === dstate.youAre);
+      board.innerHTML = Array.from({ length: 64 }, (_, di) => {
+        const i = flip ? 63 - di : di;
+        const r = Math.floor(i / 8), c = i % 8;
+        const dark = (r + c) % 2 === 1;
+        const s = b[i];
+        const isTarget = targets.includes(i);
+        const isSel = sel === i;
+        return `<div data-i="${i}" class="dr-cell ${dark ? 'dr-dark' : 'dr-light'} ${isSel ? 'dr-sel' : ''} ${isTarget ? 'dr-mv' : ''}">${s ? disc(s) : ''}</div>`;
+      }).join('');
+    };
+    const banner = () => {
+      const ff = $('drForfeit'), again = $('drAgain');
+      if (dstate.status === 'playing') {
+        const myTurn = dstate.state.t === dstate.youAre;
+        status(myTurn ? (dstate.state.mid != null ? 'Your turn — keep jumping!' : 'Your turn') : 'Opponent thinking…', myTurn ? 'text-grgold' : 'text-emerald-200/70');
+        if (ff) ff.hidden = false; if (again) again.hidden = true;
+      } else if (dstate.status === 'settled') {
+        if (dstate.winner == null) status('Draw — both stakes refunded', 'text-emerald-300');
+        else if (dstate.winner === dstate.youAre) status('You won the pot! 🎉', 'text-emerald-300');
+        else status('Opponent won this one', 'text-red-300');
+        if (ff) ff.hidden = true; if (again) again.hidden = false;
+      } else if (dstate.status === 'cancelled') { status('Match cancelled — stake refunded', 'text-emerald-200/70'); if (ff) ff.hidden = true; if (again) again.hidden = false; }
+      else status('Waiting for an opponent…', 'text-emerald-200/70');
+    };
+    const load = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const mine = await api('/match/mine');
+        const active = mine.active;
+        if (!active || active.game !== 'drafts') {
+          if (dstate && dstate.status === 'settled' && !resetView) return; // keep the result on screen until the player moves on
+          show(true); mid = null; dstate = null; resetView = false;
+          const f0 = $('drFind'); if (f0) { f0.disabled = false; f0.textContent = 'FIND OPPONENT'; }
+          return;
+        }
+        mid = active.id;
+        if (active.status === 'open') {
+          show(true);
+          status(''); banner();
+          const f = $('drFind'); if (f) { f.disabled = true; f.textContent = 'WAITING FOR OPPONENT…'; }
+          return;
+        }
+        const d = await api(`/match/state?id=${mid}`);
+        dstate = d;
+        show(false);
+        paint(); banner();
+        const f = $('drFind'); if (f) { f.disabled = false; f.textContent = 'FIND OPPONENT'; }
+      } catch {} finally { busy = false; }
+    };
+    $('drBoard').onclick = e => {
+      const cell = e.target.closest('.dr-cell'); if (!cell || !dstate || dstate.status !== 'playing') return;
+      if (dstate.state.t !== dstate.youAre) return;
+      const i = +cell.dataset.i;
+      const b = dstate.state.b;
+      if (sel != null && (dstate.legal || []).some(m => m.from === sel && m.to === i)) {
+        const from = sel; sel = null; busy = true;
+        api('/match/move', { id: mid, move: { from, to: i } })
+          .then(d => { if (d && d.result) { paint(); } })
+          .catch(err => status(err.message || 'Move failed', 'text-red-300'))
+          .finally(() => { busy = false; load(); });
+        return;
+      }
+      if (ownsSq(b[i], dstate.youAre) && (dstate.legal || []).some(m => m.from === i)) { sel = i; buzz(6); sfx.tap(); paint(); }
+      else { sel = null; paint(); }
+    };
+    $('drFind').onclick = async () => {
+      const s = stakeVal(); if (!s) return;
+      const d = await gsPlay('/match/find', { game: 'drafts', stake: s });
+      if (d && d.id) { mid = d.id; showToast(d.status === 'playing' ? `Matched vs ${d.opponent}!` : 'Waiting for an opponent…'); load(); }
+    };
+    $('drForfeit').onclick = async () => {
+      if (!mid) return;
+      await gsPlay('/match/forfeit', { id: mid });
+      load();
+    };
+    $('drAgain').onclick = () => { resetView = true; show(true); };
+    $('drRefresh').onclick = () => load();
+    load();
+    poll = setInterval(load, 2500);
+    gsStop = () => { clearInterval(poll); poll = null; };
+  }
   if (id === 'slots') {
     gsPayMult = 80; gsPayLabel = 'Top win'; updGsPay();
     $('spinBtn').onclick = async () => {
       const s = stakeVal(); if (!s) return;
       $('spinBtn').disabled = true; buzz();
       [0, 1, 2].forEach(i => { $('reel' + i).classList.remove('win-pulse'); $('reel' + i).classList.add('reel-spin'); });
+      $('slLine').textContent = 'Spinning…';
       const timers = [];
       gsStop = () => timers.forEach(clearTimeout);
       const d = await gsPlay('/play/slots', { stake: s });
       if (!d) {
         timers.forEach(clearTimeout); gsStop = null;
         [0, 1, 2].forEach(i => $('reel' + i).classList.remove('reel-spin'));
+        $('slLine').textContent = 'Match 3 to win — ⭐ pays ×80';
         $('spinBtn').disabled = false; return;
       }
       d.reels.forEach((sym, i) => timers.push(setTimeout(() => { const el = $('reel' + i); if (!el) return; el.textContent = sym; el.classList.remove('reel-spin'); buzz(8); }, 380 + i * 260)));
       timers.push(setTimeout(() => {
+        const line = $('slLine');
         if (d.payout > 0) {
           [0, 1, 2].forEach(i => { const el = $('reel' + i); if (el) el.classList.add('win-pulse'); });
+          line.textContent = `${d.line} +${fmt(d.payout)} UGX`;
+          line.className = 'mt-3 h-6 text-center text-sm font-black text-grgold';
           celebrate(d.payout >= s * 5);
+        } else {
+          line.textContent = 'No line — spin again';
+          line.className = 'mt-3 h-6 text-center text-sm font-black text-emerald-200/80';
         }
-        gsMsg(d.payout > 0, d.payout > 0 ? `${d.line} +${fmt(d.payout)} UGX!` : 'No line — spin again');
+        const last = $('slLast');
+        if (last) last.textContent = d.payout > 0 ? '+' + fmt(d.payout) : '—';
         const btn = $('spinBtn'); if (btn) btn.disabled = false;
         gsStop = null;
       }, 1220));

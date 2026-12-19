@@ -136,12 +136,15 @@ const CATALOG = [
   { id: 'crash', name: 'Crash', icon: '🚀', cat: 'casino', vs: 'house', blurb: 'Cash out before the bust' },
   { id: 'dice', name: 'Dice', icon: '🎲', cat: 'casino', vs: 'house', blurb: 'Set your own odds' },
   { id: 'matatu', pvp: true, name: 'Matatu', icon: '🂱', cat: 'skill', vs: 'cpu', blurb: '3D cards · vs CPU or players', lobby: true },
-  { id: 'drafts', pvp: true, name: 'Drafts', icon: '👑', cat: 'skill', vs: 'cpu', blurb: '3D board · vs CPU or players', lobby: true },
+  { id: 'drafts', pvp: true, name: 'Drafts', icon: '👑', cat: 'skill', vs: 'player', blurb: 'Staked 1v1 · server referee' },
   { id: 'chess', pvp: true, name: 'Mini Chess', icon: '♟️', cat: 'skill', vs: 'cpu', blurb: '5×5 legal chess', lobby: true },
   { id: 'ludo', pvp: true, name: 'Quick Ludo', icon: '🎯', cat: 'skill', vs: 'cpu', blurb: '3D die race', lobby: true },
   { id: 'pool', pvp: true, name: '8-Ball Pool', icon: '🎱', cat: 'skill', vs: 'cpu', blurb: '3D cue physics', lobby: true },
 ];
 let GAME_FLAGS = {};
+// Games with a live server-side rules engine: open for staked play even in
+// real-money mode (mirrors ENGINES in src/server.js).
+const PVP_OPEN = ['drafts'];
 // Platform charge (%) and live mode come from GET /config so the UI never
 // hard-codes them; defaults only cover the moment before the fetch lands.
 let PLATFORM_CHARGE = 0.10, IS_LIVE = false;
@@ -177,7 +180,7 @@ const duelCard = g => {
       <div class="text-lg font-black text-white leading-tight">${esc(g.name)}</div>
       <div class="text-xs text-emerald-100/70 leading-snug mt-1">${esc(closed && GAME_FLAGS[g.id].note ? GAME_FLAGS[g.id].note : g.blurb)}</div>
     </div>
-    <button class="w-4/5 py-2.5 rounded-xl ${closed || (g.pvp && IS_LIVE) ? 'bg-slate-800 text-slate-400' : 'gr-play'} text-xs font-black" onclick="${g.pvp && !closed ? `openPvp('${g.id}')` : `openGame('${g.id}')`}">${closed ? 'Closed' : g.pvp && IS_LIVE ? 'Paused' : g.pvp ? 'Find opponent ▸' : t('play') + ' ▸'}</button>
+    <button class="w-4/5 py-2.5 rounded-xl ${closed || (g.pvp && IS_LIVE && !PVP_OPEN.includes(g.id)) ? 'bg-slate-800 text-slate-400' : 'gr-play'} text-xs font-black" onclick="${closed ? '' : g.pvp ? (PVP_OPEN.includes(g.id) ? `openGame('${g.id}')` : `openPvp('${g.id}')`) : `openGame('${g.id}')`}">${closed ? 'Closed' : g.pvp && IS_LIVE && !PVP_OPEN.includes(g.id) ? 'Paused' : g.pvp && !PVP_OPEN.includes(g.id) ? 'Find opponent ▸' : t('play') + ' ▸'}</button>
   </div>`;
 };
 let shelfList = [], shelfIdx = 0;
@@ -459,6 +462,18 @@ function sheet(kind) {
   if (kind === 'settings') { $('drawer').hidden = false; return; }
   const S = $('sheetBox'), B = $('sheetBody');
   const rows = h => { B.innerHTML = h; S.hidden = false; };
+  if (kind === 'slotsinfo') return rows(`
+    <h3 class="text-sm font-black">🎰 Lucky Slots — paytable</h3>
+    <p class="text-emerald-200/80">Three weighted reels drawn with server-side crypto RNG. RTP ≈ 92% before the platform charge.</p>
+    <div class="space-y-1.5">
+      <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-3 flex justify-between"><span>⭐ ⭐ ⭐</span><b class="gold-text">×80</b></div>
+      <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-3 flex justify-between"><span>7️⃣ 7️⃣ 7️⃣</span><b class="gold-text">×40</b></div>
+      <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-3 flex justify-between"><span>💎 💎 💎</span><b class="gold-text">×20</b></div>
+      <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-3 flex justify-between"><span>🔔 🔔 🔔</span><b class="gold-text">×10</b></div>
+      <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-3 flex justify-between"><span>🍋 🍋 🍋 or 🍒 🍒 🍒</span><b class="gold-text">×6</b></div>
+      <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-3 flex justify-between"><span>Any two 🍒 or two 🔔</span><b class="gold-text">×2</b></div>
+      <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-3">A ${Math.round(PLATFORM_CHARGE * 100)}% platform charge applies to the profit of a winning spin — never to the returned stake.</div>
+    </div>`);
   if (kind === 'diceinfo') return rows(`
     <h3 class="text-sm font-black">🎲 Gold Dice — how it works</h3>
     <p class="text-emerald-200/80">A number from 0 to 99 is drawn with server-side crypto RNG. Roll UNDER your target or OVER it to win.</p>
@@ -843,18 +858,48 @@ const GAMES_UI = {
       <div id="dHist" class="flex flex-wrap gap-1 mt-1 min-h-6"></div>
     </div>
     <div id="gsMsg" class="text-sm font-black h-5" role="status" aria-live="polite"></div>`),
+  drafts: () => wrap(`
+    <div id="drLobby" class="w-full max-w-xs flex flex-col items-center gap-4">
+      <div class="text-xs text-emerald-200/70 text-center">Staked 1 vs 1 drafts. The server owns the board, validates every move and pays the winner.</div>
+      <div class="w-full max-w-xs rounded-2xl bg-[#08150d] border border-emerald-900 p-3.5 text-xs text-emerald-200/80">
+        <div class="font-black text-emerald-300 mb-1">Rules in ten seconds</div>
+        <ul class="list-disc pl-4 space-y-0.5">
+          <li>Red moves first, up the board. Men step diagonally forward.</li>
+          <li>Jump an opponent to capture — jumps are mandatory and chains continue.</li>
+          <li>Reach the far row to crown a king. No legal moves left and you lose.</li>
+        </ul>
+        <div class="mt-1.5 text-[11px] text-amber-300">Server turn clock: 2 minutes per move. Idle players lose by timeout.</div>
+      </div>
+      ${stakeRow()}
+      <button id="drFind" class="w-full max-w-xs py-4 rounded-2xl text-base font-black tracking-wide text-[#1c1002]" style="background:linear-gradient(135deg,#ffe08a,#f5b727 55%,#d97706);box-shadow:0 10px 24px rgba(245,183,39,.32),inset 0 1px 0 rgba(255,255,255,.5)">FIND OPPONENT</button>
+      <a href="/practice.html?game=drafts" class="text-xs font-bold text-emerald-300 underline">or practice free vs CPU</a>
+      <div id="gsMsg" class="text-sm font-black h-5" role="status" aria-live="polite"></div>
+    </div>
+    <div id="drPlay" hidden class="w-full max-w-xs flex flex-col items-center gap-3">
+      <div id="drStatus" class="w-full text-center text-sm font-black text-emerald-200 min-h-5" role="status" aria-live="polite"></div>
+      <div id="drBoard" class="grid grid-cols-8 rounded-xl overflow-hidden border-2 border-grgold/40 shadow-[0_10px_30px_rgba(0,0,0,.5)]" style="width:min(100%,340px);aspect-ratio:1"></div>
+      <div class="flex gap-2 w-full max-w-xs">
+        <button id="drForfeit" class="flex-1 py-2.5 rounded-xl bg-red-900/40 border border-red-700/50 text-xs font-black text-red-200">Resign</button>
+        <button id="drAgain" hidden class="flex-1 py-2.5 rounded-xl gr-play text-xs font-black">New match</button>
+        <button id="drRefresh" class="flex-1 py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 text-xs font-black text-emerald-100">Refresh</button>
+      </div>
+    </div>`),
   slots: () => wrap(`
-    <div class="flex gap-2.5">${[0, 1, 2].map(i => `<div class="reel-window w-20 h-24 sm:w-24 sm:h-28 rounded-2xl flex items-center justify-center overflow-hidden"><div id="reel${i}" class="text-4xl sm:text-5xl select-none">🍒</div></div>`).join('')}</div>
-    <div class="flex flex-wrap justify-center gap-1.5 text-xs font-bold text-emerald-200/75 max-w-xs">
-      <span class="px-2 py-0.5 rounded-full bg-white/5 border border-white/10">⭐ ×80</span>
-      <span class="px-2 py-0.5 rounded-full bg-white/5 border border-white/10">7️⃣ ×40</span>
-      <span class="px-2 py-0.5 rounded-full bg-white/5 border border-white/10">💎 ×20</span>
-      <span class="px-2 py-0.5 rounded-full bg-white/5 border border-white/10">🔔 ×10</span>
-      <span class="px-2 py-0.5 rounded-full bg-white/5 border border-white/10">🍋/🍒 ×6</span>
-      <span class="px-2 py-0.5 rounded-full bg-amber-400/10 border border-amber-400/25 text-amber-300">Pair 🍒/🔔 ×2</span>
+    <div class="flex justify-end w-full max-w-xs">
+      <button type="button" class="px-2.5 py-1.5 rounded-lg bg-[#0a1f14] border border-emerald-800 text-xs font-black text-emerald-100" onclick="sheet('slotsinfo')">ⓘ Paytable &amp; RTP</button>
+    </div>
+    <div id="slStage" class="w-full max-w-xs rounded-2xl border-2 border-grgold/35 px-3 py-4" style="background:radial-gradient(circle at 50% 20%, #123a26, #04100a 80%)">
+      <div class="grid grid-cols-3 gap-2">
+        ${[0, 1, 2].map(i => `<div class="reel-window h-28 sm:h-32 rounded-xl flex items-center justify-center overflow-hidden"><div id="reel${i}" class="text-5xl select-none">🎲</div></div>`).join('')}
+      </div>
+      <div id="slLine" class="mt-3 h-6 text-center text-sm font-black text-emerald-200/80">Match 3 to win — ⭐ pays ×80</div>
+    </div>
+    <div class="flex gap-2 w-full max-w-xs text-center">
+      <div class="flex-1 rounded-xl bg-[#08150d] border border-emerald-900 py-2"><div class="text-[10px] font-bold uppercase text-emerald-200/50">Last win</div><div id="slLast" class="text-sm font-black gold-text tabular-nums">—</div></div>
+      <div class="flex-1 rounded-xl bg-[#08150d] border border-emerald-900 py-2"><div class="text-[10px] font-bold uppercase text-emerald-200/50">Top win</div><div class="text-sm font-black gold-text tabular-nums">×80</div></div>
     </div>
     ${stakeRow()}
-    <button id="spinBtn" class="w-full max-w-xs py-3.5 rounded-2xl gr-play text-sm font-black tracking-wide">SPIN REELS</button>
+    <button id="spinBtn" class="w-full max-w-xs py-4 rounded-2xl text-base font-black tracking-wide text-[#1c1002]" style="background:linear-gradient(135deg,#ffe08a,#f5b727 55%,#d97706);box-shadow:0 10px 24px rgba(245,183,39,.32),inset 0 1px 0 rgba(255,255,255,.5)">SPIN REELS</button>
     <div id="gsMsg" class="text-sm font-black h-5" role="status" aria-live="polite"></div>`),
   roulette: () => wrap(`
     <div class="relative w-56 h-56">
@@ -962,7 +1007,6 @@ function openGame(id) {
 function openPvp(id) {
   const g = CATALOG.find(x => x.id === id);
   if (!g) return;
-  if (IS_LIVE) { showToast('Staked player matches are paused until the server-side rules engine is live'); return; }
   if (isGameClosed(id)) { showToast(GAME_FLAGS[id].note ? `${g.name} closed: ${GAME_FLAGS[id].note}` : `${g.name} is temporarily closed`); return; }
   buzz(14); sfx.tap();
   go('leagues');
@@ -1154,12 +1198,9 @@ if (document.readyState !== 'loading') initDeck();
 let _qmBusy = false;
 async function refreshQuickMatch() {
   try {
-    // Staked PvP is paused in live mode until the server-side rules engine
-    // ships — hide the staking controls instead of letting players hit the 503.
-    const paused = typeof IS_LIVE !== 'undefined' && IS_LIVE;
-    if ($('qmControls')) $('qmControls').hidden = paused;
-    if ($('qmPaused')) $('qmPaused').hidden = !paused;
-    if (paused) { $('qmActive').innerHTML = ''; $('qmOpen').innerHTML = ''; return; }
+    // Per-game staking is gated on the server (engine games open, the rest
+    // paused in live mode) — the UI no longer hides the controls wholesale.
+    if ($('qmPaused')) $('qmPaused').hidden = true;
     const d = await api('/match/mine');
     const act = $('qmActive'), opn = $('qmOpen'), btn = $('qmFindBtn');
     if (d.active) {
