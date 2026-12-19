@@ -352,9 +352,11 @@ test('matches: sweep refunds move-less matches; timeout win only when moves exis
   assert.equal((await c('/me', null, a)).balance, 50000 + 2000 - 1000 + 1000); // host refunded too
 
   // Once real moves exist, the timeout still resolves to the waiting player.
-  const open2 = await c('/match/find', { game: 'drafts', stake: 1000 }, a);
+  // (Chess has no engine yet: its passthrough path keeps this behaviour. For
+  // engine games like drafts the per-turn clock governs, see drafts.test.js.)
+  const open2 = await c('/match/find', { game: 'chess', stake: 1000 }, a);
   assert.equal(open2.status, 'open');
-  const m2 = await c('/match/find', { game: 'drafts', stake: 1000 }, b);
+  const m2 = await c('/match/find', { game: 'chess', stake: 1000 }, b);
   assert.equal(m2.status, 'playing');
   assert.ok((await c('/match/move', { id: m2.id, move: { t: 1 } }, a)).ok); // p1 acts, turn -> p2
   assert.ok((await c('/match/move', { id: m2.id, move: { t: 2 } }, b)).ok); // p2 acts, turn -> p1

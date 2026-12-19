@@ -96,6 +96,7 @@ try { db.exec('ALTER TABLE leagues ADD COLUMN expires INT'); } catch {}
 try { db.exec("ALTER TABLE matches ADD COLUMN state TEXT DEFAULT '{}'"); } catch {}
 try { db.exec('ALTER TABLE matches ADD COLUMN turn INT'); } catch {}
 try { db.exec('ALTER TABLE matches ADD COLUMN winner INT'); } catch {}
+try { db.exec('ALTER TABLE matches ADD COLUMN turn_deadline INT DEFAULT 0'); } catch {}
 try { db.exec('ALTER TABLE matches ADD COLUMN touched INT DEFAULT 0'); } catch {}
 try { db.exec('ALTER TABLE users ADD COLUMN created INT DEFAULT 0'); } catch {}
 try { db.exec("ALTER TABLE users ADD COLUMN reg_ip TEXT DEFAULT ''"); } catch {}
@@ -138,6 +139,11 @@ const balance = u => get('SELECT COALESCE(SUM(amount),0) b FROM ledger WHERE use
 const post = (u, amount, type, ref) => run('INSERT INTO ledger(user,amount,type,ref) VALUES(?,?,?,?)', u, amount, type, ref);
 const money = n => (Number.isSafeInteger(n) && n >= 1000 && n <= 5_000_000 ? n : fail('Amount must be UGX 1,000 to 5,000,000'));
 const GAMES = ['omweso', 'drafts', 'chess', 'ludo', 'matatu', 'pool'];
+// Server-authoritative rules engines. A staked game is only open in live mode
+// when its engine is here: the server owns the board, validates every move
+// and decides the result — the client can no longer report its own win.
+const ENGINES = { drafts: require('./engines/drafts') };
+const TURN_MS = Number(process.env.TURN_MS) || 2 * 60e3; // server-side per-turn clock for engine matches
 // Weekly competitive leagues: entry fee is preset per tier; players only enter
 // leagues at their current tier and climb (or drop) by finishing top or bottom.
 const TIERS = { 1: { name: 'Bronze', entry: 2000 }, 2: { name: 'Silver', entry: 5000 }, 3: { name: 'Gold', entry: 20000 }, 4: { name: 'Diamond', entry: 50000 } };
@@ -440,18 +446,17 @@ const player = {
   },
   'POST /match/find': (b, u) => {
     canPlay(u.id);
-    // Staked PvP has no server-side rules engine yet: the 3D clients never
-    // send /match/move, so a timeout sweep on a move-less match would award
-    // the pot to whoever joined. Paused until the engine ships
-    // (docs/MATATU-1v1-DESIGN.md) — same gate as /solo and leagues in live mode.
-    need(!LIVE, 'Staked player-vs-player matches are paused until the server-side rules engine is live', 503);
+    const game = String(b.game || '').toLowerCase();
+    need(GAMES.includes(game), 'Unknown game');
+    // Staked PvP needs a server-side rules engine: without one the client
+    // could report its own win. Engine games (drafts) are open; the rest stay
+    // paused until their engines ship (docs/MATATU-1v1-DESIGN.md).
+    need(!LIVE || ENGINES[game], `${game} matches are paused until their server-side rules engine is live`, 503);
     // Signup-bonus laundering guard: in real-money mode a paid PvP match can
     // only be entered by an account that has funded itself at least once.
     // Otherwise colluding fresh accounts could shuttle bonus credits into one
     // balance and unlock withdrawal with a single minimum deposit.
     if (LIVE) need(get("SELECT 1 FROM ledger WHERE user=? AND type='deposit' AND amount>0 LIMIT 1", u.id), 'Make your first deposit before entering paid matches');
-    const game = String(b.game || '').toLowerCase();
-    need(GAMES.includes(game), 'Unknown game');
     needGameOpen(game);
     const stake = money(Math.floor(Number(b.stake) || 1000));
     const existing = get("SELECT id, status, game, stake FROM matches WHERE status IN ('open','playing') AND (p1=? OR p2=?) LIMIT 1", u.id, u.id);
@@ -459,12 +464,20 @@ const player = {
     need(balance(u.id) >= stake, 'Insufficient balance — deposit or use your bonus');
     const waiting = get("SELECT * FROM matches WHERE status='open' AND p2 IS NULL AND game=? AND stake=? AND p1!=? ORDER BY id ASC LIMIT 1", game, stake, u.id);
     if (waiting) {
-      run("UPDATE matches SET p2=?, status='playing', touched=? WHERE id=? AND status='open' AND p2 IS NULL", u.id, Date.now(), waiting.id);
+      const joined = run("UPDATE matches SET p2=?, status='playing', touched=? WHERE id=? AND status='open' AND p2 IS NULL", u.id, Date.now(), waiting.id);
+      need(joined.changes, 'Someone else just took that match');
+      if (ENGINES[game]) {
+        let st0 = {};
+        try { st0 = JSON.parse(waiting.state || '{}'); } catch {}
+        if (!st0.engine) st0 = { ...ENGINES[game].create(), engine: game, moves: [] };
+        run('UPDATE matches SET state=?, turn=?, turn_deadline=? WHERE id=?', JSON.stringify(st0), waiting.p1, Date.now() + TURN_MS, waiting.id);
+      }
       post(u.id, -stake, 'stake', `match_stake:${waiting.id}:${u.id}`);
       const opp = get('SELECT phone FROM users WHERE id=?', waiting.p1);
       return { id: waiting.id, status: 'playing', game, stake, opponent: opp ? opp.phone : 'Player' };
     }
-    const id = Number(run("INSERT INTO matches(game,stake,p1,p2,status,created,touched) VALUES(?,?,?,NULL,'open',?,?)", game, stake, u.id, Date.now(), Date.now()).lastInsertRowid);
+    const state0 = ENGINES[game] ? JSON.stringify({ ...ENGINES[game].create(), engine: game, moves: [] }) : '{}';
+    const id = Number(run("INSERT INTO matches(game,stake,p1,p2,status,created,touched,state,turn) VALUES(?,?,?,NULL,'open',?,?,?,?)", game, stake, u.id, Date.now(), Date.now(), state0, u.id).lastInsertRowid);
     post(u.id, -stake, 'stake', `match_stake:${id}:${u.id}`);
     return { id, status: 'open', game, stake };
   },
@@ -473,7 +486,16 @@ const player = {
     need(m, 'Match not found', 404);
     let state = {};
     try { state = JSON.parse(m.state || '{}'); } catch {}
-    return { id: m.id, game: m.game, stake: m.stake, p1: m.p1, p2: m.p2, status: m.status, turn: m.turn || m.p1, winner: m.winner || null, state };
+    const out = { id: m.id, game: m.game, stake: m.stake, p1: m.p1, p2: m.p2, status: m.status, turn: m.turn || m.p1, winner: m.winner || null, state };
+    const eng = ENGINES[m.game];
+    if (eng && Array.isArray(state.b)) {
+      out.youAre = u.id === m.p1 ? 1 : 2;
+      out.turnDeadline = m.turn_deadline || 0;
+      out.legal = m.status === 'playing' ? eng.legalMoves(state) : [];
+      const mv = state.moves || [];
+      state.moves = mv.slice(-12);
+    }
+    return out;
   },
   'POST /match/move': (b, u) => {
     const m = get("SELECT * FROM matches WHERE id=? AND status='playing' AND (p1=? OR p2=?)", Number(b.id), u.id, u.id);
@@ -482,6 +504,24 @@ const player = {
     need(curTurn === u.id, 'Not your turn');
     let state = {};
     try { state = JSON.parse(m.state || '{}'); } catch {}
+    const eng = ENGINES[m.game];
+    if (eng && Array.isArray(state.b)) {
+      // Server-authoritative path: the engine owns the board and the result.
+      const player = u.id === m.p1 ? 1 : 2;
+      const from = Number(b.move && b.move.from), to = Number(b.move && b.move.to);
+      need(Number.isInteger(from) && Number.isInteger(to), 'Send a {from,to} move');
+      const r = eng.applyMove(state, { from, to }, player);
+      need(!r.error, r.error || 'Illegal move');
+      state = { ...r.state, engine: m.game };
+      const log = Array.isArray(state.moves) ? state.moves : [];
+      log.push({ by: u.id, move: { from, to }, at: Date.now() });
+      state.moves = log.slice(-200);
+      const done = r.result || null;
+      const nextTurn = state.mid != null ? u.id : (state.t === 1 ? m.p1 : m.p2);
+      run('UPDATE matches SET state=?, turn=?, touched=?, turn_deadline=? WHERE id=?', JSON.stringify(state), nextTurn, Date.now(), done ? 0 : Date.now() + TURN_MS, m.id);
+      const settled = done ? settleMatch(m, done.winner === 0 ? null : done.winner === 1 ? m.p1 : m.p2) : null;
+      return { ok: true, turn: nextTurn, result: done, settled, moveCount: state.moves.length };
+    }
     const moves = Array.isArray(state.moves) ? state.moves : [];
     moves.push({ by: u.id, move: b.move, at: Date.now() });
     state.moves = moves.slice(-200);
@@ -494,11 +534,8 @@ const player = {
     const m = get("SELECT * FROM matches WHERE id=? AND status='playing' AND (p1=? OR p2=?)", Number(b.id), u.id, u.id);
     need(m, 'Match not active');
     const winner = u.id === m.p1 ? m.p2 : m.p1;
-    const payout = Math.floor(m.stake * 2 * 0.9); // 10% rake
-    if (winner && run("UPDATE matches SET status='settled', winner=? WHERE id=? AND status='playing'", winner, m.id).changes) {
-      post(winner, payout, 'win', `match_win:${m.id}:${winner}`);
-    }
-    return { status: 'settled', winner, payout };
+    const s = settleMatch(m, winner);
+    return { status: 'settled', winner, payout: s ? s.payout : null };
   },
   'POST /match/cancel': (b, u) => {
     const m = get("SELECT * FROM matches WHERE id=? AND p1=? AND p2 IS NULL AND status='open'", b.id, u.id);
@@ -834,6 +871,22 @@ function sweepMatches() {
   try { const r = sweepMatchesBody(); db.exec('COMMIT'); return r; }
   catch (e) { db.exec('ROLLBACK'); throw e; }
 }
+// Single settlement path for every PvP outcome (engine result, forfeit,
+// timeout): guarded by the status flip, so it can never pay twice. A null
+// winner refunds both stakes; otherwise the winner takes the pot minus the
+// platform charge on the profit, exactly like every other payout.
+function settleMatch(m, winner) {
+  if (winner == null) {
+    if (!run("UPDATE matches SET status='settled', winner=NULL WHERE id=? AND status='playing'", m.id).changes) return null;
+    post(m.p1, m.stake, 'refund', `match_draw:${m.id}:${m.p1}`);
+    if (m.p2) post(m.p2, m.stake, 'refund', `match_draw:${m.id}:${m.p2}`);
+    return { winner: null };
+  }
+  const payout = payoutMath.net(m.stake, 2);
+  if (!run("UPDATE matches SET status='settled', winner=? WHERE id=? AND status='playing'", winner, m.id).changes) return null;
+  post(winner, payout, 'win', `match_win:${m.id}:${winner}`);
+  return { winner, payout };
+}
 function sweepMatchesBody() {
   let expired = 0, timedOut = 0;
   for (const m of all("SELECT * FROM matches WHERE status='open' AND created>0 AND created<?", Date.now() - 48 * 3600e3)) {
@@ -841,6 +894,19 @@ function sweepMatchesBody() {
       post(m.p1, m.stake, 'refund', `match_refund:${m.id}:${m.p1}`);
       expired++;
     }
+  }
+  // Engine matches have a server-side per-turn clock: when it lapses, the
+  // side that had to move loses — unless neither player has moved yet, in
+  // which case both stakes are refunded (an AFK host is not a win for the
+  // joiner).
+  for (const m of all("SELECT * FROM matches WHERE status='playing' AND turn_deadline>0 AND turn_deadline<?", Date.now())) {
+    if (!ENGINES[m.game]) continue;
+    let st = {};
+    try { st = JSON.parse(m.state || '{}'); } catch {}
+    const moved = (st.moves || []).length > 0;
+    const stalled = st.t === 1 ? m.p1 : m.p2;
+    settleMatch(m, moved ? (stalled === m.p1 ? m.p2 : m.p1) : null);
+    timedOut++;
   }
   for (const m of all("SELECT * FROM matches WHERE status='playing' AND COALESCE(NULLIF(touched,0), created) BETWEEN 1 AND ?", Date.now() - 30 * 60e3)) {
     // A match with no recorded moves has no stallor: the 3D clients never call
