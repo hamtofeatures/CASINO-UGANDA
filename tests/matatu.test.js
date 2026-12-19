@@ -64,7 +64,7 @@ test('engine: deck, deal, no-penalty starter, wild A, stacking, bonus 7 and win'
 
   // The last card wins.
   const last = { engine: 'matatu', deck: [], hands: [[{ r: 'K', s: '♠' }], [{ r: '5', s: '♥' }]], discard: [{ r: '9', s: '♠' }], suit: '♠', penalty: 0, t: 1, moves: [] };
-  assert.deepEqual(E.applyMove(last, { type: 'play', idx: 0 }, 1).result, { winner: 1 });
+  assert.deepEqual(E.applyMove(last, { type: 'play', idx: 0 }, 1).result, { winner: 1, reason: 'out' });
 
   // Out-of-turn and junk moves are rejected.
   const fresh = () => ({ engine: 'matatu', deck: [{ r: '5', s: '♠' }], hands: [[{ r: 'K', s: '♠' }], []], discard: [{ r: '9', s: '♥' }], suit: '♥', penalty: 0, t: 1, moves: [] });
@@ -182,4 +182,135 @@ test('live mode: matatu matches are open, non-engine games stay paused', async t
   const matatu = await c('/match/find', { game: 'matatu', stake: 1000 }, a);
   assert.ok(!/paused/.test(matatu.error || ''), 'matatu must pass the engine gate');
   assert.match(matatu.error, /deposit/, '…and then hit the real-money deposit guard instead');
+});
+
+test('classic52: deck, cut base card, 2-counter, A♠ block, 8/J skip and the cut', () => {
+  const E = require('../src/engines/matatu');
+  const s0 = E.create('classic52');
+  assert.equal(s0.hands[0].length, 7);
+  assert.equal(s0.hands[1].length, 7);
+  assert.ok(s0.cut, 'a base card is set aside');
+  assert.ok(!['7', '2', 'A'].includes(s0.cut.r), 'the base card is never 7, 2 or A');
+  assert.equal(s0.cutSuit, s0.cut.s);
+  assert.equal(s0.deck.length + 14 + 1 + 1, 52, '52 cards accounted for');
+  assert.ok(!['2', '7'].includes(s0.discard[0].r), 'the starter is never an attack or an instant cut');
+
+  // A 2 attack: only a 2 (counter) or A♠ (block) answers it.
+  const mk = (h0, h1, over = {}) => ({
+    engine: 'matatu', variant: 'classic52', deck: [], hands: [h0, h1],
+    discard: [{ r: '9', s: '♦' }], cut: { r: 'K', s: '♠' }, cutSuit: '♠',
+    suit: '♦', penalty: 0, t: 1, moves: [], ...over,
+  });
+  const pen = mk([{ r: '2', s: '♦' }, { r: 'A', s: '♠' }, { r: '5', s: '♥' }], [{ r: '2', s: '♣' }]);
+  const attacked = E.applyMove(pen, { type: 'play', idx: 0 }, 1);
+  assert.equal(attacked.state.penalty, 2);
+  const counted = E.applyMove(attacked.state, { type: 'play', idx: 0 }, 2);
+  assert.equal(counted.state.penalty, 4, 'a 2 counters a 2 and stacks');
+  assert.deepEqual(E.legalMoves(counted.state).map(m => m.idx), [0], 'only A♠ answers now — no second 2 in hand');
+  const blocked = E.applyMove(counted.state, { type: 'play', idx: 0 }, 1);
+  assert.equal(blocked.state.penalty, 0, 'A♠ cancels the penalty');
+  assert.equal(blocked.state.suit, '', 'after a block the opponent follows with any card');
+  assert.equal(E.legalMoves({ ...blocked.state, t: 1 }).length, 1, 'any card is legal on an open suit');
+
+  // 8 and J skip the opponent in 2-player: the mover plays again.
+  const skip = mk([{ r: '8', s: '♥' }, { r: 'J', s: '♥' }], [], { discard: [{ r: 'K', s: '♥' }], suit: '♥' });
+  const s8 = E.applyMove(skip, { type: 'play', idx: 0 }, 1);
+  assert.equal(s8.state.t, 1, 'the 8 keeps the turn');
+  const sJ = E.applyMove(s8.state, { type: 'play', idx: 0 }, 1);
+  assert.equal(sJ.state.t, 1, 'the J keeps the turn too');
+  assert.deepEqual(sJ.result, { winner: 1, reason: 'out' });
+
+  // The cut: 7 of the cut suit ends the round, lowest total wins, cutter takes ties.
+  const cutLow = mk([{ r: '7', s: '♠' }, { r: '3', s: '♥' }], [{ r: 'K', s: '♣' }, { r: 'Q', s: '♦' }]);
+  const cutOk = E.legalMoves(cutLow).find(m => m.cut);
+  assert.ok(cutOk, 'the 7 of the cut suit offers a cut');
+  const cutRes = E.applyMove(cutLow, { type: 'cut', idx: cutOk.idx }, 1);
+  assert.deepEqual(cutRes.result, { winner: 1, reason: 'cut', mine: 3, theirs: 25 });
+  // Tie: the cutter wins.
+  const cutTie = mk([{ r: '7', s: '♠' }, { r: '5', s: '♥' }], [{ r: '3', s: '♣' }, { r: '2', s: '♦' }]);
+  const tieOk = E.legalMoves(cutTie).find(m => m.cut);
+  assert.equal(E.applyMove(cutTie, { type: 'cut', idx: tieOk.idx }, 1).result.winner, 1);
+  // A 7 of the cut suit with no legal normal match is cut-only.
+  const cutOnly = mk([{ r: '7', s: '♠' }, { r: '2', s: '♥' }], [{ r: 'K', s: '♣' }], { discard: [{ r: 'J', s: '♦' }], suit: '♦' });
+  const only = E.legalMoves(cutOnly).find(m => m.idx === 0);
+  assert.ok(only.cut && only.wild === false, 'the 7 offers a cut');
+  assert.equal(E.applyMove(cutOnly, { type: 'play', idx: 0 }, 1).error, 'That 7 is only playable as a cut');
+  // Under a penalty the cut is not available.
+  const cutPen = mk([{ r: '7', s: '♠' }], [{ r: 'K', s: '♣' }], { penalty: 2 });
+  assert.ok(!E.legalMoves(cutPen).some(m => m.cut), 'no cutting while facing a 2');
+  assert.deepEqual(E.legalMoves(cutPen), [], 'and nothing else answers — drawing is the only move');
+});
+
+test('joker54: 54 cards, 3/Joker bombs stack, opposite Joker counters, point-limited cut', () => {
+  const E = require('../src/engines/matatu');
+  const s0 = E.create('joker54');
+  assert.equal(s0.deck.length + 14 + 1 + 1, 54, '54 cards accounted for');
+  assert.ok(!['7', '2', '3', 'A'].includes(s0.cut.r) && s0.cut.r !== 'Joker', 'the base card is never an attack, 7 or ace');
+  assert.equal(E.cardPoints({ r: '3', s: '♦' }, 'joker54'), 30);
+  assert.equal(E.cardPoints({ r: 'Joker', s: 'red' }, 'joker54'), 50);
+  assert.equal(E.cardPoints({ r: 'A', s: '♠' }, 'joker54'), 60);
+  assert.equal(E.cardPoints({ r: 'A', s: '♥' }, 'joker54'), 15);
+
+  const mk = (h0, h1, over = {}) => ({
+    engine: 'matatu', variant: 'joker54', deck: [], hands: [h0, h1],
+    discard: [{ r: '9', s: '♦' }], cut: { r: 'K', s: '♠' }, cutSuit: '♠',
+    suit: '♦', penalty: 0, t: 1, moves: [], ...over,
+  });
+  // Attacks stack: 2 + 3 + Joker = 10, and any attack answers a pending penalty.
+  const orig = [{ r: '2', s: '♣' }, { r: '3', s: '♣' }, { r: 'Joker', s: 'red' }, { r: 'Joker', s: 'black' }, { r: 'A', s: '♠' }];
+  const bombs = mk(orig.map(c => ({ ...c })), [], { discard: [{ r: '9', s: '♣' }], suit: '♣' });
+  let st = bombs;
+  for (let i = 0; i < 3; i++) {
+    const r = E.applyMove(st, { type: 'play', idx: 0 }, 1);
+    assert.ok(!r.error, 'attack cards play cleanly');
+    assert.equal(r.state.penalty, [2, 5, 10][i], `the bomb stacks to ${[2, 5, 10][i]}`);
+    assert.equal(r.state.t, 2);
+    st = { ...r.state, t: 1, hands: [orig.slice(i + 1).map(c => ({ ...c })), []] };
+  }
+  // The opposite Joker counters: it is legal under a Joker penalty.
+  const jpen = mk([{ r: 'Joker', s: 'red' }], [{ r: 'Joker', s: 'black' }], { penalty: 5 });
+  assert.ok(E.legalMoves(jpen).some(m => m.idx === 0), 'the black Joker answers a red-Joker penalty');
+  const bounced = E.applyMove(jpen, { type: 'play', idx: 0 }, 1);
+  assert.equal(bounced.state.penalty, 10, 'the counter stacks the bomb back on');
+  assert.equal(bounced.state.t, 2, '…and the original attacker is on the clock');
+
+  // Cut limit: the 7 of the cut suit only cuts with ≤20 hand points excluding it.
+  const heavy = mk([{ r: '7', s: '♠' }, { r: 'A', s: '♠' }, { r: 'K', s: '♥' }], []);
+  assert.ok(!E.legalMoves(heavy).some(m => m.cut), '60 + 13 points is far over the cut limit');
+  const light = mk([{ r: '7', s: '♠' }, { r: '5', s: '♥' }, { r: '4', s: '♦' }], [{ r: 'K', s: '♣' }, { r: 'K', s: '♦' }]);
+  const lightCut = E.legalMoves(light).find(m => m.cut);
+  assert.ok(lightCut, '9 points under the 20 limit cuts');
+  const res = E.applyMove(light, { type: 'cut', idx: lightCut.idx }, 1);
+  assert.deepEqual(res.result, { winner: 1, reason: 'cut', mine: 9, theirs: 26 });
+});
+
+test('variants through the match pipeline: variant-aware matchmaking and hidden views', async t => {
+  const c = await start(t, 3636, { REAL_MONEY: '0' });
+  const a = await user(c, 1), b = await user(c, 2), x = await user(c, 3), y = await user(c, 4);
+
+  const open = await c('/match/find', { game: 'matatu', stake: 1000, variant: 'classic52' }, a);
+  assert.equal(open.status, 'open');
+  // A draft-seeker must not be paired into the classic match.
+  const other = await c('/match/find', { game: 'matatu', stake: 1000 }, x);
+  assert.equal(other.status, 'open', 'a different variant opens its own match');
+  const join = await c('/match/find', { game: 'matatu', stake: 1000, variant: 'classic52' }, b);
+  assert.equal(join.status, 'playing');
+  assert.equal(join.id, open.id);
+
+  const stA = await c(`/match/state?id=${open.id}`, null, a);
+  assert.equal(stA.state.variant, 'classic52');
+  assert.equal(stA.state.hand.length, 7);
+  assert.ok(stA.state.cutSuit, 'the view carries the cut suit');
+  assert.equal(typeof stA.state.points, 'number');
+  assert.ok(!('cut' in stA.state), 'the view never leaks the base card object');
+
+  const jokerOpen = await c('/match/find', { game: 'matatu', stake: 1000, variant: 'joker54' }, y);
+  assert.equal(jokerOpen.status, 'open', 'the joker match is still waiting, not paired with the draft');
+  const stX = await c(`/match/state?id=${other.id}`, null, x);
+  assert.equal(stX.status, 'open', "x's draft match is untouched by the classic pairing");
+
+  // Forfeit settlement still pays 1,900 on a 1,000 stake in a variant match.
+  const ff = await c('/match/forfeit', { id: open.id }, a);
+  assert.equal(ff.winner, 2);
+  assert.equal(ff.payout, 1900);
 });
