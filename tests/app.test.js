@@ -122,8 +122,11 @@ test('casino: blackjack deal, stand and double-stake accounting', async t => {
   const c = await start(t, 3606, { REAL_MONEY: '0' }), a = await user(c, 6);
   const dealt = await c('/play/blackjack', { stake: 1000 }, a);
   assert.ok(dealt.id);
-  if (dealt.outcome === 'blackjack') assert.equal(dealt.payout, 2350); // 2.5x gross minus 10% of the 1.5x profit
-  else {
+  // Any dealt outcome (blackjack, push, dealer blackjack) already settled the
+  // round — only an outcome-less deal leaves a live hand to stand on.
+  if (dealt.outcome) {
+    if (dealt.outcome === 'blackjack') assert.equal(dealt.payout, 2350); // 2.5x gross minus 10% of the 1.5x profit
+  } else {
     const stood = await c('/play/blackjack/action', { id: dealt.id, action: 'stand' }, a);
     assert.ok(['win', 'push', 'lose'].includes(stood.outcome));
     assert.equal(stood.dealer.length >= 2, true);
@@ -325,7 +328,7 @@ test('live: registration requires a server-side date of birth (18+)', async t =>
   assert.ok((await c('/register', { name: 'Adult User', password: 'password1', dob: '1990-06-15' })).token);
 });
 
-test('matches: sweep refunds waiting matches and awards a timeout win to the waiting player, never a draw', async t => {
+test('matches: sweep refunds move-less matches; timeout win only when moves exist', async t => {
   const { DatabaseSync } = require('node:sqlite');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ua-sweep-'));
   const c = await start(t, 3611, { REAL_MONEY: '0', DATA_DIR: dir });
@@ -344,9 +347,27 @@ test('matches: sweep refunds waiting matches and awards a timeout win to the wai
   assert.equal(swept.timedOut, 1);
   const st = await c(`/match/state?id=${m.id}`, null, b);
   assert.equal(st.status, 'settled');
-  assert.equal(st.winner, bId, 'p1 never moved, so p2 wins the pot (no draw escape)');
-  assert.equal((await c('/me', null, b)).balance, 50000 + 2000 - 1000 + 1800); // stake back + 90% of the pot
-  assert.equal((await c('/me', null, a)).balance, 50000 + 2000 - 1000);
+  assert.equal(st.winner, null, 'nobody ever moved: both stakes are refunded, never an awarded win');
+  assert.equal((await c('/me', null, b)).balance, 50000 + 2000 - 1000 + 1000); // stake refunded in full
+  assert.equal((await c('/me', null, a)).balance, 50000 + 2000 - 1000 + 1000); // host refunded too
+
+  // Once real moves exist, the timeout still resolves to the waiting player.
+  const open2 = await c('/match/find', { game: 'drafts', stake: 1000 }, a);
+  assert.equal(open2.status, 'open');
+  const m2 = await c('/match/find', { game: 'drafts', stake: 1000 }, b);
+  assert.equal(m2.status, 'playing');
+  assert.ok((await c('/match/move', { id: m2.id, move: { t: 1 } }, a)).ok); // p1 acts, turn -> p2
+  assert.ok((await c('/match/move', { id: m2.id, move: { t: 2 } }, b)).ok); // p2 acts, turn -> p1
+  const db2 = new DatabaseSync(path.join(dir, 'arena-demo.db'));
+  db2.prepare('UPDATE matches SET touched=? WHERE id=?').run(Date.now() - 31 * 60e3, m2.id);
+  db2.close();
+  const swept2 = (await c('/admin/sweep', { _x: 1 })).matches;
+  assert.equal(swept2.timedOut, 1);
+  const st2 = await c(`/match/state?id=${m2.id}`, null, b);
+  assert.equal(st2.status, 'settled');
+  assert.equal(st2.winner, bId, 'p1 stalled after moving, so p2 wins the pot (no draw escape)');
+  assert.equal((await c('/me', null, b)).balance, 50000 + 2000 - 1000 + 1800); // refund restored 52k, new stake back + 90% of the pot
+  assert.equal((await c('/me', null, a)).balance, 50000 + 2000 - 1000 + 1000 - 1000);
 });
 
 test('login: parallel bursts cannot slip past the lockout (correct password late in the burst)', async t => {
