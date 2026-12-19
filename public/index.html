@@ -57,7 +57,30 @@
     .lounge-hero { background: linear-gradient(155deg, rgba(18, 49, 32, 0.92), rgba(5, 18, 12, 0.96)); border: 1px solid rgba(245, 183, 39, 0.34); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 241, 184, 0.12); }
     #hero3d { width: 100%; height: 100%; display: block; }
     .range-gold { -webkit-appearance: none; appearance: none; height: 10px; border-radius: 999px; background: #0a2417; outline: none; }
-    .range-gold::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 24px; height: 24px; border-radius: 999px; background: linear-gradient(135deg, #fff1b8, #f5b727, #b45309); border: 2px solid #05130c; box-shadow: 0 2px 10px rgba(245, 183, 39, 0.55); cursor: pointer; }
+    .range-gold::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 24px; height: 24px; border-radius: 999px; background: linear-gradient(135deg, #fff1b8, #f5b727, #b45309); border: 2px solid #05130c; box-shadow: 0 2px 10px rgba(245, 183, 39, 0.55); cursor: grab; }
+    .range-gold::-moz-range-thumb { width: 24px; height: 24px; border-radius: 999px; background: linear-gradient(135deg, #fff1b8, #f5b727, #b45309); border: 2px solid #05130c; box-shadow: 0 2px 10px rgba(245, 183, 39, 0.55); cursor: grab; }
+    .range-gold::-moz-range-track { height: 10px; border-radius: 999px; background: #0a2417; }
+    /* 3D tumbling gold dice flanking the dice readout */
+    .die-scene { width: 52px; height: 52px; perspective: 260px; flex-shrink: 0; }
+    .die-cube { width: 52px; height: 52px; position: relative; transform-style: preserve-3d; transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+    .die-cube.tumbling-a { animation: tumbleA 0.42s linear infinite; }
+    .die-cube.tumbling-b { animation: tumbleB 0.38s linear infinite; }
+    @keyframes tumbleA { 0% { transform: rotateX(0) rotateY(0) rotateZ(0); } 50% { transform: rotateX(190deg) rotateY(210deg) rotateZ(90deg); } 100% { transform: rotateX(360deg) rotateY(360deg) rotateZ(360deg); } }
+    @keyframes tumbleB { 0% { transform: rotateX(30deg) rotateY(0) rotateZ(20deg); } 50% { transform: rotateX(-170deg) rotateY(240deg) rotateZ(-90deg); } 100% { transform: rotateX(-330deg) rotateY(360deg) rotateZ(20deg); } }
+    .die-face { position: absolute; width: 52px; height: 52px; border-radius: 10px; background: linear-gradient(145deg, #fff6cf 0%, #f5b727 52%, #b45309 100%); border: 1.5px solid #fff7d6; box-shadow: inset 0 0 8px rgba(120, 53, 15, 0.38); display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); padding: 6px; place-items: center; backface-visibility: hidden; }
+    .pip { width: 8px; height: 8px; border-radius: 999px; background: radial-gradient(circle at 35% 35%, #2b1804, #070401); box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.22); }
+    .stage-win .die-face { background: linear-gradient(145deg, #d1fae5 0%, #34d399 55%, #059669 100%); border-color: #ecfdf5; }
+    .stage-lose .die-face { background: linear-gradient(145deg, #fee2e2 0%, #f87171 55%, #b91c1c 100%); border-color: #fef2f2; }
+    .df1 { transform: rotateY(0deg) translateZ(26px); }
+    .df2 { transform: rotateY(90deg) translateZ(26px); }
+    .df3 { transform: rotateX(90deg) translateZ(26px); }
+    .df4 { transform: rotateX(-90deg) translateZ(26px); }
+    .df5 { transform: rotateY(-90deg) translateZ(26px); }
+    .df6 { transform: rotateY(180deg) translateZ(26px); }
+    .p-tl { grid-area: 1 / 1; } .p-tr { grid-area: 1 / 3; } .p-ml { grid-area: 2 / 1; } .p-c { grid-area: 2 / 2; } .p-mr { grid-area: 2 / 3; } .p-bl { grid-area: 3 / 1; } .p-br { grid-area: 3 / 3; }
+    #dStage.stage-win { border-color: #34d399 !important; box-shadow: 0 0 28px rgba(52, 211, 153, 0.28), inset 0 0 22px rgba(52, 211, 153, 0.14); }
+    #dStage.stage-lose { border-color: #f87171 !important; box-shadow: 0 0 24px rgba(248, 113, 113, 0.24), inset 0 0 18px rgba(248, 113, 113, 0.1); }
+    #resPin { transform: translateX(-50%); }
     .reel-window { background: radial-gradient(circle at 50% 30%, #103322, #04100a 75%); border: 2px solid rgba(245, 183, 39, 0.42); box-shadow: inset 0 12px 24px rgba(0, 0, 0, 0.72), inset 0 -10px 20px rgba(0, 0, 0, 0.68); }
     @keyframes winPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
     .win-pulse { animation: winPulse .45s ease-in-out 2; }
@@ -223,7 +246,7 @@
     .promo-bar { position: absolute; bottom: 0; left: 0; height: 2px; background: linear-gradient(90deg, #f5b727, #fde68a); width: 0%; animation: promoFill 4.5s linear infinite; }
     @keyframes promoFill { from { width: 0%; } to { width: 100%; } }
     @media (prefers-reduced-motion: reduce) {
-      .reel-spin, .wheel, .pop-in, .win-pulse, .rocket-glow, .promo-ico, .promo-bar, .pop {
+      .reel-spin, .wheel, .pop-in, .win-pulse, .rocket-glow, .promo-ico, .promo-bar, .pop, .die-cube, .tumbling-a, .tumbling-b, #resPin {
         animation: none !important;
         transition: none !important;
       }

@@ -84,3 +84,22 @@ test('dice info surface: the RTP lives behind the (i) sheet, not the main screen
   assert.ok(ui.includes("sheet('diceinfo')"), 'the dice screen links its (i) sheet');
   assert.ok(fs2.includes('diceinfo'), 'the diceinfo sheet exists');
 });
+
+test('legacy demo route POST /dice is gone; only /play/dice exists', async t => {
+  const c = await start(t, 3623, { REAL_MONEY: '0' }), a = await user(c, 1);
+  const r = await c('/dice', { stake: 1000, pick: 'low' }, a);
+  assert.ok(!('roll' in r), 'the legacy demo route must not return a roll');
+  assert.ok(r.error, 'an unknown route must be rejected');
+  const bal = (await c('/me', null, a)).balance;
+  assert.equal(bal, 52000, 'no stake may be taken by a removed route');
+});
+
+test('numbers: invalid mode/pick is rejected before the stake is debited', async t => {
+  const c = await start(t, 3624, { REAL_MONEY: '0' }), a = await user(c, 1);
+  assert.match((await c('/play/numbers', { stake: 1000, mode: 'side', pick: 'odd' }, a)).error, /Pick digit or oddEven/);
+  assert.match((await c('/play/numbers', { stake: 1000, mode: 'digit', pick: 42 }, a)).error, /Pick a digit 0-9/);
+  assert.match((await c('/play/numbers', { stake: 1000, mode: 'oddEven', pick: 'green' }, a)).error, /Pick odd or even/);
+  assert.equal((await c('/me', null, a)).balance, 52000, 'invalid bets must not cost the player anything');
+  const ok = await c('/play/numbers', { stake: 1000, mode: 'digit', pick: 5 }, a);
+  assert.ok(typeof ok.drawn === 'number');
+});
