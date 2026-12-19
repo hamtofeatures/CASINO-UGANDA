@@ -331,8 +331,15 @@ const player = {
     run('INSERT INTO limits(user,daily) VALUES(?,?) ON CONFLICT(user) DO UPDATE SET daily=excluded.daily', u.id, b.daily);
     return { status: 'limit saved' };
   },
-  'GET /me': (b, u) => ({ id: u.id, name: u.phone, phone: u.phone, avatar: u.avatar || '', tier: u.tier || 1, verified: !!u.verified, balance: balance(u.id),
-    ledger: all('SELECT amount,type,at FROM ledger WHERE user=? ORDER BY id DESC LIMIT 50', u.id) }),
+  'GET /me': (b, u) => {
+    // Session net counts only game ledger rows since `since` (UTC, SQL format),
+    // so deposits and withdrawals never show up as winnings or losses.
+    const gameTypes = `type IN ('stake','casino_stake','dice_stake','league_entry','refund') OR type LIKE '%\\_win' ESCAPE '\\' OR type='league_prize'`;
+    const since = typeof b.since === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(b.since) ? b.since : null;
+    return { id: u.id, name: u.phone, phone: u.phone, avatar: u.avatar || '', tier: u.tier || 1, verified: !!u.verified, balance: balance(u.id),
+      sessionNet: since ? get(`SELECT COALESCE(SUM(amount),0) s FROM ledger WHERE user=? AND at>=? AND (${gameTypes})`, u.id, since).s : null,
+      ledger: all('SELECT amount,type,at FROM ledger WHERE user=? ORDER BY id DESC LIMIT 50', u.id) };
+  },
   'GET /profile': (b, u) => { // everything the Profile screen shows, from data already tracked
     const winTypes = `type='win' OR type LIKE '%\\_win' ESCAPE '\\' OR type='league_prize'`;
     const stakeTypes = `type IN ('stake','casino_stake','dice_stake','league_entry')`;
@@ -441,6 +448,11 @@ const player = {
   },
   'POST /match/find': (b, u) => {
     canPlay(u.id);
+    // Staked PvP has no server-side rules engine yet: the 3D clients never
+    // send /match/move, so a timeout sweep on a move-less match would award
+    // the pot to whoever joined. Paused until the engine ships
+    // (docs/MATATU-1v1-DESIGN.md) — same gate as /solo and leagues in live mode.
+    need(!LIVE, 'Staked player-vs-player matches are paused until the server-side rules engine is live', 503);
     // Signup-bonus laundering guard: in real-money mode a paid PvP match can
     // only be entered by an account that has funded itself at least once.
     // Otherwise colluding fresh accounts could shuttle bonus credits into one
@@ -839,6 +851,17 @@ function sweepMatchesBody() {
     }
   }
   for (const m of all("SELECT * FROM matches WHERE status='playing' AND COALESCE(NULLIF(touched,0), created) BETWEEN 1 AND ?", Date.now() - 30 * 60e3)) {
+    // A match with no recorded moves has no stallor: the 3D clients never call
+    // /match/move, so awarding to "the waiting player" would pay the joiner a
+    // free win. Refund both stakes instead.
+    let moves = 0;
+    try { moves = ((JSON.parse(m.state || '{}') || {}).moves || []).length; } catch {}
+    if (!moves && run("UPDATE matches SET status='settled', winner=NULL WHERE id=? AND status='playing'", m.id).changes) {
+      post(m.p1, m.stake, 'refund', `match_draw:${m.id}:${m.p1}`);
+      if (m.p2) post(m.p2, m.stake, 'refund', `match_draw:${m.id}:${m.p2}`);
+      timedOut++;
+      continue;
+    }
     const stalled = m.turn || m.p1;
     const winner = stalled === m.p1 ? m.p2 : m.p1;
     const payout = Math.floor(m.stake * 2 * 0.9); // 10% rake, same as a forfeit

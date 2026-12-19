@@ -93,13 +93,24 @@ function signOut() {
   if (typeof breakBox !== 'undefined') breakBox.hidden = true;
   $('app').hidden = true; $('auth').hidden = false;
 }
-async function loadMe() { me = await api('/me'); paintBalances(); paintHeroStats(); }
+async function loadMe() {
+  const since = new Date(sessionStart).toISOString().slice(0, 19).replace('T', ' ');
+  me = await api('/me?since=' + encodeURIComponent(since));
+  paintBalances(); paintHeroStats();
+}
+async function refreshSessionNet() {
+  try {
+    const since = new Date(sessionStart).toISOString().slice(0, 19).replace('T', ' ');
+    const d = await api('/me?since=' + encodeURIComponent(since));
+    if (d && typeof d.sessionNet === 'number') { me.sessionNet = d.sessionNet; paintBalances(); }
+  } catch {}
+}
 function paintBalances() {
   const b = `${fmt(me.balance)} UGX`;
   $('walletBalance').textContent = b; $('walletBig').textContent = b; $('gsBalance').textContent = b;
   if (sessionStartBal == null) sessionStartBal = me.balance;
   if (typeof me.balance === 'number' && $('gsSession')) {
-    const net = me.balance - sessionStartBal;
+    const net = typeof me.sessionNet === 'number' ? me.sessionNet : (me.balance - sessionStartBal);
     $('gsSession').textContent = `Session: ${net >= 0 ? '+' : '−'}${fmt(Math.abs(net))} UGX`;
     $('gsSession').className = `text-xs font-black tabular-nums ${net >= 0 ? 'text-emerald-300' : 'text-red-300'}`;
   }
@@ -865,7 +876,10 @@ const GAMES_UI = {
     ${stakeRow()}
     <button id="cGo" class="w-full max-w-xs py-4 rounded-xl gr-play text-base font-black tracking-wide">LAUNCH</button>
     <button id="cCash" class="w-full max-w-xs py-5 rounded-xl gr-green-btn text-base font-black tracking-wide" hidden>CASH OUT</button>
-    <div id="cHist" class="flex flex-wrap justify-center gap-1 max-w-xs"></div>
+    <div class="w-full max-w-xs text-center">
+      <div class="text-[10px] font-bold uppercase tracking-widest text-emerald-200/50">Your recent rounds</div>
+      <div id="cHist" class="flex flex-wrap justify-center gap-1 mt-1"></div>
+    </div>
     <div id="gsMsg" class="text-sm font-black h-5" role="status" aria-live="polite"></div>`),
 };
 
@@ -926,7 +940,7 @@ const stakeVal = () => { const v = Math.floor(+$('gStake').value); if (!(v >= 10
 async function gsPlay(path, body) {
   try {
     const d = await api(path, body);
-    if (typeof d.balance === 'number') { me.balance = d.balance; paintBalances(); }
+    if (typeof d.balance === 'number') { me.balance = d.balance; paintBalances(); refreshSessionNet(); }
     return d;
   } catch (e) { gsMsg(false, e.message); return null; }
 }

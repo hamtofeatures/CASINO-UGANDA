@@ -1,13 +1,15 @@
 /* GREENROOM — per-game bindings, session timer, auth, boot */
 function bindGame(id) {
   if (id === 'dice') {
-    let rolling = false;
+    let rolling = false, dDir = 'under';
     const upd = () => {
       const v = +$('dTarget').value; $('dTargetV').textContent = v;
       $('dCU').textContent = v + '%'; $('dCO').textContent = (99 - v) + '%';
       $('dMultU').textContent = (Math.floor(9900 / v) / 100).toFixed(2) + '×';
       $('dMultO').textContent = (Math.floor(9900 / (99 - v)) / 100).toFixed(2) + '×';
-      gsPayMult = Math.floor(9900 / v) / 100; gsPayLabel = 'Under win'; updGsPay();
+      gsPayMult = dDir === 'over' ? Math.floor(9900 / (99 - v)) / 100 : Math.floor(9900 / v) / 100;
+      gsPayLabel = dDir === 'over' ? 'Over win' : 'Under win';
+      updGsPay();
     };
     $('dTarget').oninput = upd; upd();
     const run = async dir => {
@@ -32,8 +34,8 @@ function bindGame(id) {
         rolling = false;
       }
     };
-    $('dUnder').onclick = () => run('under');
-    $('dOver').onclick = () => run('over');
+    $('dUnder').onclick = () => { dDir = 'under'; upd(); run('under'); };
+    $('dOver').onclick = () => { dDir = 'over'; upd(); run('over'); };
   }
   if (id === 'slots') {
     gsPayMult = 80; gsPayLabel = 'Top win'; updGsPay();
@@ -344,15 +346,22 @@ function bindGame(id) {
     const growth = 0.25;
     const KEY = 'gr_crash_round';
     const HKEY = 'gr_crash_hist';
+    // Only the player's own results: cashed-out rounds are wins (green),
+    // busted rounds are losses (red) — the raw crash point of a cashed-out
+    // round never appears, and old untyped entries render neutral.
     const paintHist = () => {
       const el = $('cHist'); if (!el) return;
       let h = [];
       try { h = JSON.parse(localStorage.getItem(HKEY)) || []; } catch {}
-      el.innerHTML = h.slice(-10).reverse().map(v =>
-        `<span class="px-1.5 py-0.5 rounded-md text-xs font-black tabular-nums ${v >= 2 ? 'bg-emerald-600/40 text-emerald-100' : 'bg-red-900/40 text-red-200'}">${v.toFixed(2)}×</span>`).join('');
+      el.innerHTML = h.slice(-10).reverse().map(e => {
+        const v = typeof e === 'number' ? e : e.v;
+        const win = typeof e === 'object' && e && e.w;
+        const cls = typeof e === 'object' && e ? (win ? 'bg-emerald-600/40 text-emerald-100' : 'bg-red-900/40 text-red-200') : 'bg-white/5 text-emerald-200/60';
+        return `<span class="px-1.5 py-0.5 rounded-md text-xs font-black tabular-nums ${cls}">${win ? '↑' : '💥'} ${v.toFixed(2)}×</span>`;
+      }).join('');
     };
-    const addHist = v => {
-      try { const h = JSON.parse(localStorage.getItem(HKEY)) || []; h.push(v); localStorage.setItem(HKEY, JSON.stringify(h.slice(-10))); } catch {}
+    const addHist = (v, win) => {
+      try { const h = JSON.parse(localStorage.getItem(HKEY)) || []; h.push({ v, w: win ? 1 : 0 }); localStorage.setItem(HKEY, JSON.stringify(h.slice(-10))); } catch {}
       paintHist();
     };
     paintHist();
@@ -391,7 +400,7 @@ function bindGame(id) {
     };
     const bust = cp => {
       stopAll(); clearRound();
-      buzz(120); addHist(cp);
+      buzz(120); addHist(cp, false);
       $('cRocket').textContent = '💥'; $('cRocket').classList.add('busted');
       $('cMult').classList.add('busted');
       $('cMult').textContent = cp.toFixed(2) + '×';
@@ -445,7 +454,7 @@ function bindGame(id) {
         $('cMult').textContent = d.mult.toFixed(2) + '×';
         drawCurve(d.mult);
         sfx.cash(); buzz(30);
-        addHist(d.mult);
+        addHist(d.mult, true);
         celebrate(d.mult >= 2);
         gsMsg(true, `Cashed out at ${d.mult.toFixed(2)}× — +${fmt(d.payout)} UGX!`);
         $('cCash').hidden = true; $('cGo').hidden = false; $('cGo').textContent = 'LAUNCH AGAIN';
