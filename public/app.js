@@ -760,10 +760,13 @@ function adjStake(f) { const el = $('gStake'); if (!el) return; el.value = Math.
 function updGsPay() { // what a win actually pays: 10% platform charge on the PROFIT only
   const el = $('gsPay'); if (!el) return;
   const st = Math.floor(+$('gStake').value || 0);
-  if (!(st >= 1000) || !(gsPayMult > 0)) { el.textContent = ''; return; }
+  const prof = $('dStProfit');
+  if (!(st >= 1000) || !(gsPayMult > 0)) { el.textContent = ''; if (prof) prof.textContent = '—'; return; }
   const gross = Math.floor(st * gsPayMult);
-  const net = gross - Math.floor((gross - st) * PLATFORM_CHARGE);
+  const net = gross - Math.floor(Math.max(0, gross - st) * PLATFORM_CHARGE);
+  const profit = Math.max(0, net - st);
   el.textContent = `${gsPayLabel} → you receive ≈ ${fmt(net)} UGX (a ${Math.round(PLATFORM_CHARGE * 100)}% platform charge applies to the profit)`;
+  if (prof) { prof.textContent = '+' + fmt(profit) + ' UGX'; prof.className = 'text-sm font-black text-emerald-300 tabular-nums'; }
 }
 const stakeRow = (def = 1000) => {
   let last = 0;
