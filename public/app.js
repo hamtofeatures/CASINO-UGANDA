@@ -75,7 +75,7 @@ const t = k => (I18N[lang] && I18N[lang][k]) || I18N.en[k] || k;
 function applyLang() {
   document.documentElement.lang = lang === 'lg' ? 'lg' : 'en';
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
-  $('setLang').value = lang;
+  if ($('acLang')) $('acLang').value = lang;
 }
 
 /* ============================ API & SESSION ============================ */
@@ -119,8 +119,7 @@ function paintBalances() {
   const init = avatarGlyph(me.avatar, String(me.id).slice(-2));
   $('drawerAvatar').textContent = init; $('profileInitial').textContent = init;
   $('drawerName').textContent = me.name || me.phone; $('drawerPhone').textContent = `ID #${me.id}`;
-  $('setAvatar').textContent = init; $('setName').textContent = me.name || me.phone;
-  $('setId').textContent = `ID #${me.id}${me.verified ? ' · ID ✓' : ' · ID verification pending'}`;
+  paintAvatarDiscs();
 }
 
 /* ============================ CATALOG & TILES ============================ */
@@ -231,14 +230,15 @@ $('gameSearch').addEventListener('input', renderTiles);
 document.querySelectorAll('.cat-chip').forEach(ch => ch.addEventListener('click', () => pickCat(ch.dataset.tab)));
 
 /* ============================ NAV — hash router (Hub → Full-Screen) ============================ */
-const SCREENS = ['home', 'games', 'wallet', 'deposit', 'withdraw', 'leagues', 'rewards', 'settings', 'profile'];
+const SCREENS = ['home', 'games', 'wallet', 'deposit', 'withdraw', 'leagues', 'rewards', 'account'];
+const ROUTE_ALIAS = { settings: 'account', profile: 'account' };
 const SUB_TITLES = {
   games: { people: 'Play People', house: 'Casino — vs the house', practice: 'Practice — vs CPU, free' },
   wallet: 'Wallet', deposit: 'Deposit Crypto', withdraw: 'Withdraw Funds', leagues: 'Weekly Leagues', rewards: 'Rewards & VIP', settings: 'Settings & Support', profile: 'Profile',
 };
 function openView(route, push = true) {
   const [name, param] = String(route).split('/');
-  const view = SCREENS.includes(name) ? name : 'home';
+  const view = SCREENS.includes(name) ? name : (ROUTE_ALIAS[name] || 'home');
   SCREENS.forEach(s => { const el = $('view-' + s); if (el) el.hidden = s !== view; });
   if ($('subHeader')) $('subHeader').hidden = view === 'home';
   if ($('subTitle')) $('subTitle').textContent = view === 'games' ? (SUB_TITLES.games[param] || SUB_TITLES.games.all) : (SUB_TITLES[view] || '');
@@ -254,8 +254,7 @@ function openView(route, push = true) {
   if (view === 'wallet' || view === 'deposit' || view === 'withdraw') { paintCashierState(); paintGr(); if (!grCfg) loadGr(); if (view === 'wallet') refreshHistory(); }
   if (view === 'leagues') { refreshLeagues(); refreshQuickMatch(); }
   if (view === 'rewards') paintRewardsAndVip();
-  if (view === 'profile') paintProfile();
-  if (view === 'settings' && !$('faq').children.length) renderFaq();
+  if (view === 'account') paintAccount();
   if (view === 'home') { initHero3D(); initDeck(); initPromo(); } else stopHero3D();
   window.scrollTo({ top: 0 });
   if (push) {
@@ -366,95 +365,100 @@ function paintHeroStats() {
   if ($('statBest')) $('statBest').textContent = fmt(best);
 }
 
-/* ============================ SETTINGS / SHEETS ============================ */
-$('setSound').checked = soundOn; $('setHaptic').checked = hapticOn;
-$('setSound').onchange = e => { soundOn = e.target.checked; lset('gr_sound', soundOn ? '1' : '0'); if (soundOn) sfx.tap(); };
-$('setHaptic').onchange = e => { hapticOn = e.target.checked; lset('gr_haptic', hapticOn ? '1' : '0'); buzz(20); };
-$('setLang').onchange = e => { lang = e.target.value; lset('gr_lang', lang); applyLang(); renderTiles(); };
+/* ============================ SHEETS ============================ */
 $('btnMenu').onclick = () => { buzz(); $('drawer').hidden = false; tickSession(); };
 $('btnBell').onclick = async () => { buzz(); $('bellPanel').hidden = false; await refreshBell(); };
-$('btnProfile').onclick = () => { buzz(); go('profile'); };
+$('btnProfile').onclick = () => { buzz(); go('account'); };
 $('btnWalletGo').onclick = $('btnWalletPlus').onclick = () => go('wallet');
 
-/* ============================ PROFILE ============================ */
+/* ============================ ACCOUNT (merged Profile + Settings) ============================ */
 let breakOn = lget('gr_break') !== '0';
 const PF_TIERS = { 1: 'Bronze', 2: 'Silver', 3: 'Gold', 4: 'Diamond' };
-async function paintProfile() {
+async function paintAccount() {
+  if (!$('faq').children.length) renderFaq();
   if (!token) return;
   try {
     const p = await api('/profile');
     if (me) me.avatar = p.avatar || me.avatar || '';
-    $('pfAvatar').textContent = avatarGlyph(p.avatar, String(p.id).slice(-2));
-    renderAvatarPicker(p.avatar || (me && me.avatar) || '');
-    $('pfName').textContent = p.name;
-    $('pfMeta').textContent = `#${p.id} · Joined ${p.joined ? new Date(p.joined.replace(' ', 'T')).toLocaleDateString() : '—'}`;
-    const vb = $('pfVerified');
+    $('acName').textContent = p.name;
+    const vb = $('acVerified');
     vb.textContent = p.verified ? 'Verified ✓' : 'Unverified';
     vb.className = `px-2 py-0.5 rounded-full text-[9px] font-black shrink-0 ${p.verified ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`;
-    $('pfTier').textContent = `${PF_TIERS[p.tier] || 'Bronze'} tier`;
-    $('pfRounds').textContent = fmt(p.rounds);
-    $('pfWinRate').textContent = p.rounds ? Math.round(p.wins / p.rounds * 100) + '%' : '—';
-    $('pfBiggest').textContent = fmt(p.biggest);
-    const k = $('pfKyc');
-    k.textContent = p.verified ? 'Verified ✓' : 'Unverified';
-    k.className = `px-2 py-0.5 rounded-full text-[9px] font-black ${p.verified ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`;
-    $('pfKycNote').textContent = p.verified
-      ? 'Your identity is verified — withdrawals of any amount and all live games are unlocked.'
-      : 'Verification unlocks withdrawals of UGX 100,000 or more and live solo games & leagues. Demo play stays open meanwhile.';
-    $('pfKycBtn').classList.toggle('hidden', p.verified);
-    $('pfLimit').textContent = `${fmt(p.dailyLimit)} / day`;
-    $('pfExcl').textContent = p.excludedUntil > Date.now() ? `Until ${new Date(p.excludedUntil).toLocaleDateString()} ›` : 'Not active ›';
-    $('pfSess').textContent = `${p.sessions} active session${p.sessions === 1 ? '' : 's'}`;
-    $('pfBreak').checked = breakOn;
-    $('pfSound').checked = soundOn; $('pfHaptic').checked = hapticOn;
+    $('acMeta').textContent = `#${p.id} · Joined ${p.joined ? new Date(p.joined.replace(' ', 'T')).toLocaleDateString() : '—'}`;
+    $('acTier').textContent = `${PF_TIERS[p.tier] || 'Bronze'} tier`;
+    $('acRounds').textContent = fmt(p.rounds);
+    $('acWinRate').textContent = p.rounds ? Math.round(p.wins / p.rounds * 100) + '%' : '—';
+    $('acBiggest').textContent = fmt(p.biggest);
+    $('acKycCard').hidden = !!p.verified;
+    if (!p.verified) {
+      $('acKyc').textContent = 'Unverified';
+      $('acKyc').className = 'px-2 py-0.5 rounded-full text-[9px] font-black bg-amber-500/20 text-amber-300';
+      $('acKycNote').textContent = 'Verification unlocks withdrawals of UGX 100,000 or more and live solo games & leagues. Demo play stays open meanwhile.';
+    }
+    $('acLimit').textContent = `${fmt(p.dailyLimit)} / day`;
+    $('acExcl').textContent = p.excludedUntil > Date.now() ? `Until ${new Date(p.excludedUntil).toLocaleDateString()} ›` : 'Not active ›';
+    $('acSess').textContent = `${p.sessions} active session${p.sessions === 1 ? '' : 's'}`;
+    $('acBreak').checked = breakOn;
+    $('acSound').checked = soundOn; $('acHaptic').checked = hapticOn;
+    $('acLang').value = lang;
+    paintAvatarDiscs();
     paintProfileSession();
     api('/leagues').then(d => {
       const m = d.mine;
-      if (!m) { $('pfLeague').textContent = '🏆 No active league — tap to view leagues'; return; }
+      if (!m) { $('acLeague').textContent = '🏆 No active league — tap to view leagues'; return; }
       const rank = d.standings.findIndex(r => r.user === me?.id) + 1;
-      $('pfLeague').textContent = `🏆 ${PF_TIERS[m.tier] || ''} league — rank ${rank || '—'} of ${d.standings.length} · ${m.score} pts`;
+      $('acLeague').textContent = `🏆 ${PF_TIERS[m.tier] || ''} league — rank ${rank || '—'} of ${d.standings.length} · ${m.score} pts`;
     }).catch(() => {});
   } catch (e) { showToast(e.message); }
 }
 function paintProfileSession() {
-  const el = $('pfSession'); if (!el) return;
+  const el = $('sessionLen'); if (!el) return;
   const mins = Math.floor((Date.now() - sessionStart) / 60000);
   el.textContent = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
 }
-$('pfLeague').onclick = () => go('leagues');
-$('pfLimit').onclick = () => go('wallet');
-$('pfExcl').onclick = () => go('settings');
-$('pfEditName').onclick = () => { $('pfNameInput').value = me?.name || ''; $('pfNameEdit').hidden = false; };
-$('pfNameCancel').onclick = () => { $('pfNameEdit').hidden = true; };
-$('pfNameSave').onclick = async () => {
+$('acLeague').onclick = () => go('leagues');
+$('acLimit').onclick = () => go('wallet');
+$('acExcl').onclick = () => { buzz(); coolSheet.hidden = false; };
+async function setCool(days) {
   try {
-    await api('/profile/name', { name: $('pfNameInput').value });
+    await api('/exclude', { days });
+    coolSheet.hidden = true;
+    showToast(`Cool-off active for ${days === 1 ? '24 hours' : days === 365 ? '1 year' : days + ' days'}`);
+    paintAccount();
+  } catch (e) { showToast(e.message); }
+}
+$('acEditName').onclick = () => { $('acNameInput').value = me?.name || ''; $('acNameEdit').hidden = false; };
+$('acNameCancel').onclick = () => { $('acNameEdit').hidden = true; };
+$('acNameSave').onclick = async () => {
+  try {
+    await api('/profile/name', { name: $('acNameInput').value });
     showToast('Name updated');
-    $('pfNameEdit').hidden = true;
-    await loadMe(); paintProfile();
+    $('acNameEdit').hidden = true;
+    await loadMe(); paintAccount();
   } catch (e) { showToast(e.message); }
 };
-$('pfKycBtn').onclick = () => showToast('ID upload is coming soon — verification will unlock 100k+ withdrawals');
-$('pfPwToggle').onclick = () => { $('pfPwForm').hidden = !$('pfPwForm').hidden; };
-$('pfPwSave').onclick = async () => {
+$('acKycBtn').onclick = () => showToast('ID upload is coming soon — verification will unlock 100k+ withdrawals');
+$('acPwToggle').onclick = () => { $('acPwForm').hidden = !$('acPwForm').hidden; };
+$('acPwSave').onclick = async () => {
   try {
-    const d = await api('/profile/password', { currentPassword: $('pfPwCur').value, newPassword: $('pfPwNew').value });
+    const d = await api('/profile/password', { currentPassword: $('acPwCur').value, newPassword: $('acPwNew').value });
     // The server revokes every session on password change; it hands back a
     // fresh token for this device, so the current session stays alive.
     if (d && d.token) { token = d.token; try { sessionStorage.setItem('gr_token', token); } catch {} }
     showToast('Password changed — other devices were logged out');
-    $('pfPwCur').value = $('pfPwNew').value = '';
-    $('pfPwForm').hidden = true;
+    $('acPwCur').value = $('acPwNew').value = '';
+    $('acPwForm').hidden = true;
   } catch (e) { showToast(e.message); }
 };
-$('pfLogoutAll').onclick = async () => {
+$('acLogoutAll').onclick = async () => {
   try { await api('/logout/all'); } catch {}
   signOut(); showToast('Logged out of all devices');
 };
-$('pfLogout').onclick = () => { signOut(); showToast('Logged out'); };
-$('pfBreak').onchange = e => { breakOn = e.target.checked; lset('gr_break', breakOn ? '1' : '0'); };
-$('pfSound').onchange = e => { soundOn = e.target.checked; lset('gr_sound', soundOn ? '1' : '0'); $('setSound').checked = soundOn; if (soundOn) sfx.tap(); };
-$('pfHaptic').onchange = e => { hapticOn = e.target.checked; lset('gr_haptic', hapticOn ? '1' : '0'); $('setHaptic').checked = hapticOn; buzz(20); };
+$('acLogout').onclick = () => { buzz(); act('/logout'); };
+$('acBreak').onchange = e => { breakOn = e.target.checked; lset('gr_break', breakOn ? '1' : '0'); };
+$('acSound').onchange = e => { soundOn = e.target.checked; lset('gr_sound', soundOn ? '1' : '0'); if (soundOn) sfx.tap(); };
+$('acHaptic').onchange = e => { hapticOn = e.target.checked; lset('gr_haptic', hapticOn ? '1' : '0'); buzz(20); };
+$('acLang').onchange = e => { lang = e.target.value; lset('gr_lang', lang); applyLang(); renderTiles(); };
 
 function sheet(kind) {
   buzz();
@@ -489,7 +493,7 @@ function sheet(kind) {
       <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-3">Daily deposit limit: lower it anytime in <button class="text-grgold font-bold" onclick="sheetBox.hidden=true;go('wallet')">Wallet</button>.</div>
       <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-3">Cool-off & self-exclusion: from 1 day to a full year, instantly applied.</div>
       <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-3">Session reminders: we nudge you after every hour of play.</div>
-      <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-3">Need help? TheHopeLine Uganda: +256 800 100 066 · <button class="text-grgold font-bold" onclick="sheetBox.hidden=true;go('settings')">Live chat</button></div>
+      <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-3">Need help? TheHopeLine Uganda: +256 800 100 066 · <button class="text-grgold font-bold" onclick="sheetBox.hidden=true;go('account')">Live chat</button></div>
     </div>`);
 }
 
@@ -1343,36 +1347,81 @@ document.addEventListener('DOMContentLoaded', initPromo);
 if (document.readyState !== 'loading') initPromo();
 
 
-/* ============================ PROFILE AVATARS ============================ */
+/* ============================ AVATARS — sheet picker, rings, initials ============================ */
 const AVATARS = [
   ['lion', '🦁', 'Lion'], ['crown', '👑', 'King'], ['crane', '🕊️', 'Crane'], ['gorilla', '🦍', 'Silverback'],
   ['rocket', '🚀', 'Rocket'], ['diamond', '💎', 'Diamond'], ['tiger', '🐯', 'Tiger'], ['dice', '🎲', 'Roller'],
   ['trophy', '🏆', 'Champ'], ['flame', '🔥', 'Fire'], ['star', '⭐', 'Star'], ['chip', '🪙', 'Gold'],
 ];
+const AV_RINGS = [
+  ['gold', '#f5b727'], ['emerald', '#34d399'], ['silver', '#cbd5e1'], ['crimson', '#f87171'], ['royal', '#818cf8'],
+];
+let avRing = lget('gr_ring') || 'gold';
+let avMono = lget('gr_mono') === '1';
 function avatarGlyph(id, fallback) {
   const f = AVATARS.find(a => a[0] === id);
+  if (avMono && me && f) {
+    const ini = String(me.name || 'PL').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+    return ini || fallback;
+  }
   return f ? f[1] : fallback;
+}
+function paintAvatarDiscs() {
+  const glyph = avatarGlyph(me && me.avatar, me ? String(me.id).slice(-2) : 'U');
+  const ring = (AV_RINGS.find(r => r[0] === avRing) || AV_RINGS[0])[1];
+  ['acAvatar', 'drawerAvatar', 'acSheetAv'].forEach(id => {
+    const el = $(id); if (!el) return;
+    el.textContent = glyph;
+    el.style.borderColor = ring;
+    el.style.boxShadow = `0 4px 14px rgba(0,0,0,0.55), 0 0 12px ${ring}55`;
+  });
+  const pf = $('profileInitial'); if (pf) pf.textContent = glyph;
 }
 function renderAvatarPicker(active) {
   const grid = $('avatarGrid');
   if (!grid) return;
   grid.innerHTML = AVATARS.map(([id, icon, label]) => {
-    const on = id === active;
-    return `<button type="button" title="${label}" onclick="pickAvatar('${id}')" class="aspect-square rounded-xl flex items-center justify-center text-2xl transition-transform active:scale-90 ${on ? 'bg-amber-400/20 ring-2 ring-grgold scale-105' : 'bg-[#08150d] border border-emerald-900'}">${icon}</button>`;
+    const on = id === active && !avMono;
+    return `<button type="button" title="${label}" data-av="${id}" class="aspect-square rounded-xl flex items-center justify-center text-2xl transition-transform active:scale-90 ${on ? 'bg-amber-400/20 ring-2 ring-grgold scale-105' : 'bg-[#08150d] border border-emerald-900'}">${icon}</button>`;
   }).join('');
+  grid.querySelectorAll('[data-av]').forEach(b => b.onclick = () => { avMono = false; lset('gr_mono', '0'); sheetSel = b.dataset.av; renderAvatarSheet(); });
+  const row = $('avRingRow');
+  if (row) {
+    row.innerHTML = AV_RINGS.map(([id, color]) =>
+      `<button type="button" data-ring="${id}" aria-label="${id} ring" class="w-8 h-8 rounded-full border-2 ${id === avRing ? 'ring-2 ring-white/80' : ''}" style="background:${color};border-color:${color}"></button>`).join('');
+    row.querySelectorAll('[data-ring]').forEach(b => b.onclick = () => { avRing = b.dataset.ring; lset('gr_ring', avRing); renderAvatarSheet(); });
+  }
+  const mono = $('acMono');
+  if (mono) mono.textContent = avMono ? 'Use icon' : 'Use initials';
 }
-async function pickAvatar(id) {
+let sheetSel = null;
+function renderAvatarSheet() {
+  const cur = sheetSel || (me && me.avatar) || '';
+  renderAvatarPicker(cur);
+  const av = AVATARS.find(a => a[0] === cur) || AVATARS[0];
+  const ini = me ? String(me.name || 'PL').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase() : 'PL';
+  $('acSheetAvName').textContent = avMono ? `Initials · ${ini}` : av[2];
+  const ring = (AV_RINGS.find(r => r[0] === avRing) || AV_RINGS[0])[1];
+  const disc = $('acSheetAv');
+  disc.textContent = avMono ? ini : av[1];
+  disc.style.borderColor = ring;
+  disc.style.boxShadow = `0 4px 14px rgba(0,0,0,0.55), 0 0 12px ${ring}55`;
+}
+$('acAvatarBtn').onclick = () => { buzz(); sfx.tap(); sheetSel = (me && me.avatar) || ''; renderAvatarSheet(); avSheet.hidden = false; };
+$('acMono').onclick = () => { avMono = !avMono; lset('gr_mono', avMono ? '1' : '0'); renderAvatarSheet(); };
+$('acSaveAv').onclick = async () => {
   try {
     buzz(8); sfx.tap();
-    await api('/profile/avatar', { avatar: id });
-    if (me) me.avatar = id;
-    lset('gr_avatar', id);
-    paintBalances();
-    const pf = $('pfAvatar'); if (pf) pf.textContent = avatarGlyph(id, String(me?.id || '').slice(-2));
-    renderAvatarPicker(id);
+    if (!avMono && sheetSel) {
+      await api('/profile/avatar', { avatar: sheetSel });
+      if (me) me.avatar = sheetSel;
+      lset('gr_avatar', sheetSel);
+    }
+    avSheet.hidden = true;
+    paintAvatarDiscs();
     showToast('Avatar updated');
   } catch (e) { showToast(e.message || 'Could not update avatar'); }
-}
+};
 
 /* ============================ PWA ============================ */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
