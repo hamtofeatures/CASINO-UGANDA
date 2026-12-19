@@ -784,31 +784,61 @@ const stakeRow = (def = 1000) => {
 };
 const gsMsg = (ok, msg) => { const el = $('gsMsg'); el.textContent = msg; el.className = 'text-sm font-black ' + (ok === true ? 'text-emerald-300' : ok === false ? 'text-red-300' : 'text-emerald-200/70'); if (ok === true) sfx.win(); else if (ok === false) sfx.lose(); };
 const wrap = inner => `<div class="w-full max-w-sm flex flex-col items-center gap-4">${inner}</div>`;
+const DIE_PIPS = { 1: ['p-c'], 2: ['p-tl','p-br'], 3: ['p-tl','p-c','p-br'], 4: ['p-tl','p-tr','p-bl','p-br'], 5: ['p-tl','p-tr','p-c','p-bl','p-br'], 6: ['p-tl','p-tr','p-ml','p-mr','p-bl','p-br'] };
+const DIE_HTML = id => `<div class="die-scene" aria-hidden="true"><div class="die-cube" id="${id}">${[1, 2, 3, 4, 5, 6].map(f => `<div class="die-face df${f}">${DIE_PIPS[f].map(c => `<span class="pip ${c}"></span>`).join('')}</div>`).join('')}</div></div>`;
 const GAMES_UI = {
   dice: () => wrap(`
     <div class="w-full max-w-xs flex items-center justify-between">
-      <span class="text-xs font-bold uppercase tracking-widest text-emerald-200/60">Win chance</span>
+      <span class="text-xs font-bold uppercase tracking-widest text-emerald-200/60">Gold Dice</span>
       <button type="button" class="px-2.5 py-1.5 rounded-lg bg-[#0a1f14] border border-emerald-800 text-xs font-black text-emerald-100" onclick="sheet('diceinfo')">ⓘ Rules</button>
     </div>
-    <div class="text-7xl font-black gold-text tabular-nums" id="dFace">🎲</div>
+    <div id="dStage" class="w-full max-w-xs rounded-2xl border-2 border-grgold/35 px-4 pt-4 pb-3 flex flex-col items-center gap-2.5" style="background:radial-gradient(circle at 50% 25%, #0f3522, #04100a 78%);transition:border-color .25s,box-shadow .25s">
+      <div class="w-full flex items-center justify-evenly gap-2">
+        ${DIE_HTML('dDie1')}
+        <div class="flex flex-col items-center min-w-[104px]">
+          <span class="text-[9px] font-black uppercase tracking-[0.14em] text-emerald-200/60">Rolled</span>
+          <div class="text-6xl leading-none font-black gold-text tabular-nums" id="dFace">--</div>
+        </div>
+        ${DIE_HTML('dDie2')}
+      </div>
+      <div id="dPill" class="px-3 py-1 rounded-full text-xs font-black bg-white/5 border border-white/10 text-emerald-200/70 min-h-6 flex items-center">Pick target &amp; tap Roll</div>
+    </div>
     <div id="dWarn" hidden class="w-full max-w-xs rounded-xl bg-amber-500/10 border border-amber-400/30 px-3 py-2 text-[11px] font-bold text-amber-200 text-center">At this win chance the profit after the ${Math.round(PLATFORM_CHARGE * 100)}% charge is tiny — a win barely pays.</div>
-    <div class="w-full max-w-xs space-y-2">
-      <div class="flex justify-between text-xs font-bold"><span>Target <b id="dTargetV" class="text-grgold">50</b></span><span>Win chance <b id="dCU" class="text-grgold tabular-nums">50%</b></span></div>
+    <div class="w-full max-w-xs rounded-2xl bg-[#08150d] border border-emerald-900 p-3.5">
+      <div class="flex justify-between items-center text-xs font-bold mb-4">
+        <span>Target <b id="dTargetV" class="text-grgold tabular-nums">50</b></span>
+        <span class="text-[11px] font-semibold text-emerald-200/55">Exact target loses</span>
+      </div>
       <div class="relative h-8 flex items-center">
-        <div id="dZone" class="absolute top-1/2 -translate-y-1/2 h-[10px] rounded-full pointer-events-none" style="left:0;width:50%"></div>
+        <div id="resPin" class="absolute -top-5 flex flex-col items-center pointer-events-none opacity-0 z-20" style="left:50%;transition:left .42s cubic-bezier(.22,1,.36,1),opacity .2s">
+          <span id="pinVal" class="px-1 py-0.5 rounded-md text-[10px] font-black tabular-nums bg-grgold text-[#05130c]">50</span>
+          <span id="pinTri" class="border-l-4 border-r-4 border-t-[5px] border-l-transparent border-r-transparent border-t-grgold"></span>
+        </div>
+        <div class="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-3 rounded-full bg-[#3f1717] border border-red-400/25 overflow-hidden">
+          <div id="dZone" class="absolute top-0 bottom-0" style="left:0;width:50%"></div>
+        </div>
         <input id="dTarget" type="range" min="2" max="98" value="50" aria-label="Dice target" class="w-full range-gold relative z-10 bg-transparent">
       </div>
-      <div class="flex justify-center gap-1.5">
-        ${[25, 50, 75].map(c => `<button type="button" class="px-3 py-1.5 rounded-lg bg-[#0a1f14] border border-emerald-800 text-xs font-black" onclick="setDiceTarget(${c})">${c}%</button>`).join('')}
+      <div class="flex justify-between text-[10px] font-bold text-emerald-200/50 tabular-nums mt-1"><span>0</span><span>25</span><span>50</span><span>75</span><span>99</span></div>
+    </div>
+    <div class="grid grid-cols-3 gap-2 w-full max-w-xs">
+      <div class="rounded-xl bg-[#08150d] border border-emerald-900 py-2 text-center"><div class="text-[10px] font-bold uppercase tracking-wide text-emerald-200/50">Win chance</div><div id="dStChance" class="text-sm font-black gold-text tabular-nums">50%</div></div>
+      <div class="rounded-xl bg-[#08150d] border border-emerald-900 py-2 text-center"><div class="text-[10px] font-bold uppercase tracking-wide text-emerald-200/50">Multiplier</div><div id="dStMult" class="text-sm font-black gold-text tabular-nums">1.98×</div></div>
+      <div class="rounded-xl bg-[#08150d] border border-emerald-900 py-2 text-center"><div class="text-[10px] font-bold uppercase tracking-wide text-emerald-200/50">Net profit</div><div id="dStProfit" class="text-sm font-black text-emerald-300 tabular-nums">—</div></div>
+    </div>
+    <div class="flex gap-2 items-center w-full max-w-xs">
+      <div class="flex-1 grid grid-cols-2 gap-0.5 p-0.5 rounded-xl bg-[#08150d] border border-emerald-900">
+        <button type="button" id="dSegUnder" class="py-2 rounded-lg text-xs font-black">Roll Under</button>
+        <button type="button" id="dSegOver" class="py-2 rounded-lg text-xs font-black">Roll Over</button>
       </div>
-      <div class="text-center text-xs font-bold text-emerald-200/70">Pays <b id="dMultU" class="text-grgold tabular-nums">1.98×</b> under · <b id="dMultO" class="text-grgold tabular-nums">2.02×</b> over · RTP ≈ 99% (details under ⓘ)</div>
+      <div class="flex gap-1">${[25, 50, 75].map(c => `<button type="button" class="px-2.5 py-2 rounded-lg bg-[#0a1f14] border border-emerald-800 text-[11px] font-black" onclick="setDiceChance(${c})">${c}%</button>`).join('')}</div>
     </div>
     ${stakeRow()}
-    <div class="grid grid-cols-2 gap-2 w-full max-w-xs">
-      <button id="dUnder" class="py-4 rounded-xl gr-green-btn text-sm font-black">Roll Under</button>
-      <button id="dOver" class="py-4 rounded-xl gr-play text-sm font-black">Roll Over</button>
+    <button id="rollBtn" class="w-full max-w-xs py-4 rounded-2xl text-base font-black tracking-wide text-[#1c1002]" style="background:linear-gradient(135deg,#ffe08a,#f5b727 55%,#d97706);box-shadow:0 10px 24px rgba(245,183,39,.32),inset 0 1px 0 rgba(255,255,255,.5)">ROLL UNDER 50</button>
+    <div class="w-full max-w-xs">
+      <div class="text-[10px] font-bold uppercase tracking-widest text-emerald-200/50">Recent rolls</div>
+      <div id="dHist" class="flex flex-wrap gap-1 mt-1 min-h-6"></div>
     </div>
-    <div id="dHist" class="flex flex-wrap justify-center gap-1 max-w-xs"></div>
     <div id="gsMsg" class="text-sm font-black h-5" role="status" aria-live="polite"></div>`),
   slots: () => wrap(`
     <div class="flex gap-2.5">${[0, 1, 2].map(i => `<div class="reel-window w-20 h-24 sm:w-24 sm:h-28 rounded-2xl flex items-center justify-center overflow-hidden"><div id="reel${i}" class="text-4xl sm:text-5xl select-none">🍒</div></div>`).join('')}</div>

@@ -7,7 +7,11 @@ function bindGame(id) {
       const t = +localStorage.getItem('gr_dice_target');
       if (t >= 2 && t <= 98) $('dTarget').value = t;
     } catch {}
-    const multU = v => Math.floor(9900 / v) / 100, multO = v => Math.floor(9900 / (99 - v)) / 100;
+    const FACE_ROT = { 1: 'rotateX(-12deg) rotateY(14deg)', 2: 'rotateX(-12deg) rotateY(-78deg)', 3: 'rotateX(-100deg) rotateY(10deg)', 4: 'rotateX(78deg) rotateY(-10deg)', 5: 'rotateX(-12deg) rotateY(102deg)', 6: 'rotateX(-12deg) rotateY(194deg)' };
+    const paintFace = (dieEl, roll, isTens) => {
+      const n = isTens ? (Math.floor(roll / 10) % 6) + 1 : ((roll % 10) % 6) + 1;
+      dieEl.style.transform = FACE_ROT[n];
+    };
     // The lit zone marks the winning side of the track. calc() puts its inner
     // edge exactly under the 24px thumb's centre at any track width.
     const zone = () => {
@@ -20,59 +24,100 @@ function bindGame(id) {
     const upd = () => {
       const v = +$('dTarget').value; $('dTargetV').textContent = v;
       const chance = dDir === 'over' ? 99 - v : v;
-      $('dCU').textContent = chance + '%';
-      $('dMultU').textContent = multU(v).toFixed(2) + '×';
-      $('dMultO').textContent = multO(v).toFixed(2) + '×';
-      gsPayMult = dDir === 'over' ? multO(v) : multU(v);
-      gsPayLabel = dDir === 'over' ? 'Over win' : 'Under win';
+      const under = dDir !== 'over';
+      $('dSegUnder').className = under ? 'py-2 rounded-lg text-xs font-black bg-emerald-600 text-white shadow-inner' : 'py-2 rounded-lg text-xs font-black text-emerald-200/60';
+      $('dSegOver').className = !under ? 'py-2 rounded-lg text-xs font-black bg-emerald-600 text-white shadow-inner' : 'py-2 rounded-lg text-xs font-black text-emerald-200/60';
+      $('dStChance').textContent = chance + '%';
+      gsPayMult = 99 / chance;
+      $('dStMult').textContent = gsPayMult.toFixed(2) + '×';
+      gsPayLabel = under ? 'Under win' : 'Over win';
       updGsPay();
+      const s = typeof stakeVal === 'function' ? (Number($('gStake')?.value) || 0) : 0;
+      const net = s >= 1000 ? Math.floor(s * (gsPayMult - 1) * (1 - PLATFORM_CHARGE)) : null;
+      const prof = $('dStProfit');
+      if (net === null) prof.textContent = '—';
+      else { prof.textContent = '+' + fmt(net) + ' UGX'; prof.className = 'text-sm font-black text-emerald-300 tabular-nums'; }
       if ($('dWarn')) $('dWarn').hidden = chance <= 90;
+      const btn = $('rollBtn');
+      btn.textContent = `ROLL ${under ? 'UNDER' : 'OVER'} ${v}`;
       zone();
       try { localStorage.setItem('gr_dice_target', String(v)); localStorage.setItem('gr_dice_dir', dDir); } catch {}
     };
-    window.setDiceTarget = v => { if (rolling) return; $('dTarget').value = v; buzz(6); sfx.tap(); upd(); };
+    const setDir = dir => {
+      if (rolling || dDir === dir) return;
+      dDir = dir; buzz(6); sfx.tap(); upd();
+    };
+    $('dSegUnder').onclick = () => setDir('under');
+    $('dSegOver').onclick = () => setDir('over');
+    // Presets set the WIN CHANCE, not the raw target, in both directions.
+    window.setDiceChance = c => {
+      if (rolling) return;
+      const t = dDir === 'over' ? 99 - c : c;
+      $('dTarget').value = Math.min(98, Math.max(2, t));
+      buzz(6); sfx.tap(); upd();
+    };
     $('dTarget').oninput = upd; upd();
     const HKEY = 'gr_dice_hist';
     const paintHist = () => {
       const el = $('dHist'); if (!el) return;
       let h = [];
       try { h = JSON.parse(localStorage.getItem(HKEY)) || []; } catch {}
-      el.innerHTML = h.slice(-8).reverse().map(e =>
+      el.innerHTML = h.slice(-10).reverse().map(e =>
         `<span class="px-1.5 py-0.5 rounded-md text-xs font-black tabular-nums ${e.w ? 'bg-emerald-600/40 text-emerald-100' : 'bg-red-900/40 text-red-200'}">${String(e.r).padStart(2, '0')}</span>`).join('');
     };
     const addHist = (r, w) => {
-      try { const h = JSON.parse(localStorage.getItem(HKEY)) || []; h.push({ r, w: w ? 1 : 0 }); localStorage.setItem(HKEY, JSON.stringify(h.slice(-8))); } catch {}
+      try { const h = JSON.parse(localStorage.getItem(HKEY)) || []; h.push({ r, w: w ? 1 : 0 }); localStorage.setItem(HKEY, JSON.stringify(h.slice(-10))); } catch {}
       paintHist();
     };
     paintHist();
-    const run = async dir => {
+    const run = async () => {
       if (rolling) return;
       const s = stakeVal(); if (!s) return;
-      dDir = dir; upd(); // the payout line follows the side that was tapped
       rolling = true;
-      $('dUnder').disabled = $('dOver').disabled = true;
-      $('dUnder').classList.add('opacity-50'); $('dOver').classList.add('opacity-50');
-      $('dFace').classList.add('reel-spin'); buzz();
+      const btn = $('rollBtn');
+      btn.disabled = true; btn.classList.add('opacity-60');
+      const stage = $('dStage');
+      const d1 = $('dDie1'), d2 = $('dDie2');
+      d1.classList.add('tumbling-a'); d2.classList.add('tumbling-b');
+      $('dPill').textContent = 'Rolling…';
+      buzz();
       try {
-        const d = await gsPlay('/play/dice', { stake: s, target: +$('dTarget').value, dir });
-        $('dFace').classList.remove('reel-spin');
+        const d = await gsPlay('/play/dice', { stake: s, target: +$('dTarget').value, dir: dDir });
         if (d) {
-          const face = $('dFace');
-          face.textContent = d.roll;
-          face.classList.remove('pop-in'); void face.offsetWidth; face.classList.add('pop-in');
-          addHist(d.roll, d.won);
-          if (d.won) celebrate(d.payout >= s * 3);
+          d1.classList.remove('tumbling-a'); d2.classList.remove('tumbling-b');
+          $('dFace').textContent = String(d.roll).padStart(2, '0');
+          paintFace(d1, d.roll, true); paintFace(d2, d.roll, false);
+          stage.classList.remove('stage-win', 'stage-lose'); void stage.offsetWidth;
+          stage.classList.add(d.won ? 'stage-win' : 'stage-lose');
+          const pin = $('resPin'), pv = $('pinVal'), tri = $('pinTri');
+          pin.style.left = `calc(${d.roll / 99 * 100}% + ${(0.5 - d.roll / 99 / 100) * 24}px)`;
+          pv.textContent = d.roll;
+          const color = d.won ? '#34d399' : '#f87171';
+          pv.style.background = color; tri.style.borderTopColor = color;
+          pin.classList.remove('opacity-0');
+          const pill = $('dPill');
+          if (d.won) {
+            pill.textContent = `WIN · +${fmt(d.payout - s)} UGX`;
+            pill.className = 'px-3 py-1 rounded-full text-xs font-black bg-emerald-600/25 border border-emerald-400/50 text-emerald-200 min-h-6 flex items-center';
+            celebrate(d.payout >= s * 3);
+          } else if (d.roll === +$('dTarget').value) {
+            pill.textContent = `Exact target (${d.roll}) — loss`;
+            pill.className = 'px-3 py-1 rounded-full text-xs font-black bg-red-900/40 border border-red-500/40 text-red-200 min-h-6 flex items-center';
+          } else {
+            pill.textContent = `Rolled ${String(d.roll).padStart(2, '0')} — missed`;
+            pill.className = 'px-3 py-1 rounded-full text-xs font-black bg-red-900/40 border border-red-500/40 text-red-200 min-h-6 flex items-center';
+          }
           gsMsg(d.won, d.won ? `Rolled ${d.roll} — you won ${fmt(d.payout)} UGX!` : `Rolled ${d.roll} — no luck`);
+          addHist(d.roll, d.won);
         }
       } finally {
-        $('dFace').classList.remove('reel-spin');
-        $('dUnder').disabled = $('dOver').disabled = false;
-        $('dUnder').classList.remove('opacity-50'); $('dOver').classList.remove('opacity-50');
+        d1.classList.remove('tumbling-a'); d2.classList.remove('tumbling-b');
+        btn.disabled = false; btn.classList.remove('opacity-60');
         rolling = false;
+        upd();
       }
     };
-    $('dUnder').onclick = () => run('under');
-    $('dOver').onclick = () => run('over');
+    $('rollBtn').onclick = run;
   }
   if (id === 'slots') {
     gsPayMult = 80; gsPayLabel = 'Top win'; updGsPay();

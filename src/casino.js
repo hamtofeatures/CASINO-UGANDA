@@ -161,14 +161,17 @@ module.exports = ({ db, post, need, money, balance, canPlay }) => {
     },
 
     'POST /play/numbers': (b, u) => { // local lucky-digit game: exact digit 8.5x, or odd/even coin flip 1.95x
+      // Validate the bet shape BEFORE debiting: a malformed pick must never
+      // cost the player their stake.
+      need(b.mode === 'digit' || b.mode === 'oddEven', 'Pick digit or oddEven');
+      need(b.mode !== 'digit' || (Number.isInteger(b.pick) && b.pick >= 0 && b.pick <= 9), 'Pick a digit 0-9');
+      need(b.mode !== 'oddEven' || ['odd', 'even'].includes(b.pick), 'Pick odd or even');
       const stake = bet(u, b.stake);
       if (b.mode === 'digit') {
-        need(Number.isInteger(b.pick) && b.pick >= 0 && b.pick <= 9, 'Pick a digit 0-9');
         const drawn = ri(10), won = drawn === b.pick;
         const payout = won ? Math.floor(stake * 8.5) : 0;
         return { drawn, won, payout, ...win(u, 'numbers', payout, stake) };
       }
-      need(b.mode === 'oddEven' && ['odd', 'even'].includes(b.pick), 'Pick odd or even');
       const drawn = ri(10) + 1; // 1..10, five of each
       const won = (drawn % 2 === 1) === (b.pick === 'odd');
       const payout = won ? Math.floor(stake * 1.95) : 0;
@@ -239,6 +242,7 @@ module.exports = ({ db, post, need, money, balance, canPlay }) => {
       }
       if (b.action === 'double') {
         need(s.cards.length === 2, 'Double is first two cards only');
+        canPlay(u.id); // a doubled stake is a new wager: self-exclusion and limits apply
         need(balance(u.id) >= r.stake, 'Insufficient balance');
         post(u.id, -r.stake, 'casino_stake', crypto.randomUUID());
         s.doubled = true;

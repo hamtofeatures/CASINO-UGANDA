@@ -370,17 +370,8 @@ const player = {
     return { ok: true, name };
   },
   'POST /logout/all': (b, u) => { run('DELETE FROM sessions WHERE user=?', u.id); return { ok: true }; },
-  'POST /dice': (b, u) => { // demo only: real wagering needs a certified RNG
-    need(!LIVE, 'Dice is demo only', 403);
-    canPlay(u.id);
-    const stake = money(b.stake);
-    need(['low', 'high'].includes(b.pick), 'Pick low or high');
-    need(balance(u.id) >= stake, 'Insufficient balance');
-    const roll = crypto.randomInt(1, 101), won = (roll > 50) === (b.pick === 'high');
-    post(u.id, -stake, 'dice_stake', crypto.randomUUID());
-    if (won) post(u.id, Math.floor(stake * 1.9), 'dice_win', crypto.randomUUID());
-    return { roll, won };
-  },
+  // The old demo POST /dice (1-100, flat 1.9x) was removed — POST /play/dice
+  // is the only dice route, using src/payout.js and the crypto RNG.
   // Wagered games are solo rounds against the built-in CPU. The stake is taken
   // up front; a win pays 90% of the pot, a draw refunds, a loss keeps the stake.
   // Offline in real-money mode until round outcomes are verified server-side.
