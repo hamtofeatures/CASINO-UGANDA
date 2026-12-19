@@ -87,7 +87,7 @@ module.exports = ({ db, post, need, money, balance, canPlay, jackpot }) => {
       const stake = bet(u, b.stake);
       const roll = ri(100), won = b.dir === 'over' ? roll > b.target : roll < b.target;
       // Gross via the shared math module; win() applies the platform charge.
-      const payout = won ? payoutMath.gross(stake, 99 / chance) : 0;
+      const payout = won ? payoutMath.grossRatio(stake, 99, chance) : 0;
       return { roll, won, payout, winChance: chance, grossMult: 99 / chance, ...win(u, 'dice', payout, stake) };
     },
 

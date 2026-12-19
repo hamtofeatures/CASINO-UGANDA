@@ -25,10 +25,10 @@ function bindGame(id) {
       const v = +$('dTarget').value; $('dTargetV').textContent = v;
       const chance = dDir === 'over' ? 99 - v : v;
       const under = dDir !== 'over';
-      $('dSegUnder').className = under ? 'py-2 rounded-lg text-xs font-black bg-emerald-600 text-white shadow-inner' : 'py-2 rounded-lg text-xs font-black text-emerald-200/60';
-      $('dSegOver').className = !under ? 'py-2 rounded-lg text-xs font-black bg-emerald-600 text-white shadow-inner' : 'py-2 rounded-lg text-xs font-black text-emerald-200/60';
+      $('dSegUnder').className = under ? 'py-3 rounded-lg text-xs font-black bg-emerald-600 text-white shadow-inner' : 'py-3 rounded-lg text-xs font-black text-emerald-200/60';
+      $('dSegOver').className = !under ? 'py-3 rounded-lg text-xs font-black bg-emerald-600 text-white shadow-inner' : 'py-3 rounded-lg text-xs font-black text-emerald-200/60';
       $('dStChance').textContent = chance + '%';
-      gsPayMult = 99 / chance;
+      gsPayMult = 99 / chance; gsPayFn = st => Math.floor(st * 99 / chance);
       $('dStMult').textContent = gsPayMult.toFixed(2) + '×';
       gsPayLabel = under ? 'Under win' : 'Over win';
       updGsPay();
@@ -85,7 +85,7 @@ function bindGame(id) {
           stage.classList.remove('stage-win', 'stage-lose'); void stage.offsetWidth;
           stage.classList.add(d.won ? 'stage-win' : 'stage-lose');
           const pin = $('resPin'), pv = $('pinVal'), tri = $('pinTri');
-          const pct = d.roll / 99;
+          const pct = Math.min(1, Math.max(0, (d.roll - 2) / 96)); // same scale as the handle, so a win is never drawn outside the lit zone
           pin.style.left = `calc(${pct * 100}% + ${(0.5 - pct) * 24}px)`;
           pv.textContent = d.roll;
           const color = d.won ? '#34d399' : '#f87171';

@@ -38,6 +38,19 @@ test('payout: PLATFORM_RAKE_PCT=0 disables the charge', t => {
   delete require.cache[require.resolve('../src/payout')];
 });
 
+test('payout: ratio multipliers are exact — no 1 UGX float loss on dice wins', () => {
+  const pay = require('../src/payout');
+  // the old float path: floor(1150 × (99 / 23)) = 4949, the exact answer is 4950
+  assert.equal(pay.gross(1150, 99 / 23), 4949, 'documents the float rounding the ratio path avoids');
+  assert.equal(pay.grossRatio(1150, 99, 23), 4950);
+  for (let ch = 1; ch <= 98; ch++) {
+    for (let stake = 1000; stake <= 5_000_000; stake += stake < 50_000 ? 13 : 4999) {
+      const exact = Number((BigInt(stake) * 99n) / BigInt(ch)); // exact integer division
+      assert.equal(pay.grossRatio(stake, 99, ch), exact, `stake ${stake} chance ${ch}`);
+    }
+  }
+});
+
 test('dice: charge-exposed config, verified payouts, input guards and ledger accounting', async t => {
   const c = await start(t, 3621, { REAL_MONEY: '0' }), a = await user(c, 1);
   const cfg = await c('/config', null, a);
@@ -49,7 +62,8 @@ test('dice: charge-exposed config, verified payouts, input guards and ledger acc
     const d = await c('/play/dice', { stake: 1000, target, dir }, a);
     assert.ok(typeof d.roll === 'number' && d.roll >= 0 && d.roll <= 99);
     assert.equal(d.winChance, dir === 'over' ? 99 - target : target);
-    const expected = d.won ? pay.net(1000, 99 / d.winChance) : 0;
+    const exactGross = Number((1000n * 99n) / BigInt(d.winChance));
+    const expected = d.won ? exactGross - Math.floor(Math.max(0, exactGross - 1000) * pay.RAKE) : 0;
     assert.equal(d.payout, expected, `charged payout must equal the shared math (target ${target} ${dir})`);
     staked += 1000; wonSum += d.payout;
     d.won ? wins++ : losses++;
