@@ -302,7 +302,9 @@ test('variants through the match pipeline: variant-aware matchmaking and hidden 
   assert.equal(stA.state.hand.length, 7);
   assert.ok(stA.state.cutSuit, 'the view carries the cut suit');
   assert.equal(typeof stA.state.points, 'number');
-  assert.ok(!('cut' in stA.state), 'the view never leaks the base card object');
+  assert.ok(stA.state.cut && stA.state.cut.r && stA.state.cut.s, 'the public face-up cutter card is in the view');
+  assert.equal(stA.state.cutSuit, stA.state.cut.s);
+  assert.ok(!('deck' in stA.state), 'the view never leaks the deck');
 
   const jokerOpen = await c('/match/find', { game: 'matatu', stake: 1000, variant: 'joker54' }, y);
   assert.equal(jokerOpen.status, 'open', 'the joker match is still waiting, not paired with the draft');
