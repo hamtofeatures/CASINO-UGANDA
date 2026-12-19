@@ -778,7 +778,7 @@ function tickSession() {
   const mins = Math.floor((Date.now() - sessionStart) / 60000);
   const hours = Math.floor(mins / 60);
   $('sessionLen').textContent = mins >= 60 ? `${hours}h ${mins % 60}m` : `${mins}m`;
-  if (typeof paintProfileSession === 'function' && !$('view-profile').hidden) paintProfileSession();
+  if (typeof paintProfileSession === 'function' && $('view-account') && !$('view-account').hidden) paintProfileSession();
   if (token && !$('app').hidden && hours >= 1 && hours > lastBreakHour && breakOn) {
     lastBreakHour = hours;
     $('breakBox').hidden = false;

@@ -28,6 +28,7 @@
     html, body { overflow-x: hidden; }
     .gold-text { background: linear-gradient(135deg, #fde68a 0%, #f5b727 45%, #b45309 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
     .gr-crest { background: linear-gradient(145deg, #fde68a, #f5b727 55%, #b45309); color: #0a0f0a; box-shadow: 0 4px 14px rgba(245, 183, 39, 0.35); }
+    .gr-avatar { background: radial-gradient(circle at 35% 30%, #0a2818, #041009 80%); color: #fff2be; border: 2px solid #f5b727; box-shadow: 0 4px 14px rgba(0,0,0,0.55), 0 0 10px rgba(245,183,39,0.25); }
     .gr-card { background: linear-gradient(165deg, rgba(16, 42, 28, 0.92), rgba(7, 20, 13, 0.96)); border: 1px solid rgba(34, 197, 94, 0.22); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
     .gr-tile { background: linear-gradient(170deg, #123524 0%, #081c11 100%); border: 1px solid rgba(245, 183, 39, 0.35); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06); transition: transform .15s ease; min-width: 0; overflow-wrap: anywhere; }
     .tile-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); }
@@ -304,7 +305,7 @@
         <button id="btnBell" class="relative w-9 h-9 rounded-xl bg-[#0a1f14] border border-emerald-800 text-lg">🔔
           <span id="bellBadge" class="hidden absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-[9px] font-black text-white flex items-center justify-center">0</span>
         </button>
-        <button id="btnProfile" class="relative w-9 h-9 rounded-full gr-crest text-xs font-black flex items-center justify-center">
+        <button id="btnProfile" class="relative w-9 h-9 rounded-full gr-avatar text-xs font-black flex items-center justify-center" title="Account">
           <span id="profileInitial">U</span>
           <span id="verifiedTick" class="hidden absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-emerald-500 border-2 border-[#05130c] text-[8px] text-white flex items-center justify-center">✓</span>
         </button>
@@ -624,118 +625,139 @@
       </div>
     </main>
 
-    <main id="view-profile" hidden class="px-4 pt-4 space-y-3 pb-24">
+    <!-- ============ ACCOUNT (merged Profile + Settings) ============ -->
+    <main id="view-account" hidden class="px-4 pt-4 space-y-3 pb-24">
+
+      <!-- 1. Hero identity -->
       <section class="gr-card rounded-2xl p-4">
         <div class="flex items-center gap-3">
-          <span id="pfAvatar" class="gr-crest w-12 h-12 rounded-2xl flex items-center justify-center text-base font-black">U</span>
+          <button id="acAvatarBtn" class="relative shrink-0" aria-label="Change avatar">
+            <span id="acAvatar" class="gr-avatar w-16 h-16 rounded-full flex items-center justify-center text-2xl font-black">U</span>
+            <span class="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full bg-grgold text-[#1a1203] text-[10px] font-black flex items-center justify-center border-2 border-[#05130c]">✎</span>
+          </button>
           <div class="flex-1 min-w-0">
             <div class="flex items-center gap-2">
-              <h2 id="pfName" class="text-sm font-black truncate">Player</h2>
-              <span id="pfVerified" class="px-2 py-0.5 rounded-full text-[9px] font-black shrink-0">—</span>
+              <h2 id="acName" class="text-sm font-black truncate">Player</h2>
+              <span id="acVerified" class="px-2 py-0.5 rounded-full text-[9px] font-black shrink-0">—</span>
             </div>
-            <div class="text-[10px] text-emerald-300/70" id="pfMeta">—</div>
+            <div class="text-[10px] text-emerald-300/70" id="acMeta">—</div>
+            <div class="flex flex-wrap gap-1.5 mt-1.5">
+              <span id="acTier" class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[10px] font-black">Tier</span>
+              <span id="acVip" class="px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-800 text-emerald-200 text-[10px] font-black">VIP 1</span>
+            </div>
           </div>
-          <button id="pfEditName" class="px-2.5 py-1.5 rounded-lg bg-[#0a1f14] border border-emerald-800 text-[10px] font-black shrink-0">✏️ Edit</button>
+          <button id="acEditName" class="px-2.5 py-1.5 rounded-lg bg-[#0a1f14] border border-emerald-800 text-[10px] font-black shrink-0">✏️ Edit</button>
         </div>
-        <div id="pfNameEdit" hidden class="flex gap-2 mt-3">
-          <input id="pfNameInput" maxlength="40" class="flex-1 px-3 py-2 rounded-xl bg-[#0a1f14] border border-emerald-800 text-xs">
-          <button id="pfNameSave" class="px-3 py-2 rounded-xl gr-play text-[10px] font-black">Save</button>
-          <button id="pfNameCancel" class="px-3 py-2 rounded-xl bg-[#0a1f14] border border-emerald-800 text-[10px] font-black">✕</button>
-        </div>
-        <div class="flex flex-wrap gap-2 mt-3">
-          <span id="pfTier" class="px-2 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[10px] font-black">Tier</span>
-          <span id="pfVip" class="px-2 py-1 rounded-full bg-emerald-500/10 border border-emerald-800 text-emerald-200 text-[10px] font-black">VIP 1</span>
+        <div id="acNameEdit" hidden class="flex gap-2 mt-3">
+          <input id="acNameInput" maxlength="40" class="flex-1 px-3 py-2 rounded-xl bg-[#0a1f14] border border-emerald-800 text-xs">
+          <button id="acNameSave" class="px-3 py-2 rounded-xl gr-play text-[10px] font-black">Save</button>
+          <button id="acNameCancel" class="px-3 py-2 rounded-xl bg-[#0a1f14] border border-emerald-800 text-[10px] font-black">✕</button>
         </div>
       </section>
 
-      <section class="gr-card rounded-2xl p-4 space-y-2.5">
-        <div class="flex items-center justify-between">
-          <h3 class="text-xs font-black tracking-wide">Choose your avatar</h3>
-          <span class="text-[10px] text-emerald-200/60">Shown in header &amp; leagues</span>
-        </div>
-        <div id="avatarGrid" class="grid grid-cols-6 gap-2"></div>
-      </section>
-
+      <!-- 2. Stats + league -->
       <section class="grid grid-cols-3 gap-2">
-        <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-2.5 text-center"><div id="pfRounds" class="text-sm font-black">0</div><div class="text-[9px] text-emerald-300/60 font-bold uppercase">Rounds</div></div>
-        <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-2.5 text-center"><div id="pfWinRate" class="text-sm font-black">—</div><div class="text-[9px] text-emerald-300/60 font-bold uppercase">Win rate</div></div>
-        <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-2.5 text-center"><div id="pfBiggest" class="text-sm font-black">0</div><div class="text-[9px] text-emerald-300/60 font-bold uppercase">Biggest win</div></div>
+        <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-2.5 text-center"><div id="acRounds" class="text-sm font-black">0</div><div class="text-[9px] text-emerald-300/60 font-bold uppercase">Rounds</div></div>
+        <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-2.5 text-center"><div id="acWinRate" class="text-sm font-black">—</div><div class="text-[9px] text-emerald-300/60 font-bold uppercase">Win rate</div></div>
+        <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-2.5 text-center"><div id="acBiggest" class="text-sm font-black">0</div><div class="text-[9px] text-emerald-300/60 font-bold uppercase">Biggest win</div></div>
       </section>
-      <button id="pfLeague" class="w-full py-2.5 rounded-xl bg-[#08150d] border border-emerald-900 text-[11px] font-black text-left px-3">🏆 No active league — tap to view leagues</button>
+      <button id="acLeague" class="w-full py-2.5 rounded-xl bg-[#08150d] border border-emerald-900 text-[11px] font-black text-left px-3">🏆 No active league — tap to view leagues</button>
 
+      <!-- 3. Verification (hidden once verified) -->
+      <section id="acKycCard" class="gr-card rounded-2xl p-4 space-y-2">
+        <div class="flex justify-between items-center"><h3 class="text-xs font-black">Verification</h3><span id="acKyc" class="px-2 py-0.5 rounded-full text-[9px] font-black">—</span></div>
+        <p class="text-[10px] text-emerald-200/60" id="acKycNote"></p>
+        <button id="acKycBtn" class="w-full py-2.5 rounded-xl gr-play text-[11px] font-black">Submit ID (National ID / Passport)</button>
+      </section>
+
+      <!-- 4. Preferences — single source of truth -->
+      <section class="gr-card rounded-2xl p-4 space-y-2.5">
+        <h3 class="text-xs font-black" data-i18n="settings">Preferences</h3>
+        <label class="flex justify-between items-center text-[11px]"><span data-i18n="sound">Sound</span><input id="acSound" type="checkbox" checked class="w-4 h-4 accent-lime-500"></label>
+        <label class="flex justify-between items-center text-[11px]"><span data-i18n="haptics">Haptics</span><input id="acHaptic" type="checkbox" checked class="w-4 h-4 accent-lime-500"></label>
+        <label class="flex justify-between items-center text-[11px]"><span>Hourly break reminder</span><input id="acBreak" type="checkbox" checked class="w-4 h-4 accent-lime-500"></label>
+        <label class="flex justify-between items-center text-[11px]"><span data-i18n="language">Language</span><select id="acLang" class="bg-[#08150d] border border-emerald-900 rounded-lg px-2 py-1 text-xs"><option value="en">English</option><option value="lg">Luganda</option></select></label>
+      </section>
+
+      <!-- 5. Safety & responsible play -->
+      <section class="gr-card rounded-2xl p-4 space-y-2.5">
+        <h3 class="text-xs font-black" data-i18n="rg_tools">Safety &amp; responsible play</h3>
+        <div class="flex justify-between items-center text-[11px]"><span class="text-emerald-200/70">Daily deposit limit</span><button id="acLimit" class="font-black text-grgold">—</button></div>
+        <div class="flex justify-between items-center text-[11px]"><span class="text-emerald-200/70" data-i18n="session_time">Session time</span><b id="sessionLen" class="tabular-nums">0m</b></div>
+        <div class="flex justify-between items-center text-[11px]"><span class="text-emerald-200/70">Cool-off / self-exclusion</span><button id="acExcl" class="font-black text-grgold">Not active ›</button></div>
+      </section>
+
+      <!-- 6. Security & devices -->
+      <section class="gr-card rounded-2xl p-4 space-y-2.5">
+        <h3 class="text-xs font-black">Security &amp; devices</h3>
+        <button id="acPwToggle" class="w-full py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 text-[11px] font-black">Change password</button>
+        <div id="acPwForm" hidden class="space-y-2">
+          <input id="acPwCur" type="password" placeholder="Current password" class="w-full px-3 py-2 rounded-xl bg-[#0a1f14] border border-emerald-800 text-xs">
+          <input id="acPwNew" type="password" placeholder="New password (8+ characters)" class="w-full px-3 py-2 rounded-xl bg-[#0a1f14] border border-emerald-800 text-xs">
+          <button id="acPwSave" class="w-full py-2.5 rounded-xl gr-play text-[11px] font-black">Save password</button>
+        </div>
+        <div class="flex justify-between items-center text-[11px]"><span class="text-emerald-200/70" id="acSess">1 active session</span><button id="acLogoutAll" class="font-black text-grgold">Log out all devices</button></div>
+      </section>
+
+      <!-- 7. Support -->
       <section class="gr-card rounded-2xl p-4 space-y-2">
-        <div class="flex justify-between items-center"><h3 class="text-xs font-black">Verification</h3><span id="pfKyc" class="px-2 py-0.5 rounded-full text-[9px] font-black">—</span></div>
-        <p class="text-[10px] text-emerald-200/60" id="pfKycNote"></p>
-        <button id="pfKycBtn" class="w-full py-2.5 rounded-xl gr-play text-[11px] font-black">Submit ID (National ID / Passport)</button>
-      </section>
-
-      <section class="gr-card rounded-2xl p-4 space-y-2.5">
-        <h3 class="text-xs font-black">Safety & responsible play</h3>
-        <div class="flex justify-between items-center text-[11px]"><span class="text-emerald-200/70">Daily deposit limit</span><button id="pfLimit" class="font-black text-grgold">—</button></div>
-        <div class="flex justify-between items-center text-[11px]"><span class="text-emerald-200/70">Session time</span><span id="pfSession" class="font-black">0m</span></div>
-        <label class="flex justify-between items-center text-[11px]"><span class="text-emerald-200/70">Hourly break reminder</span><input id="pfBreak" type="checkbox" checked class="w-4 h-4 accent-lime-500"></label>
-        <div class="flex justify-between items-center text-[11px]"><span class="text-emerald-200/70">Cool-off / self-exclusion</span><button id="pfExcl" class="font-black text-grgold">Not active ›</button></div>
-      </section>
-
-      <section class="gr-card rounded-2xl p-4 space-y-2.5">
-        <h3 class="text-xs font-black">Security & account</h3>
-        <button id="pfPwToggle" class="w-full py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 text-[11px] font-black">Change password</button>
-        <div id="pfPwForm" hidden class="space-y-2">
-          <input id="pfPwCur" type="password" placeholder="Current password" class="w-full px-3 py-2 rounded-xl bg-[#0a1f14] border border-emerald-800 text-xs">
-          <input id="pfPwNew" type="password" placeholder="New password (8+ characters)" class="w-full px-3 py-2 rounded-xl bg-[#0a1f14] border border-emerald-800 text-xs">
-          <button id="pfPwSave" class="w-full py-2.5 rounded-xl gr-play text-[11px] font-black">Save password</button>
-        </div>
-        <div class="flex justify-between items-center text-[11px]"><span class="text-emerald-200/70" id="pfSess">1 active session</span><button id="pfLogoutAll" class="font-black text-grgold">Log out all devices</button></div>
-        <div class="grid grid-cols-2 gap-2">
-          <label class="flex justify-between items-center rounded-xl bg-[#0a1f14] border border-emerald-800 px-3 py-2 text-[10px] font-bold"><span>Sound</span><input id="pfSound" type="checkbox" checked class="w-4 h-4 accent-lime-500"></label>
-          <label class="flex justify-between items-center rounded-xl bg-[#0a1f14] border border-emerald-800 px-3 py-2 text-[10px] font-bold"><span>Haptics</span><input id="pfHaptic" type="checkbox" checked class="w-4 h-4 accent-lime-500"></label>
-        </div>
-        <div class="flex justify-between items-center text-[11px]"><span class="text-emerald-200/70">Language</span><button onclick="go('settings')" class="font-black text-grgold">English / Luganda ›</button></div>
-        <button id="pfLogout" class="w-full py-2.5 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-[11px] font-black">Log out</button>
-      </section>
-    </main>
-
-    <!-- ============ SETTINGS ============ -->
-    <main id="view-settings" hidden class="px-4 pt-4 space-y-4">
-      <div class="gr-card rounded-2xl p-4 flex items-center gap-3">
-        <span id="setAvatar" class="gr-crest w-12 h-12 rounded-2xl flex items-center justify-center text-base font-black">U</span>
-        <div class="flex-1 min-w-0">
-          <div class="text-sm font-black truncate" id="setName">Player</div>
-          <div class="text-[11px] text-emerald-300/70" id="setId"></div>
-        </div>
-        <button class="px-3 py-1.5 rounded-xl bg-[#0a1f14] border border-emerald-800 text-[10px] font-black text-emerald-200" onclick="drawer.hidden=false">👤 <span data-i18n="my_wallet">My Wallet</span></button>
-      </div>
-
-      <div class="gr-card rounded-2xl p-4 space-y-3 text-xs">
-        <h3 class="text-sm font-black" data-i18n="settings">⚙️ Settings</h3>
-        <div class="flex justify-between items-center"><span data-i18n="session_time">Session time</span><b id="sessionLen" class="tabular-nums">0m</b></div>
-        <label class="flex justify-between items-center"><span data-i18n="sound">Sound</span><input id="setSound" type="checkbox" checked class="w-4 h-4 accent-lime-500"></label>
-        <label class="flex justify-between items-center"><span data-i18n="haptics">Haptics</span><input id="setHaptic" type="checkbox" checked class="w-4 h-4 accent-lime-500"></label>
-        <label class="flex justify-between items-center"><span data-i18n="language">Language</span><select id="setLang" class="bg-[#08150d] border border-emerald-900 rounded-lg px-2 py-1 text-xs"><option value="en">English</option><option value="lg">Luganda</option></select></label>
-        <button class="w-full py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 font-bold" onclick="sheet('responsible')" data-i18n="rg_tools">Responsible-play tools</button>
-      </div>
-
-      <div class="gr-card rounded-2xl p-4 space-y-2">
         <h3 class="text-sm font-black" data-i18n="support">🎧 Support</h3>
         <div id="faq" class="space-y-2 text-xs"></div>
-      </div>
-      <div class="gr-card rounded-2xl p-4 space-y-2">
+      </section>
+      <section class="gr-card rounded-2xl p-4 space-y-2">
         <h3 class="text-sm font-black" data-i18n="chat_with_us">Chat with us</h3>
         <div id="chatLog" class="space-y-2 text-xs max-h-56 overflow-y-auto no-scrollbar"></div>
         <div class="flex gap-2"><input id="chatMsg" placeholder="Type a message…" class="flex-1 px-3 py-2.5 rounded-xl bg-[#08150d] border border-emerald-900 text-xs font-semibold" />
         <button class="px-4 rounded-xl gr-play text-xs font-black" onclick="sendChat()" data-i18n="send">Send</button></div>
-        <p class="text-[10px] text-emerald-200/50">Advisors answer in-app; urgent: help@greenroom.ug</p>
-      </div>
+        <p class="text-[10px] text-emerald-200/50">Advisors answer in-app · urgent: help@greenroom.ug · TheHopeLine +256 800 100 066</p>
+      </section>
 
-      <button class="w-full py-3 rounded-xl bg-red-900/40 border border-red-700/60 text-sm font-black text-red-200" onclick="act('/logout')" data-i18n="logout">Log out</button>
+      <button id="acLogout" class="w-full py-3 rounded-xl bg-red-900/40 border border-red-700/60 text-sm font-black text-red-200" data-i18n="logout">Log out</button>
     </main>
+
+    <!-- Avatar picker sheet -->
+    <div id="avSheet" hidden class="fixed inset-0 z-[85] bg-black/70" onclick="if(event.target===this)avSheet.hidden=true">
+      <div class="absolute inset-x-0 bottom-0 sm:inset-0 sm:m-auto sm:h-fit sm:max-w-md gr-card rounded-t-3xl sm:rounded-3xl p-5 space-y-3 pop max-h-[86vh] overflow-y-auto no-scrollbar">
+        <div class="flex items-center justify-between"><h3 class="text-base font-black gold-text">Choose your avatar</h3>
+        <button class="w-8 h-8 rounded-full bg-[#0a1f14] border border-emerald-800" onclick="avSheet.hidden=true">✕</button></div>
+        <div class="flex items-center gap-3 rounded-2xl bg-[#041009] border border-emerald-900 p-3">
+          <span id="acSheetAv" class="gr-avatar w-20 h-20 rounded-full flex items-center justify-center text-3xl font-black">U</span>
+          <div class="flex-1 min-w-0">
+            <div class="text-sm font-black" id="acSheetAvName">—</div>
+            <div class="text-[10px] text-emerald-200/60">Shown in header, drawer, leagues &amp; match seats</div>
+            <button id="acMono" class="mt-2 px-2.5 py-1.5 rounded-lg bg-[#0a1f14] border border-emerald-800 text-[10px] font-black">Use initials</button>
+          </div>
+        </div>
+        <div id="avatarGrid" class="grid grid-cols-6 gap-2"></div>
+        <div>
+          <div class="text-[10px] font-black uppercase tracking-wider text-emerald-300/70 mb-1.5">Frame ring</div>
+          <div id="avRingRow" class="flex gap-2"></div>
+        </div>
+        <button id="acSaveAv" class="w-full py-2.5 rounded-xl gr-play text-[11px] font-black">Save avatar</button>
+      </div>
+    </div>
+
+    <!-- Cool-off / self-exclusion sheet -->
+    <div id="coolSheet" hidden class="fixed inset-0 z-[85] bg-black/70" onclick="if(event.target===this)coolSheet.hidden=true">
+      <div class="absolute inset-x-0 bottom-0 sm:inset-0 sm:m-auto sm:h-fit sm:max-w-sm gr-card rounded-t-3xl sm:rounded-3xl p-5 space-y-3 pop">
+        <div class="flex items-center justify-between"><h3 class="text-base font-black gold-text">Cool-off / self-exclusion</h3>
+        <button class="w-8 h-8 rounded-full bg-[#0a1f14] border border-emerald-800" onclick="coolSheet.hidden=true">✕</button></div>
+        <p class="text-[11px] text-emerald-200/60">Take a break anytime. Wagered play and deposits pause immediately while withdrawals stay open.</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button class="py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 text-[11px] font-black" onclick="setCool(1)">24 hours</button>
+          <button class="py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 text-[11px] font-black" onclick="setCool(7)">7 days</button>
+          <button class="py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 text-[11px] font-black" onclick="setCool(30)">30 days</button>
+          <button class="py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 text-[11px] font-black" onclick="setCool(365)">1 year</button>
+        </div>
+      </div>
+    </div>
 
     <nav class="fixed bottom-0 inset-x-0 z-40 bg-[#041009]/97 backdrop-blur border-t border-emerald-900/70">
       <div class="max-w-md mx-auto grid grid-cols-4 text-[10px] font-bold py-1.5">
         <button class="nav flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-emerald-200/60" data-v="home" onclick="go('home')"><span class="text-xl">🏠</span><span data-i18n="nav_home">Home</span></button>
         <button class="nav flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-emerald-200/60" data-v="leagues" onclick="go('leagues')"><span class="text-xl">🏆</span><span data-i18n="nav_leagues">Leagues</span></button>
         <button class="nav flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-emerald-200/60" data-v="wallet" onclick="go('wallet')"><span class="text-xl">💳</span><span data-i18n="nav_wallet">Wallet</span></button>
-        <button class="nav flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-emerald-200/60" data-v="settings" onclick="go('settings')"><span class="text-xl">⚙️</span><span data-i18n="settings">Settings</span></button>
+        <button class="nav flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-emerald-200/60" data-v="account" onclick="go('account')"><span class="text-xl">👤</span><span>Account</span></button>
       </div>
     </nav>
   </div>
@@ -745,10 +767,10 @@
 
   <div id="drawer" hidden class="fixed inset-0 z-[80] bg-black/70" onclick="if(event.target===this)drawer.hidden=true">
     <div class="absolute left-0 top-0 bottom-0 w-72 bg-[#061a0f] border-r border-emerald-900 p-5 space-y-3 overflow-y-auto no-scrollbar pop">
-      <div class="flex items-center gap-3 mb-2"><span id="drawerAvatar" class="gr-crest w-11 h-11 rounded-2xl flex items-center justify-center text-base font-black">U</span>
+      <div class="flex items-center gap-3 mb-2"><span id="drawerAvatar" class="gr-avatar w-11 h-11 rounded-full flex items-center justify-center text-base font-black">U</span>
         <div><div class="text-sm font-black" id="drawerName">Player</div><div class="text-[10px] text-emerald-300/70" id="drawerPhone"></div></div></div>
       <div class="pt-3 border-t border-emerald-900/70 space-y-2 text-xs">
-        <button class="w-full py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 font-bold" onclick="drawer.hidden=true;go('settings')" data-i18n="settings">Settings</button>
+        <button class="w-full py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 font-bold" onclick="drawer.hidden=true;go('account')">Account &amp; settings</button>
         <button class="w-full py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 font-bold" onclick="sheet('responsible')" data-i18n="rg_tools">Responsible-play tools</button>
         <button class="w-full py-2.5 rounded-xl bg-red-900/40 border border-red-700/60 font-bold text-red-200" onclick="act('/logout')" data-i18n="logout">Log out</button>
       </div>
@@ -784,7 +806,7 @@
       <span id="gsSession" class="tabular-nums text-emerald-200/80"></span>
       <span class="text-emerald-200/50 text-center sm:hidden">10% win fee · 15% tax · 18+</span>
       <span class="text-emerald-200/50 text-center hidden sm:inline">10% charge on wins · 15% tax on withdrawals · 18+</span>
-      <button class="px-2 py-1 rounded-lg bg-[#0a1f14] border border-emerald-800 text-grgold whitespace-nowrap" onclick="try{closeGame()}catch(e){};go('profile')">Limits</button>
+      <button class="px-2 py-1 rounded-lg bg-[#0a1f14] border border-emerald-800 text-grgold whitespace-nowrap" onclick="try{closeGame()}catch(e){};go('account')">Limits</button>
     </div>
   </div>
 
