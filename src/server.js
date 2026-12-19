@@ -654,8 +654,14 @@ const player = {
 };
 
 // Instant & round-based casino games, settled by server-side crypto RNG.
-const casino = require('./casino')({ db, post, need, money, balance, canPlay });
+// GREENROOM Daily Jackpot: every house-game stake feeds one pot; one draw per
+// player per day (0.01%), winner takes pot ÷ 3 behind the operator's ×3 lock.
+const jackpot = require('./jackpot')({ db, post, money });
+const casino = require('./casino')({ db, post, need, money, balance, canPlay, jackpot });
 Object.assign(player, casino.routes);
+Object.assign(player, {
+  'GET /jackpot': (b, u) => jackpot.status(u.id),
+});
 // GREENROOM cashier read routes.
 Object.assign(player, {
   'GET /gr/config': () => ({ live: LIVE, enabled: LIVE && gr.enabled, assets: LIVE ? gr.assets : [], rate: gr.rate, ...gr.config }),
@@ -668,6 +674,7 @@ const admin = {
       const r = get('SELECT enabled, note, updated_at FROM game_flags WHERE game=?', game) || { enabled: 1, note: '', updated_at: 0 };
       return { game, group, enabled: !!r.enabled, note: r.note || '', updated_at: r.updated_at || 0 };
     }),
+    jackpot: jackpot.status(null),
   }),
   'POST /admin/games/toggle': b => {
     const game = String(b.game || '').toLowerCase();

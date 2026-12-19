@@ -1363,6 +1363,12 @@ async function quickMatchCancel(id) {
 /* ============================ ANIMATED PROMO BANNER ============================ */
 let promoIdx = 0, promoTimer = null;
 function initPromo() {
+  // Live daily-jackpot figures on the jackpot promo slide.
+  api('/jackpot').then(j => {
+    if (!j || j.error) return;
+    if ($('jpPot')) $('jpPot').textContent = `${fmt(j.pot)} UGX`;
+    if ($('jpPrize')) $('jpPrize').textContent = `${fmt(j.prize)} UGX`;
+  }).catch(() => {});
   const wrap = $('promoBanner'), track = $('promoTrack'), dots = $('promoDots'), bar = $('promoBar');
   if (!wrap || !track || wrap.dataset.ready) return;
   wrap.dataset.ready = '1';

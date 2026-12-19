@@ -29,7 +29,7 @@ const deck52 = () => { // full shuffled deck — draws may repeat ranks, never e
 };
 const card52 = c => ({ r: c % 13, s: Math.floor(c / 13) });
 
-module.exports = ({ db, post, need, money, balance, canPlay }) => {
+module.exports = ({ db, post, need, money, balance, canPlay, jackpot }) => {
   db.exec(`CREATE TABLE IF NOT EXISTS casino_rounds(
     id INTEGER PRIMARY KEY, user INT, game TEXT, stake INT, state TEXT, status TEXT DEFAULT 'live',
     at TEXT DEFAULT CURRENT_TIMESTAMP)`);
@@ -42,6 +42,10 @@ module.exports = ({ db, post, need, money, balance, canPlay }) => {
     const s = money(amount);
     need(balance(u.id) >= s, 'Insufficient balance');
     post(u.id, -s, 'casino_stake', crypto.randomUUID());
+    // Every staked house-game bet feeds the daily jackpot and takes the
+    // player's single daily draw (src/jackpot.js). The route wrapper below
+    // attaches a hit to this bet's response.
+    if (jackpot) jackpot.onStake(u.id, s);
     return s;
   };
   const win = (u, game, amt, stake = 0) => {
@@ -315,7 +319,20 @@ module.exports = ({ db, post, need, money, balance, canPlay }) => {
     return { refunded };
   }
 
-  return { routes, sweepRounds };
+  // A jackpot hit pays before the route returns (the ledger is already
+  // credited inside bet()); the wrapper surfaces it on that bet's response.
+  const wrapped = {};
+  for (const [k, h] of Object.entries(routes)) {
+    wrapped[k] = jackpot
+      ? (b, u) => {
+          const r = h(b, u);
+          const jw = jackpot.consumeWin(u.id);
+          if (jw && r && typeof r === 'object') r.jackpot = jw;
+          return r;
+        }
+      : h;
+  }
+  return { routes: wrapped, sweepRounds };
 };
 
 /* --- card helpers (r: 0..12 = 2..A, s: 0..3) --- */
