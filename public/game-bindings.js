@@ -115,6 +115,127 @@ function bindGame(id) {
     };
     $('rollBtn').onclick = run;
   }
+  if (id === 'matatu') {
+    const SUITS = ['♠', '♥', '♦', '♣'];
+    const isRed = s => s === '♥' || s === '♦';
+    let mid = null, sel = null, dstate = null, poll = null, busy = false, resetView = false, wildIdx = null;
+    const status = (t, cls = 'text-emerald-200') => { const el = $('mtStatus'); if (el) { el.textContent = t; el.className = 'w-full text-center text-sm font-black min-h-5 ' + cls; } };
+    const show = lobby => { if ($('mtLobby')) $('mtLobby').hidden = !lobby; if ($('mtPlay')) $('mtPlay').hidden = lobby; };
+    const cardFace = (c, extra = '') => `<div class="w-[54px] h-[80px] rounded-lg border-2 flex flex-col justify-between p-1 font-black ${extra}" style="background:linear-gradient(165deg,#fff,#e5e9ef);border-color:#94a3b8;color:#0f172a">
+      <span class="text-[11px] ${isRed(c.s) ? 'text-red-600' : ''}">${c.r}${c.s}</span>
+      <span class="text-xl text-center ${isRed(c.s) ? 'text-red-600' : ''}">${c.s}</span>
+      <span class="text-[8px] uppercase text-center text-amber-700">${c.r === '7' ? 'Bonus' : c.r === '2' || c.r === '3' ? '+' + c.r : c.r === 'A' ? 'Wild' : ''}</span>
+    </div>`;
+    const paint = () => {
+      if (!dstate) return;
+      const st = dstate.state;
+      $('mtOpp').textContent = `Opponent · ${st.oppCount} card${st.oppCount === 1 ? '' : 's'}`;
+      $('mtDeck').textContent = `Deck ${st.deckCount}`;
+      $('mtDrawIco').textContent = st.penalty > 0 ? `+${st.penalty}` : '＋';
+      $('mtDrawLbl').textContent = st.penalty > 0 ? 'Take' : 'Draw';
+      $('mtDraw').classList.toggle('border-red-500', st.penalty > 0);
+      $('mtDraw').classList.toggle('border-grgold', !(st.penalty > 0));
+      const suitEl = $('mtSuit');
+      suitEl.textContent = st.suit ? `${st.suit} Active suit` : 'Suit open — first play names it';
+      const pen = $('mtPen');
+      pen.hidden = !(st.penalty > 0);
+      if (st.penalty > 0) pen.textContent = `Penalty +${st.penalty}`;
+      const t = st.top;
+      $('mtTop').innerHTML = `<div class="flex justify-between text-[11px] ${isRed(t.s) ? 'text-red-600' : ''}"><span>${t.r}</span><span>${t.s}</span></div>
+        <div class="text-3xl text-center ${isRed(t.s) ? 'text-red-600' : ''}">${t.s}</div>
+        <div class="text-[7px] uppercase text-center text-amber-700">${st.suit || t.s} active</div>`;
+      const legal = dstate.legal || [];
+      const myTurn = dstate.status === 'playing' && st.t === dstate.youAre;
+      const mid = (st.hand.length - 1) / 2;
+      $('mtHand').innerHTML = st.hand.map((c, i) => {
+        const lm = legal.find(x => x.idx === i);
+        const ok = myTurn && !!lm;
+        const rot = (i - mid) * Math.min(4, 16 / Math.max(1, st.hand.length));
+        return `<button type="button" data-mi="${i}" ${ok ? '' : 'disabled'} class="mt-card ${ok ? '' : 'opacity-45'}" style="transform:rotate(${rot}deg)">${cardFace(c, ok ? '!border-grgold' : '')}</button>`;
+      }).join('');
+      $('mtHand').querySelectorAll('[data-mi]').forEach(btn => btn.onclick = () => tapCard(+btn.dataset.mi));
+    };
+    const banner = () => {
+      const ff = $('mtForfeit'), again = $('mtAgain');
+      if (!dstate) return;
+      if (dstate.status === 'playing') {
+        const myTurn = dstate.state.t === dstate.youAre;
+        status(myTurn ? (dstate.state.penalty > 0 ? `Penalty +${dstate.state.penalty} — stack a 2/3 or draw` : 'Your turn') : 'Opponent thinking…', myTurn ? 'text-grgold' : 'text-emerald-200/70');
+        if (ff) ff.hidden = false; if (again) again.hidden = true;
+      } else if (dstate.status === 'settled') {
+        if (dstate.winner == null) status('Draw — both stakes refunded', 'text-emerald-300');
+        else if (dstate.winner === dstate.youAre) status('MATATU! You won the pot 🎉', 'text-emerald-300');
+        else status('Opponent went out first — they win', 'text-red-300');
+        if (ff) ff.hidden = true; if (again) again.hidden = false;
+      } else if (dstate.status === 'cancelled') { status('Match cancelled — stake refunded', 'text-emerald-200/70'); if (ff) ff.hidden = true; if (again) again.hidden = false; }
+      else status('Waiting for an opponent…', 'text-emerald-200/70');
+    };
+    const tapCard = i => {
+      if (!dstate || dstate.status !== 'playing' || dstate.state.t !== dstate.youAre) return;
+      const lm = (dstate.legal || []).find(x => x.idx === i);
+      if (!lm) return;
+      if (lm.wild && !dstate.state.suit) {
+        wildIdx = i;
+        $('mtSuitPick').hidden = false;
+        return;
+      }
+      if (lm.wild) { wildIdx = i; $('mtSuitPick').hidden = false; return; }
+      send({ type: 'play', idx: i });
+    };
+    const send = async move => {
+      if (busy) return;
+      busy = true;
+      try {
+        const d = await api('/match/move', { id: mid, move });
+        if (d && d.result) { /* settled — the poll picks it up */ }
+      } catch (err) { status(err.message || 'Move failed', 'text-red-300'); }
+      finally { busy = false; wildIdx = null; $('mtSuitPick').hidden = true; load(); }
+    };
+    const load = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const mine = await api('/match/mine');
+        const active = mine.active;
+        if (!active || active.game !== 'matatu') {
+          if (dstate && dstate.status === 'settled' && !resetView) return;
+          show(true); mid = null; dstate = null; resetView = false;
+          const f0 = $('mtFind'); if (f0) { f0.disabled = false; f0.textContent = 'FIND OPPONENT'; }
+          return;
+        }
+        mid = active.id;
+        if (active.status === 'open') {
+          show(true);
+          const f = $('mtFind'); if (f) { f.disabled = true; f.textContent = 'WAITING FOR OPPONENT…'; }
+          return;
+        }
+        const d = await api(`/match/state?id=${mid}`);
+        dstate = d;
+        show(false);
+        paint(); banner();
+        const f = $('mtFind'); if (f) { f.disabled = false; f.textContent = 'FIND OPPONENT'; }
+      } catch {} finally { busy = false; }
+    };
+    $('mtSuitPick').querySelectorAll('[data-suit]').forEach(btn => btn.onclick = () => {
+      if (wildIdx == null) return;
+      send({ type: 'play', idx: wildIdx, suit: btn.dataset.suit });
+    });
+    $('mtDraw').onclick = () => {
+      if (!dstate || dstate.status !== 'playing' || dstate.state.t !== dstate.youAre) return;
+      send({ type: 'draw' });
+    };
+    $('mtFind').onclick = async () => {
+      const s = stakeVal(); if (!s) return;
+      const d = await gsPlay('/match/find', { game: 'matatu', stake: s });
+      if (d && d.id) { mid = d.id; showToast(d.status === 'playing' ? `Matched vs ${d.opponent}!` : 'Waiting for an opponent…'); load(); }
+    };
+    $('mtForfeit').onclick = async () => { if (mid) { await gsPlay('/match/forfeit', { id: mid }); load(); } };
+    $('mtAgain').onclick = () => { resetView = true; show(true); };
+    $('mtRefresh').onclick = () => load();
+    load();
+    poll = setInterval(load, 2500);
+    gsStop = () => { clearInterval(poll); poll = null; };
+  }
   if (id === 'drafts') {
     const ownsSq = (s, p) => s && ((s === 'r' || s === 'R') === (p === 1));
     const KING = { r: 'R', b: 'B' };

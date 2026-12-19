@@ -142,7 +142,7 @@ const GAMES = ['omweso', 'drafts', 'chess', 'ludo', 'matatu', 'pool'];
 // Server-authoritative rules engines. A staked game is only open in live mode
 // when its engine is here: the server owns the board, validates every move
 // and decides the result — the client can no longer report its own win.
-const ENGINES = { drafts: require('./engines/drafts') };
+const ENGINES = { drafts: require('./engines/drafts'), matatu: require('./engines/matatu') };
 const TURN_MS = Number(process.env.TURN_MS) || 2 * 60e3; // server-side per-turn clock for engine matches
 // Weekly competitive leagues: entry fee is preset per tier; players only enter
 // leagues at their current tier and climb (or drop) by finishing top or bottom.
@@ -488,6 +488,15 @@ const player = {
     try { state = JSON.parse(m.state || '{}'); } catch {}
     const out = { id: m.id, game: m.game, stake: m.stake, p1: m.p1, p2: m.p2, status: m.status, turn: m.turn || m.p1, winner: m.winner || null, state };
     const eng = ENGINES[m.game];
+    out.youAre = u.id === m.p1 ? 1 : 2;
+    if (eng && eng.view) {
+      // Hidden-information engine (matatu): a player only ever receives their
+      // own hand plus public counts — never the deck or the opponent's cards.
+      out.state = eng.view(state, out.youAre);
+      out.turnDeadline = m.turn_deadline || 0;
+      out.legal = m.status === 'playing' && state.t === out.youAre ? eng.legalMoves(state) : [];
+      return out;
+    }
     if (eng && Array.isArray(state.b)) {
       out.youAre = u.id === m.p1 ? 1 : 2;
       out.turnDeadline = m.turn_deadline || 0;
@@ -505,6 +514,21 @@ const player = {
     let state = {};
     try { state = JSON.parse(m.state || '{}'); } catch {}
     const eng = ENGINES[m.game];
+    if (eng && eng.view) {
+      // Hidden-information engine (matatu): intents only, server decides.
+      const player = u.id === m.p1 ? 1 : 2;
+      const r = eng.applyMove(state, b.move || {}, player);
+      need(!r.error, r.error || 'Illegal move');
+      state = { ...r.state, engine: m.game };
+      const log = Array.isArray(state.moves) ? state.moves : [];
+      log.push({ by: u.id, move: b.move, at: Date.now() });
+      state.moves = log.slice(-200);
+      const done = r.result || null;
+      const nextTurn = state.t === 1 ? m.p1 : m.p2;
+      run('UPDATE matches SET state=?, turn=?, touched=?, turn_deadline=? WHERE id=?', JSON.stringify(state), nextTurn, Date.now(), done ? 0 : Date.now() + TURN_MS, m.id);
+      const settled = done ? settleMatch(m, done.winner === 1 ? m.p1 : m.p2) : null;
+      return { ok: true, turn: nextTurn, result: done, settled, moveCount: state.moves.length };
+    }
     if (eng && Array.isArray(state.b)) {
       // Server-authoritative path: the engine owns the board and the result.
       const player = u.id === m.p1 ? 1 : 2;
