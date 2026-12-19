@@ -32,11 +32,6 @@ function bindGame(id) {
       $('dStMult').textContent = gsPayMult.toFixed(2) + '×';
       gsPayLabel = under ? 'Under win' : 'Over win';
       updGsPay();
-      const s = typeof stakeVal === 'function' ? (Number($('gStake')?.value) || 0) : 0;
-      const net = s >= 1000 ? Math.floor(s * (gsPayMult - 1) * (1 - PLATFORM_CHARGE)) : null;
-      const prof = $('dStProfit');
-      if (net === null) prof.textContent = '—';
-      else { prof.textContent = '+' + fmt(net) + ' UGX'; prof.className = 'text-sm font-black text-emerald-300 tabular-nums'; }
       if ($('dWarn')) $('dWarn').hidden = chance <= 90;
       const btn = $('rollBtn');
       btn.textContent = `ROLL ${under ? 'UNDER' : 'OVER'} ${v}`;
@@ -90,7 +85,8 @@ function bindGame(id) {
           stage.classList.remove('stage-win', 'stage-lose'); void stage.offsetWidth;
           stage.classList.add(d.won ? 'stage-win' : 'stage-lose');
           const pin = $('resPin'), pv = $('pinVal'), tri = $('pinTri');
-          pin.style.left = `calc(${d.roll / 99 * 100}% + ${(0.5 - d.roll / 99 / 100) * 24}px)`;
+          const pct = d.roll / 99;
+          pin.style.left = `calc(${pct * 100}% + ${(0.5 - pct) * 24}px)`;
           pv.textContent = d.roll;
           const color = d.won ? '#34d399' : '#f87171';
           pv.style.background = color; tri.style.borderTopColor = color;
