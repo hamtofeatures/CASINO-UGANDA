@@ -459,27 +459,33 @@ const player = {
     if (LIVE) need(get("SELECT 1 FROM ledger WHERE user=? AND type='deposit' AND amount>0 LIMIT 1", u.id), 'Make your first deposit before entering paid matches');
     needGameOpen(game);
     const stake = money(Math.floor(Number(b.stake) || 1000));
+    // Matatu comes in three rule sets (see docs/MATATU-1v1-DESIGN.md). Players
+    // only ever meet inside the same variant; anything else keeps draft44.
+    const M = ENGINES[game];
+    const variant = game === 'matatu' && M.VARIANT_IDS.includes(b.variant) ? b.variant : 'draft44';
     const existing = get("SELECT id, status, game, stake FROM matches WHERE status IN ('open','playing') AND (p1=? OR p2=?) LIMIT 1", u.id, u.id);
     need(!existing, 'You already have an active or waiting match');
     need(balance(u.id) >= stake, 'Insufficient balance — deposit or use your bonus');
-    const waiting = get("SELECT * FROM matches WHERE status='open' AND p2 IS NULL AND game=? AND stake=? AND p1!=? ORDER BY id ASC LIMIT 1", game, stake, u.id);
+    const waiting = game === 'matatu'
+      ? get("SELECT * FROM matches WHERE status='open' AND p2 IS NULL AND game=? AND stake=? AND COALESCE(json_extract(state,'$.variant'),'draft44')=? AND p1!=? ORDER BY id ASC LIMIT 1", game, stake, variant, u.id)
+      : get("SELECT * FROM matches WHERE status='open' AND p2 IS NULL AND game=? AND stake=? AND p1!=? ORDER BY id ASC LIMIT 1", game, stake, u.id);
     if (waiting) {
       const joined = run("UPDATE matches SET p2=?, status='playing', touched=? WHERE id=? AND status='open' AND p2 IS NULL", u.id, Date.now(), waiting.id);
       need(joined.changes, 'Someone else just took that match');
-      if (ENGINES[game]) {
+      if (M) {
         let st0 = {};
         try { st0 = JSON.parse(waiting.state || '{}'); } catch {}
-        if (!st0.engine) st0 = { ...ENGINES[game].create(), engine: game, moves: [] };
+        if (!st0.engine) st0 = { ...M.create(variant), engine: game, variant, moves: [] };
         run('UPDATE matches SET state=?, turn=?, turn_deadline=? WHERE id=?', JSON.stringify(st0), waiting.p1, Date.now() + TURN_MS, waiting.id);
       }
       post(u.id, -stake, 'stake', `match_stake:${waiting.id}:${u.id}`);
       const opp = get('SELECT phone FROM users WHERE id=?', waiting.p1);
-      return { id: waiting.id, status: 'playing', game, stake, opponent: opp ? opp.phone : 'Player' };
+      return { id: waiting.id, status: 'playing', game, stake, variant, opponent: opp ? opp.phone : 'Player' };
     }
-    const state0 = ENGINES[game] ? JSON.stringify({ ...ENGINES[game].create(), engine: game, moves: [] }) : '{}';
+    const state0 = M ? JSON.stringify({ ...M.create(variant), engine: game, variant, moves: [] }) : '{}';
     const id = Number(run("INSERT INTO matches(game,stake,p1,p2,status,created,touched,state,turn) VALUES(?,?,?,NULL,'open',?,?,?,?)", game, stake, u.id, Date.now(), Date.now(), state0, u.id).lastInsertRowid);
     post(u.id, -stake, 'stake', `match_stake:${id}:${u.id}`);
-    return { id, status: 'open', game, stake };
+    return { id, status: 'open', game, stake, variant };
   },
   'GET /match/state': (b, u) => {
     const m = get('SELECT * FROM matches WHERE id=? AND (p1=? OR p2=?)', Number(b.id), u.id, u.id);

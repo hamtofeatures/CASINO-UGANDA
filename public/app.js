@@ -865,13 +865,17 @@ const GAMES_UI = {
   matatu: () => wrap(`
     <div id="mtLobby" class="w-full max-w-xs flex flex-col items-center gap-4">
       <div class="text-xs text-emerald-200/70 text-center">Staked 1 vs 1 Matatu. The server holds both hands — nobody can see your cards.</div>
+      <div class="w-full max-w-xs">
+        <div class="text-[10px] font-bold uppercase tracking-widest text-emerald-200/50 mb-1.5">Ruleset</div>
+        <div id="mtVariants" class="grid grid-cols-3 gap-2">
+          <button type="button" data-variant="draft44" class="mt-var py-2 px-1 rounded-xl border text-[11px] font-black leading-tight">Draft 44<span class="block text-[9px] font-bold opacity-70">Bonus 7 · no cut</span></button>
+          <button type="button" data-variant="classic52" class="mt-var py-2 px-1 rounded-xl border text-[11px] font-black leading-tight">Classic 52<span class="block text-[9px] font-bold opacity-70">7 cut · A♠ block</span></button>
+          <button type="button" data-variant="joker54" class="mt-var py-2 px-1 rounded-xl border text-[11px] font-black leading-tight">Joker 54<span class="block text-[9px] font-bold opacity-70">Bombs · cut ≤20</span></button>
+        </div>
+      </div>
       <div class="w-full max-w-xs rounded-2xl bg-[#08150d] border border-emerald-900 p-3.5 text-xs text-emerald-200/80">
         <div class="font-black text-emerald-300 mb-1">Rules in ten seconds</div>
-        <ul class="list-disc pl-4 space-y-0.5">
-          <li>Match the top card's suit or rank — or play an Ace and name the suit.</li>
-          <li>2 / 3 stack penalties: play one to pass them on, or draw them all.</li>
-          <li>7 is a bonus — play again. Empty your hand to shout MATATU! and win.</li>
-        </ul>
+        <ul id="mtRules" class="list-disc pl-4 space-y-0.5"></ul>
         <div class="mt-1.5 text-[11px] text-amber-300">Server turn clock: 2 minutes per move. Idle players lose by timeout.</div>
       </div>
       ${stakeRow()}
@@ -881,6 +885,7 @@ const GAMES_UI = {
     </div>
     <div id="mtPlay" hidden class="w-full max-w-xs flex flex-col items-center gap-3">
       <div id="mtStatus" class="w-full text-center text-sm font-black text-emerald-200 min-h-5" role="status" aria-live="polite"></div>
+      <div class="w-full flex justify-center"><div id="mtVar" class="px-3 py-1 rounded-full text-[11px] font-black text-grgold bg-[#041009] border border-grgold/45"></div></div>
       <div class="w-full max-w-xs rounded-2xl border-2 border-grgold/35 p-3.5" style="background:radial-gradient(ellipse at 50% 35%, #0f4028, #04170d 85%)">
         <div class="flex justify-between text-[10px] font-bold text-emerald-200/70">
           <span id="mtOpp">Opponent · — cards</span>
@@ -900,6 +905,7 @@ const GAMES_UI = {
         <div class="grid grid-cols-4 gap-2">${[['♠','#0f172a'],['♥','#dc2626'],['♦','#dc2626'],['♣','#0f172a']].map(([s, c]) => `<button type="button" data-suit="${s}" class="py-3 rounded-lg bg-white text-2xl font-black" style="color:${c}">${s}</button>`).join('')}</div>
       </div>
       <div id="mtHand" class="flex justify-center flex-wrap gap-1.5 w-full max-w-xs min-h-[96px]"></div>
+      <button id="mtCut" hidden class="w-full max-w-xs py-3.5 rounded-2xl text-sm font-black tracking-wide text-[#1c1002]" style="background:linear-gradient(135deg,#ffe08a,#f5b727 55%,#d97706);box-shadow:0 10px 24px rgba(245,183,39,.32)">CUT — END THE ROUND</button>
       <div class="flex gap-2 w-full max-w-xs">
         <button id="mtForfeit" class="flex-1 py-2.5 rounded-xl bg-red-900/40 border border-red-700/50 text-xs font-black text-red-200">Resign</button>
         <button id="mtAgain" hidden class="flex-1 py-2.5 rounded-xl gr-play text-xs font-black">New match</button>
