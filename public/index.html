@@ -405,10 +405,9 @@
       </div>
       <input id="gameSearch" type="search" placeholder="Search games…" class="w-full px-4 py-3 rounded-xl bg-[#0a1f14] border border-emerald-800 text-sm font-semibold placeholder-emerald-200/30 focus:border-grgold focus:outline-none" />
       <div class="flex gap-2 text-[11px] font-extrabold flex-wrap">
-        <button class="cat-chip px-3.5 py-1.5 rounded-full bg-grgold text-[#1a1203]" data-cat="all">All</button>
-        <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="ugandan">🇺🇬 Ugandan</button>
-        <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="casino">Casino</button>
-        <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-cat="skill">3D Skill</button>
+        <button class="cat-chip px-3.5 py-1.5 rounded-full bg-grgold text-[#1a1203]" data-tab="house">🏦 Casino (vs House)</button>
+        <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-tab="people">🧑‍🤝‍🧑 Play People</button>
+        <button class="cat-chip px-3.5 py-1.5 rounded-full bg-[#0a1f14] border border-emerald-800 text-emerald-100" data-tab="practice">🎮 Practice (vs CPU, free)</button>
       </div>
       <div id="gamesShelf" class="duel-deck no-scrollbar"></div>
       <div id="gamesDots" class="flex justify-center items-center gap-1.5 pt-1.5"></div>
