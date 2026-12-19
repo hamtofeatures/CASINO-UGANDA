@@ -2,19 +2,53 @@
 function bindGame(id) {
   if (id === 'dice') {
     let rolling = false, dDir = 'under';
+    try {
+      dDir = localStorage.getItem('gr_dice_dir') === 'over' ? 'over' : 'under';
+      const t = +localStorage.getItem('gr_dice_target');
+      if (t >= 2 && t <= 98) $('dTarget').value = t;
+    } catch {}
+    const multU = v => Math.floor(9900 / v) / 100, multO = v => Math.floor(9900 / (99 - v)) / 100;
+    // The lit zone marks the winning side of the track. calc() puts its inner
+    // edge exactly under the 24px thumb's centre at any track width.
+    const zone = () => {
+      const v = +$('dTarget').value, pct = (v - 2) / 96 * 100;
+      const z = $('dZone'); if (!z) return;
+      const atThumb = `calc(${pct}% + ${(0.5 - pct / 100) * 24}px)`;
+      if (dDir === 'under') { z.style.left = '0'; z.style.width = atThumb; z.style.background = 'linear-gradient(90deg,#059669,#34d399)'; }
+      else { z.style.left = atThumb; z.style.width = `calc(${100 - pct}% + ${(pct / 100 - 0.5) * 24}px)`; z.style.background = 'linear-gradient(90deg,#34d399,#059669)'; }
+    };
     const upd = () => {
       const v = +$('dTarget').value; $('dTargetV').textContent = v;
-      $('dCU').textContent = v + '%'; $('dCO').textContent = (99 - v) + '%';
-      $('dMultU').textContent = (Math.floor(9900 / v) / 100).toFixed(2) + '×';
-      $('dMultO').textContent = (Math.floor(9900 / (99 - v)) / 100).toFixed(2) + '×';
-      gsPayMult = dDir === 'over' ? Math.floor(9900 / (99 - v)) / 100 : Math.floor(9900 / v) / 100;
+      const chance = dDir === 'over' ? 99 - v : v;
+      $('dCU').textContent = chance + '%';
+      $('dMultU').textContent = multU(v).toFixed(2) + '×';
+      $('dMultO').textContent = multO(v).toFixed(2) + '×';
+      gsPayMult = dDir === 'over' ? multO(v) : multU(v);
       gsPayLabel = dDir === 'over' ? 'Over win' : 'Under win';
       updGsPay();
+      if ($('dWarn')) $('dWarn').hidden = chance <= 90;
+      zone();
+      try { localStorage.setItem('gr_dice_target', String(v)); localStorage.setItem('gr_dice_dir', dDir); } catch {}
     };
+    window.setDiceTarget = v => { if (rolling) return; $('dTarget').value = v; buzz(6); sfx.tap(); upd(); };
     $('dTarget').oninput = upd; upd();
+    const HKEY = 'gr_dice_hist';
+    const paintHist = () => {
+      const el = $('dHist'); if (!el) return;
+      let h = [];
+      try { h = JSON.parse(localStorage.getItem(HKEY)) || []; } catch {}
+      el.innerHTML = h.slice(-8).reverse().map(e =>
+        `<span class="px-1.5 py-0.5 rounded-md text-xs font-black tabular-nums ${e.w ? 'bg-emerald-600/40 text-emerald-100' : 'bg-red-900/40 text-red-200'}">${String(e.r).padStart(2, '0')}</span>`).join('');
+    };
+    const addHist = (r, w) => {
+      try { const h = JSON.parse(localStorage.getItem(HKEY)) || []; h.push({ r, w: w ? 1 : 0 }); localStorage.setItem(HKEY, JSON.stringify(h.slice(-8))); } catch {}
+      paintHist();
+    };
+    paintHist();
     const run = async dir => {
       if (rolling) return;
       const s = stakeVal(); if (!s) return;
+      dDir = dir; upd(); // the payout line follows the side that was tapped
       rolling = true;
       $('dUnder').disabled = $('dOver').disabled = true;
       $('dUnder').classList.add('opacity-50'); $('dOver').classList.add('opacity-50');
@@ -23,7 +57,10 @@ function bindGame(id) {
         const d = await gsPlay('/play/dice', { stake: s, target: +$('dTarget').value, dir });
         $('dFace').classList.remove('reel-spin');
         if (d) {
-          $('dFace').textContent = d.roll;
+          const face = $('dFace');
+          face.textContent = d.roll;
+          face.classList.remove('pop-in'); void face.offsetWidth; face.classList.add('pop-in');
+          addHist(d.roll, d.won);
           if (d.won) celebrate(d.payout >= s * 3);
           gsMsg(d.won, d.won ? `Rolled ${d.roll} — you won ${fmt(d.payout)} UGX!` : `Rolled ${d.roll} — no luck`);
         }
@@ -34,8 +71,8 @@ function bindGame(id) {
         rolling = false;
       }
     };
-    $('dUnder').onclick = () => { dDir = 'under'; upd(); run('under'); };
-    $('dOver').onclick = () => { dDir = 'over'; upd(); run('over'); };
+    $('dUnder').onclick = () => run('under');
+    $('dOver').onclick = () => run('over');
   }
   if (id === 'slots') {
     gsPayMult = 80; gsPayLabel = 'Top win'; updGsPay();

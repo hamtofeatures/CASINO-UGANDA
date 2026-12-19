@@ -4,6 +4,7 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const { promisify } = require('node:util');
 const { DatabaseSync } = require('node:sqlite');
+const payoutMath = require('./payout');
 
 const ADMIN_KEY = process.env.ADMIN_KEY;
 if (!ADMIN_KEY || ADMIN_KEY.length < 16) throw new Error('Set ADMIN_KEY (16+ characters)');
@@ -315,7 +316,7 @@ async function changePassword(u, b) { // hashing awaits before the tx, like regi
 }
 
 const open = {
-  'GET /config': () => ({ assets: LIVE && gr.enabled ? gr.assets : [], live: LIVE, licence: LIVE ? LICENCE : null, rate: LIVE && gr.enabled ? gr.rate : null }),
+  'GET /config': () => ({ assets: LIVE && gr.enabled ? gr.assets : [], live: LIVE, licence: LIVE ? LICENCE : null, rate: LIVE && gr.enabled ? gr.rate : null, chargePct: Math.round(payoutMath.RAKE * 100) }),
   'GET /games/status': () => {
     const flags = {};
     for (const r of all('SELECT game, enabled, note FROM game_flags')) flags[r.game] = { enabled: !!r.enabled, note: r.note || '' };
@@ -334,7 +335,7 @@ const player = {
   'GET /me': (b, u) => {
     // Session net counts only game ledger rows since `since` (UTC, SQL format),
     // so deposits and withdrawals never show up as winnings or losses.
-    const gameTypes = `type IN ('stake','casino_stake','dice_stake','league_entry','refund') OR type LIKE '%\\_win' ESCAPE '\\' OR type='league_prize'`;
+    const gameTypes = `type IN ('stake','casino_stake','dice_stake','league_entry','refund') OR type='win' OR type LIKE '%\\_win' ESCAPE '\\' OR type='league_prize'`;
     const since = typeof b.since === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(b.since) ? b.since : null;
     return { id: u.id, name: u.phone, phone: u.phone, avatar: u.avatar || '', tier: u.tier || 1, verified: !!u.verified, balance: balance(u.id),
       sessionNet: since ? get(`SELECT COALESCE(SUM(amount),0) s FROM ledger WHERE user=? AND at>=? AND (${gameTypes})`, u.id, since).s : null,

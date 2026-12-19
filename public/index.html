@@ -490,6 +490,8 @@
           <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-[9px] font-bold text-emerald-300">Bonus usable</span>
         </div>
         <p class="text-[11px] text-emerald-200/70">Get matched with another player automatically. Your 2,000 UGX signup bonus can be staked to play; withdrawals unlock after your first deposit.</p>
+        <div id="qmPaused" hidden class="rounded-xl bg-amber-500/10 border border-amber-400/30 p-3 text-[11px] font-bold text-amber-200">⏸ Staked player matches are paused until the server-side rules engine is live. Practice vs the CPU stays free in the Practice tab.</div>
+        <div id="qmControls" class="space-y-2">
         <div class="grid grid-cols-2 gap-2">
           <select id="qmGame" class="px-3 py-2.5 rounded-xl bg-[#08150d] border border-emerald-900 text-xs font-bold">
             <option value="omweso">Omweso</option>
@@ -506,6 +508,7 @@
           </select>
         </div>
         <button id="qmFindBtn" class="w-full py-3 rounded-xl gr-play text-sm font-black" onclick="quickMatchFind()">Find Opponent</button>
+        </div>
         <div id="qmActive" class="space-y-2 text-xs"></div>
         <div id="qmOpen" class="space-y-1.5 text-xs"></div>
       </div>

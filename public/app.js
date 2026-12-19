@@ -142,6 +142,19 @@ const CATALOG = [
   { id: 'pool', pvp: true, name: '8-Ball Pool', icon: '🎱', cat: 'skill', vs: 'cpu', blurb: '3D cue physics', lobby: true },
 ];
 let GAME_FLAGS = {};
+// Platform charge (%) and live mode come from GET /config so the UI never
+// hard-codes them; defaults only cover the moment before the fetch lands.
+let PLATFORM_CHARGE = 0.10, IS_LIVE = false;
+(async () => {
+  try {
+    const d = await (await fetch('/config')).json();
+    if (d && typeof d.chargePct === 'number') PLATFORM_CHARGE = d.chargePct / 100;
+    IS_LIVE = !!(d && d.live);
+    if (typeof updGsPay === 'function') updGsPay();
+    if (typeof renderTiles === 'function') renderTiles();
+    if (typeof refreshQuickMatch === 'function' && !$('view-leagues')?.hidden) refreshQuickMatch();
+  } catch {}
+})();
 async function loadGameFlags() {
   try {
     const r = await fetch('/games/status');
@@ -164,7 +177,7 @@ const duelCard = g => {
       <div class="text-lg font-black text-white leading-tight">${esc(g.name)}</div>
       <div class="text-xs text-emerald-100/70 leading-snug mt-1">${esc(closed && GAME_FLAGS[g.id].note ? GAME_FLAGS[g.id].note : g.blurb)}</div>
     </div>
-    <button class="w-4/5 py-2.5 rounded-xl ${closed ? 'bg-slate-800 text-slate-400' : 'gr-play'} text-xs font-black" onclick="${g.pvp && !closed ? `openPvp('${g.id}')` : `openGame('${g.id}')`}">${closed ? 'Closed' : g.pvp ? 'Find opponent ▸' : t('play') + ' ▸'}</button>
+    <button class="w-4/5 py-2.5 rounded-xl ${closed || (g.pvp && IS_LIVE) ? 'bg-slate-800 text-slate-400' : 'gr-play'} text-xs font-black" onclick="${g.pvp && !closed ? `openPvp('${g.id}')` : `openGame('${g.id}')`}">${closed ? 'Closed' : g.pvp && IS_LIVE ? 'Paused' : g.pvp ? 'Find opponent ▸' : t('play') + ' ▸'}</button>
   </div>`;
 };
 let shelfList = [], shelfIdx = 0;
@@ -446,6 +459,15 @@ function sheet(kind) {
   if (kind === 'settings') { $('drawer').hidden = false; return; }
   const S = $('sheetBox'), B = $('sheetBody');
   const rows = h => { B.innerHTML = h; S.hidden = false; };
+  if (kind === 'diceinfo') return rows(`
+    <h3 class="text-sm font-black">🎲 Gold Dice — how it works</h3>
+    <p class="text-emerald-200/80">A number from 0 to 99 is drawn with server-side crypto RNG. Roll UNDER your target or OVER it to win.</p>
+    <div class="space-y-1.5">
+      <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-3">Win chance: equal to the target (under) or 99 − target (over).</div>
+      <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-3">Multiplier: 99 ÷ win chance — a 1% house edge. RTP ≈ 99% before the platform charge.</div>
+      <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-3">Max win: ×49.50 gross at target 2 (under) or 98 (over).</div>
+      <div class="rounded-xl bg-[#08150d] border border-emerald-900 p-3">A ${Math.round(PLATFORM_CHARGE * 100)}% platform charge applies to the profit of a winning round — never to the returned stake.</div>
+    </div>`);
   if (kind === 'responsible') return rows(`
     <p class="text-emerald-200/80">GREENROOM supports responsible play. 18+ only.</p>
     <div class="space-y-1.5">
@@ -740,8 +762,8 @@ function updGsPay() { // what a win actually pays: 10% platform charge on the PR
   const st = Math.floor(+$('gStake').value || 0);
   if (!(st >= 1000) || !(gsPayMult > 0)) { el.textContent = ''; return; }
   const gross = Math.floor(st * gsPayMult);
-  const net = gross - Math.floor((gross - st) * 0.1);
-  el.textContent = `${gsPayLabel} → you receive ≈ ${fmt(net)} UGX (a 10% platform charge applies to the profit)`;
+  const net = gross - Math.floor((gross - st) * PLATFORM_CHARGE);
+  el.textContent = `${gsPayLabel} → you receive ≈ ${fmt(net)} UGX (a ${Math.round(PLATFORM_CHARGE * 100)}% platform charge applies to the profit)`;
 }
 const stakeRow = (def = 1000) => {
   let last = 0;
@@ -764,17 +786,29 @@ const gsMsg = (ok, msg) => { const el = $('gsMsg'); el.textContent = msg; el.cla
 const wrap = inner => `<div class="w-full max-w-sm flex flex-col items-center gap-4">${inner}</div>`;
 const GAMES_UI = {
   dice: () => wrap(`
-    <div class="text-6xl" id="dFace">🎲</div>
-    ${stakeRow()}
-    <div class="w-full max-w-xs space-y-2">
-      <div class="flex justify-between text-xs font-bold"><span>Target</span><b id="dTargetV">50</b></div>
-      <input id="dTarget" type="range" min="2" max="98" value="50" class="w-full range-gold">
-      <div class="text-center text-xs font-bold text-emerald-200/70">Pays <b id="dMultU" class="text-grgold tabular-nums">1.98×</b> under · <b id="dMultO" class="text-grgold tabular-nums">2.02×</b> over · RTP ≈ 99%</div>
-      <div class="grid grid-cols-2 gap-2">
-        <button id="dUnder" class="py-3 rounded-xl gr-green-btn text-xs font-black">Roll Under (<b id="dCU">50%</b>)</button>
-        <button id="dOver" class="py-3 rounded-xl gr-play text-xs font-black">Roll Over (<b id="dCO">49%</b>)</button>
-      </div>
+    <div class="w-full max-w-xs flex items-center justify-between">
+      <span class="text-xs font-bold uppercase tracking-widest text-emerald-200/60">Win chance</span>
+      <button type="button" class="px-2.5 py-1.5 rounded-lg bg-[#0a1f14] border border-emerald-800 text-xs font-black text-emerald-100" onclick="sheet('diceinfo')">ⓘ Rules</button>
     </div>
+    <div class="text-7xl font-black gold-text tabular-nums" id="dFace">🎲</div>
+    <div id="dWarn" hidden class="w-full max-w-xs rounded-xl bg-amber-500/10 border border-amber-400/30 px-3 py-2 text-[11px] font-bold text-amber-200 text-center">At this win chance the profit after the ${Math.round(PLATFORM_CHARGE * 100)}% charge is tiny — a win barely pays.</div>
+    <div class="w-full max-w-xs space-y-2">
+      <div class="flex justify-between text-xs font-bold"><span>Target <b id="dTargetV" class="text-grgold">50</b></span><span>Win chance <b id="dCU" class="text-grgold tabular-nums">50%</b></span></div>
+      <div class="relative h-8 flex items-center">
+        <div id="dZone" class="absolute top-1/2 -translate-y-1/2 h-[10px] rounded-full pointer-events-none" style="left:0;width:50%"></div>
+        <input id="dTarget" type="range" min="2" max="98" value="50" aria-label="Dice target" class="w-full range-gold relative z-10 bg-transparent">
+      </div>
+      <div class="flex justify-center gap-1.5">
+        ${[25, 50, 75].map(c => `<button type="button" class="px-3 py-1.5 rounded-lg bg-[#0a1f14] border border-emerald-800 text-xs font-black" onclick="setDiceTarget(${c})">${c}%</button>`).join('')}
+      </div>
+      <div class="text-center text-xs font-bold text-emerald-200/70">Pays <b id="dMultU" class="text-grgold tabular-nums">1.98×</b> under · <b id="dMultO" class="text-grgold tabular-nums">2.02×</b> over · RTP ≈ 99% (details under ⓘ)</div>
+    </div>
+    ${stakeRow()}
+    <div class="grid grid-cols-2 gap-2 w-full max-w-xs">
+      <button id="dUnder" class="py-4 rounded-xl gr-green-btn text-sm font-black">Roll Under</button>
+      <button id="dOver" class="py-4 rounded-xl gr-play text-sm font-black">Roll Over</button>
+    </div>
+    <div id="dHist" class="flex flex-wrap justify-center gap-1 max-w-xs"></div>
     <div id="gsMsg" class="text-sm font-black h-5" role="status" aria-live="polite"></div>`),
   slots: () => wrap(`
     <div class="flex gap-2.5">${[0, 1, 2].map(i => `<div class="reel-window w-20 h-24 sm:w-24 sm:h-28 rounded-2xl flex items-center justify-center overflow-hidden"><div id="reel${i}" class="text-4xl sm:text-5xl select-none">🍒</div></div>`).join('')}</div>
@@ -895,6 +929,7 @@ function openGame(id) {
 function openPvp(id) {
   const g = CATALOG.find(x => x.id === id);
   if (!g) return;
+  if (IS_LIVE) { showToast('Staked player matches are paused until the server-side rules engine is live'); return; }
   if (isGameClosed(id)) { showToast(GAME_FLAGS[id].note ? `${g.name} closed: ${GAME_FLAGS[id].note}` : `${g.name} is temporarily closed`); return; }
   buzz(14); sfx.tap();
   go('leagues');
@@ -1086,6 +1121,12 @@ if (document.readyState !== 'loading') initDeck();
 let _qmBusy = false;
 async function refreshQuickMatch() {
   try {
+    // Staked PvP is paused in live mode until the server-side rules engine
+    // ships — hide the staking controls instead of letting players hit the 503.
+    const paused = typeof IS_LIVE !== 'undefined' && IS_LIVE;
+    if ($('qmControls')) $('qmControls').hidden = paused;
+    if ($('qmPaused')) $('qmPaused').hidden = !paused;
+    if (paused) { $('qmActive').innerHTML = ''; $('qmOpen').innerHTML = ''; return; }
     const d = await api('/match/mine');
     const act = $('qmActive'), opn = $('qmOpen'), btn = $('qmFindBtn');
     if (d.active) {

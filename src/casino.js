@@ -3,12 +3,14 @@
 // NOTE for the operator: crypto.randomInt is cryptographically secure; regulator
 // certification of the RNG is still a deployment requirement for real money.
 const crypto = require('node:crypto');
+const payoutMath = require('./payout');
 
 const CAP = 50_000_000; // maximum single payout in UGX
 // Platform charge on every wagered game's winnings (free practice games never
-// reach win()). Solo rounds, matches and leagues apply the same 10% in their
-// own settlement paths. Set PLATFORM_RAKE_PCT=0 to disable.
-const RAKE = Math.min(50, Math.max(0, Number(process.env.PLATFORM_RAKE_PCT ?? 10))) / 100;
+// reach win()). Solo rounds, matches and leagues apply the same rake in their
+// own settlement paths. Set PLATFORM_RAKE_PCT=0 to disable. One definition
+// lives in src/payout.js — the client is told the percentage via GET /config.
+const RAKE = payoutMath.RAKE;
 const ri = n => crypto.randomInt(n);
 const pick = (weights, keys) => { // one weighted key
   let t = weights.reduce((a, b) => a + b, 0), r = crypto.randomInt(t);
@@ -80,8 +82,9 @@ module.exports = ({ db, post, need, money, balance, canPlay }) => {
       need(['over', 'under'].includes(b.dir), 'Pick over or under');
       const stake = bet(u, b.stake);
       const roll = ri(100), won = b.dir === 'over' ? roll > b.target : roll < b.target;
-      const payout = won ? Math.floor(stake * 99 / chance) : 0;
-      return { roll, won, payout, ...win(u, 'dice', payout, stake) };
+      // Gross via the shared math module; win() applies the platform charge.
+      const payout = won ? payoutMath.gross(stake, 99 / chance) : 0;
+      return { roll, won, payout, winChance: chance, grossMult: 99 / chance, ...win(u, 'dice', payout, stake) };
     },
 
     'POST /play/slots': (b, u) => { // 3 weighted reels, ~92% RTP
