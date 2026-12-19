@@ -773,6 +773,7 @@ function paintRewardsAndVip() {
 
 /* ============================ FULL-SCREEN GAMES ============================ */
 let gsStop = null;
+let gsPayFn = null; // optional exact gross-payout function (stake) => UGX; wins over gsPayMult when set
 let gsPayMult = 0, gsPayLabel = 'Win'; // set per game by bindGame; 0 hides the preview
 function setStake(v) { const el = $('gStake'); if (!el) return; el.value = v; updGsPay(); buzz(); }
 function adjStake(f) { const el = $('gStake'); if (!el) return; el.value = Math.max(1000, Math.min(5000000, Math.floor((+el.value || 0) * f))); updGsPay(); buzz(); }
@@ -780,8 +781,8 @@ function updGsPay() { // what a win actually pays: 10% platform charge on the PR
   const el = $('gsPay'); if (!el) return;
   const st = Math.floor(+$('gStake').value || 0);
   const prof = $('dStProfit');
-  if (!(st >= 1000) || !(gsPayMult > 0)) { el.textContent = ''; if (prof) prof.textContent = '—'; return; }
-  const gross = Math.floor(st * gsPayMult);
+  if (!(st >= 1000) || !(gsPayFn || gsPayMult > 0)) { el.textContent = ''; if (prof) prof.textContent = '—'; return; }
+  const gross = gsPayFn ? gsPayFn(st) : Math.floor(st * gsPayMult);
   const net = gross - Math.floor(Math.max(0, gross - st) * PLATFORM_CHARGE);
   const profit = Math.max(0, net - st);
   el.textContent = `${gsPayLabel} → you receive ≈ ${fmt(net)} UGX (a ${Math.round(PLATFORM_CHARGE * 100)}% platform charge applies to the profit)`;
@@ -827,7 +828,7 @@ const GAMES_UI = {
     </div>
     <div id="dWarn" hidden class="w-full max-w-xs rounded-xl bg-amber-500/10 border border-amber-400/30 px-3 py-2 text-[11px] font-bold text-amber-200 text-center">At this win chance the profit after the ${Math.round(PLATFORM_CHARGE * 100)}% charge is tiny — a win barely pays.</div>
     <div class="w-full max-w-xs rounded-2xl bg-[#08150d] border border-emerald-900 p-3.5">
-      <div class="flex justify-between items-center text-xs font-bold mb-4">
+      <div class="flex justify-between items-center text-xs font-bold mb-8">
         <span>Target <b id="dTargetV" class="text-grgold tabular-nums">50</b></span>
         <span class="text-[11px] font-semibold text-emerald-200/55">Exact target loses</span>
       </div>
@@ -839,7 +840,7 @@ const GAMES_UI = {
         <div class="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-3 rounded-full bg-[#3f1717] border border-red-400/25 overflow-hidden">
           <div id="dZone" class="absolute top-0 bottom-0" style="left:0;width:50%"></div>
         </div>
-        <input id="dTarget" type="range" min="2" max="98" value="50" aria-label="Dice target" class="w-full range-gold relative z-10 bg-transparent">
+        <input id="dTarget" type="range" min="2" max="98" value="50" aria-label="Dice target" class="w-full range-gold relative z-10 bg-transparent" style="height:36px">
       </div>
       <div class="flex justify-between text-[10px] font-bold text-emerald-200/50 tabular-nums mt-1"><span>0</span><span>25</span><span>50</span><span>75</span><span>99</span></div>
     </div>
@@ -853,10 +854,10 @@ const GAMES_UI = {
         <button type="button" id="dSegUnder" class="py-2 rounded-lg text-xs font-black">Roll Under</button>
         <button type="button" id="dSegOver" class="py-2 rounded-lg text-xs font-black">Roll Over</button>
       </div>
-      <div class="flex gap-1">${[25, 50, 75].map(c => `<button type="button" class="px-2.5 py-2 rounded-lg bg-[#0a1f14] border border-emerald-800 text-[11px] font-black" onclick="setDiceChance(${c})">${c}%</button>`).join('')}</div>
+      <div class="flex gap-1">${[25, 50, 75].map(c => `<button type="button" class="px-2.5 py-3 rounded-lg bg-[#0a1f14] border border-emerald-800 text-xs font-black" onclick="setDiceChance(${c})">${c}%</button>`).join('')}</div>
     </div>
     ${stakeRow()}
-    <button id="rollBtn" class="w-full max-w-xs py-4 rounded-2xl text-base font-black tracking-wide text-[#1c1002]" style="background:linear-gradient(135deg,#ffe08a,#f5b727 55%,#d97706);box-shadow:0 10px 24px rgba(245,183,39,.32),inset 0 1px 0 rgba(255,255,255,.5)">ROLL UNDER 50</button>
+    <div class="sticky bottom-0 z-20 w-full flex justify-center pt-3 pb-2 -mb-2" style="background:linear-gradient(to top,#05130c 72%,rgba(5,19,12,0))"><button id="rollBtn" class="w-full max-w-xs py-4 rounded-2xl text-base font-black tracking-wide text-[#1c1002]" style="background:linear-gradient(135deg,#ffe08a,#f5b727 55%,#d97706);box-shadow:0 10px 24px rgba(245,183,39,.32),inset 0 1px 0 rgba(255,255,255,.5)">ROLL UNDER 50</button></div>
     <div class="w-full max-w-xs">
       <div class="text-[10px] font-bold uppercase tracking-widest text-emerald-200/50">Recent rolls</div>
       <div id="dHist" class="flex flex-wrap gap-1 mt-1 min-h-6"></div>
@@ -1129,7 +1130,7 @@ function showGame(id) {
   if (vsEl) {
     vsEl.outerHTML = VS_PILL(g).replace('<span ', '<span id="gsVs" ');
   }
-  gsPayMult = 0; gsPayLabel = 'Win'; // each bindGame sets its own
+  gsPayMult = 0; gsPayLabel = 'Win'; gsPayFn = null; // each bindGame sets its own
   $('gsBody').innerHTML = GAMES_UI[id]();
   $('gameScreen').hidden = false;
   paintBalances();
