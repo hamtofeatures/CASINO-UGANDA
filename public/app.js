@@ -916,16 +916,23 @@ const GAMES_UI = {
   omweso: () => wrap(`
     <div id="owLobby" class="w-full max-w-xs flex flex-col items-center gap-4">
       <div class="text-xs text-emerald-200/70 text-center">Staked 1 vs 1 Omweso — Uganda's royal mancala. The server owns the board and every seed.</div>
+      <div class="w-full max-w-xs">
+        <div class="text-[10px] font-bold uppercase tracking-widest text-emerald-200/50 mb-1.5">Opening</div>
+        <div id="owSetup" class="grid grid-cols-2 gap-2">
+          <button type="button" data-setup="classic" class="ow-setup py-2 px-1 rounded-xl border text-[11px] font-black leading-tight">Classic<span class="block text-[9px] font-bold opacity-70">4 per back-row pit</span></button>
+          <button type="button" data-setup="balanced" class="ow-setup py-2 px-1 rounded-xl border text-[11px] font-black leading-tight">Balanced<span class="block text-[9px] font-bold opacity-70">2 seeds in every pit</span></button>
+        </div>
+      </div>
       <div class="w-full max-w-xs rounded-2xl bg-[#08150d] border border-emerald-900 p-3.5 text-xs text-emerald-200/80">
         <div class="font-black text-emerald-300 mb-1">Rules in ten seconds</div>
         <ul class="list-disc pl-4 space-y-0.5">
           <li>Sow from any of your pits holding 2+ seeds, counter-clockwise around your two rows.</li>
           <li>Land your last seed in an occupied pit and that pit sows too — keep going until it lands empty.</li>
-          <li>End on an occupied inner pit while both enemy pits in the column hold seeds: you capture them all and sow on.</li>
+          <li>End on an occupied inner pit while both enemy pits in the column hold seeds: you capture them all and re-sow them from where that lap began.</li>
           <li>Reverse-sow clockwise — but only from your four leftmost inner pits, and only to capture.</li>
-          <li>Leave your opponent with no pit of 2+ seeds and you win.</li>
+          <li>Win by leaving your opponent with no pit of 2+ seeds, or capture both end columns in one move (Emitwe-ebiri).</li>
         </ul>
-        <div class="mt-1.5 text-[11px] text-amber-300">Server turn clock: 2 minutes per move. Idle players lose by timeout.</div>
+        <div class="mt-1.5 text-[11px] text-amber-300">Server turn clock: 30 seconds per move. Idle players lose by timeout. A never-ending relay annuls the match and refunds both stakes.</div>
       </div>
       ${stakeRow()}
       <button id="owFind" class="w-full max-w-xs py-4 rounded-2xl text-base font-black tracking-wide text-[#1c1002]" style="background:linear-gradient(135deg,#ffe08a,#f5b727 55%,#d97706);box-shadow:0 10px 24px rgba(245,183,39,.32),inset 0 1px 0 rgba(255,255,255,.5)">FIND OPPONENT</button>
@@ -1356,6 +1363,12 @@ async function quickMatchCancel(id) {
 /* ============================ ANIMATED PROMO BANNER ============================ */
 let promoIdx = 0, promoTimer = null;
 function initPromo() {
+  // Live daily-jackpot figures on the jackpot promo slide.
+  api('/jackpot').then(j => {
+    if (!j || j.error) return;
+    if ($('jpPot')) $('jpPot').textContent = `${fmt(j.pot)} UGX`;
+    if ($('jpPrize')) $('jpPrize').textContent = `${fmt(j.prize)} UGX`;
+  }).catch(() => {});
   const wrap = $('promoBanner'), track = $('promoTrack'), dots = $('promoDots'), bar = $('promoBar');
   if (!wrap || !track || wrap.dataset.ready) return;
   wrap.dataset.ready = '1';

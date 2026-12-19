@@ -2,13 +2,13 @@
 // Reference: en.wikipedia.org/wiki/Omweso. Deterministic, zero RNG, no hidden
 // information: the full board is public, so view() returns it as-is.
 //
-// Rules implemented here (classic core):
+// Rules implemented here (the locked PvP spec):
 //   - Each player owns 16 pits: P1 pits 0-15, P2 pits 16-31. Rows 0-7/16-23 are
 //     the inner (centre-facing) rows; 8-15/24-31 the outer rows. Column c pairs
 //     inner pits c (P1) and 23-c (P2) plus outer pits 15-c and 31-c... the outer
 //     pair is not used for captures; captures use the inner column only.
-//   - Setup: 4 seeds in each of the eight OUTER pits per player (the classic
-//     fixed start; traditional free arrangement can be added later).
+//   - Openings: 'classic' (the iconic Ugandan start — 4 seeds in each of the
+//     eight back-row pits, 32 per player) or 'balanced' (2 seeds in every pit).
 //   - A move sows every seed of a pit holding >= 2, counter-clockwise around
 //     the mover's own 16 pits. If the last seed lands in an occupied pit, the
 //     whole pit is relay-sown; the turn continues until it lands in an empty
@@ -16,18 +16,23 @@
 //   - Capture: the last seed of a lap lands in the mover's INNER row, that pit
 //     is occupied, and BOTH opponent pits in the same column are occupied —
 //     all seeds of the two opponent pits are captured and immediately re-sown
-//     starting from the capture pit (the seeds already there stay).
+//     from the pit where the capturing lap began.
 //   - Reverse capture: the mover may sow CLOCKWISE, but only from their four
-//     leftmost INNER pits, and only when the move produces a capture.
+//     leftmost inner pits, and only when the move produces a capture.
 //   - Win: the opponent is left with no pit holding 2 or more seeds (they
-//     cannot move). Draw Impossible by rule; a stalled match is the server's
-//     turn-clock problem, not the engine's.
-// Anti-loop guard: a turn relays at most MAX_LAPS laps, then ends in place —
-// Omweso is famous for "never-ending moves" and tournaments annul them; a
-// money server must simply terminate deterministically instead.
+//     cannot move), or EMITWE-EBIRI — both end columns (inner pits of column
+//     0 and column 7) captured in a single move wins on the spot.
+//   - A relay that would never end is capped at MAX_LAPS laps and the match is
+//     annulled as a draw: result { winner: 0 } settles through the server's
+//     draw path, which refunds both stakes.
+//
+// Omweso is famous for "never-ending moves"; tournaments annul them, and so
+// does this engine instead of hanging a money match.
 
 const PITS = 32;
-const MAX_LAPS = 400;
+const MAX_LAPS = 180;
+// Omweso moves can be long; a 30-second server clock keeps matches brisk.
+const TURN_MS = 30e3;
 
 // Pit order per player, counter-clockwise. P1: inner row left→right, then the
 // outer row right→left. P2 mirrors it on pits 16-31.
@@ -61,11 +66,15 @@ const seeds = (b, player) => {
   return n;
 };
 
-function create() {
+function create(setup) {
   const b = Array(PITS).fill(0);
-  for (let i = 8; i < 16; i++) b[i] = 4;
-  for (let i = 24; i < 32; i++) b[i] = 4;
-  return { engine: 'omweso', b, t: 1, moves: [] };
+  if (setup === 'balanced') {
+    for (let i = 0; i < PITS; i++) b[i] = 2;
+  } else {
+    for (let i = 8; i < 16; i++) b[i] = 4;
+    for (let i = 24; i < 32; i++) b[i] = 4;
+  }
+  return { engine: 'omweso', setup: setup === 'balanced' ? 'balanced' : 'classic', b, t: 1, moves: [] };
 }
 
 // The heart of the move: sow from `pit` in `dir` on a scratch board, following
@@ -76,9 +85,12 @@ function simulate(b0, player, pit, dir) {
   if (hand < 2) return null;
   b[pit] = 0;
   let at = pit;
+  let origin = pit; // where the current lap began: the re-sow point after a capture
   let captured = 0;
+  const cols = new Set();
   let laps = 0;
-  while (laps++ < MAX_LAPS) {
+  while (true) {
+    if (laps++ >= MAX_LAPS) return { b, at, captured, cols: [...cols], infinite: true };
     for (let s = 0; s < hand; s++) { at = next(player, at, dir); b[at] += 1; }
     hand = 0;
     // The turn only continues when the last seed landed in an OCCUPIED pit:
@@ -90,15 +102,21 @@ function simulate(b0, player, pit, dir) {
         const take = b[of] + b[ob];
         b[of] = 0; b[ob] = 0;
         captured += take;
-        hand = take; // re-sown as a fresh lap whose origin is the capture pit
+        cols.add(at % 8);
+        if (cols.has(0) && cols.has(7)) {
+          b[at] += take; // the game ends on the spot; the captured seeds rest in the capture pit
+          return { b, at, captured, cols: [...cols], emitwe: true };
+        }
+        hand = take;   // re-sown as a fresh lap…
+        at = origin;   // …from the pit where the capturing lap began
         continue;
       }
     }
     hand = b[at]; // relay: scoop the whole pit and keep going
     b[at] = 0;
+    origin = at;  // the scooped pit is where the next lap begins
   }
-  if (hand) b[at] += hand; // anti-loop cap: never destroy seeds, just stop
-  return { b, at, captured };
+  return { b, at, captured, cols: [...cols] };
 }
 
 const legalMoves = state => {
@@ -109,7 +127,7 @@ const legalMoves = state => {
     out.push({ pit, dir: 'ccw' });
     if (REVERSE[player - 1].includes(pit)) {
       const sim = simulate(b, player, pit, 'cw');
-      if (sim && sim.captured > 0) out.push({ pit, dir: 'cw' });
+      if (sim && !sim.infinite && sim.captured > 0) out.push({ pit, dir: 'cw' });
     }
   }
   return out;
@@ -125,16 +143,29 @@ const applyMove = (state, move, player) => {
   if (dir === 'cw' && !REVERSE[player - 1].includes(pit)) return { error: 'Reverse sowing is only allowed from the four leftmost inner pits' };
   const sim = simulate(state.b, player, pit, dir);
   if (!sim) return { error: 'Illegal move' };
-  if (dir === 'cw' && sim.captured === 0) return { error: 'Reverse sowing must capture' };
+  if (dir === 'cw' && !sim.infinite && sim.captured === 0) return { error: 'Reverse sowing must capture' };
+  if (sim.infinite) {
+    // Never-ending relay: annul the match — the server's draw path refunds
+    // both stakes. The board is left exactly as it was before the move.
+    state.end = 'loop';
+    return { state, result: { winner: 0, reason: 'loop' } };
+  }
 
   state.b = sim.b;
   state.t = player === 1 ? 2 : 1;
+  if (sim.emitwe) {
+    state.end = 'emitwe-ebiri';
+    return { state, result: { winner: player, reason: 'emitwe-ebiri', captured: sim.captured } };
+  }
   // The opponent loses when no pit of theirs holds 2+ seeds: they cannot move.
   const opp = state.t;
   const [lo, hi] = own(opp);
   let canMove = false;
   for (let i = lo; i <= hi; i++) if (state.b[i] >= 2) { canMove = true; break; }
-  if (!canMove) return { state, result: { winner: player, reason: 'stuck', captured: sim.captured } };
+  if (!canMove) {
+    state.end = 'stuck';
+    return { state, result: { winner: player, reason: 'stuck', captured: sim.captured } };
+  }
   return { state };
 };
 
@@ -143,9 +174,11 @@ const view = (state, player) => ({
   b: state.b,
   t: state.t,
   youAre: player,
+  setup: state.setup || 'classic',
+  end: state.end || null,
   mySeeds: seeds(state.b, player),
   oppSeeds: seeds(state.b, player === 1 ? 2 : 1),
   moves: (state.moves || []).slice(-10),
 });
 
-module.exports = { create, legalMoves, applyMove, view, PITS, MAX_LAPS, CCW };
+module.exports = { create, legalMoves, applyMove, view, PITS, MAX_LAPS, TURN_MS, CCW };

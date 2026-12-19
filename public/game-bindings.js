@@ -318,6 +318,23 @@ function bindGame(id) {
   }
   if (id === 'omweso') {
     let mid = null, dstate = null, poll = null, busy = false, resetView = false, pendingPit = null;
+    let owSetup = 'classic';
+    try { owSetup = localStorage.getItem('gr_ow_setup') || 'classic'; } catch {}
+    if (owSetup !== 'balanced') owSetup = 'classic';
+    const paintSetup = () => {
+      const box = $('owSetup');
+      if (box) box.querySelectorAll('[data-setup]').forEach(b => {
+        const on = b.dataset.setup === owSetup;
+        b.className = `ow-setup py-2 px-1 rounded-xl border text-[11px] font-black leading-tight ${on ? 'border-grgold bg-grgold/15 text-grgold' : 'border-emerald-800 bg-[#08150d] text-emerald-200/70'}`;
+      });
+    };
+    paintSetup();
+    if ($('owSetup')) $('owSetup').querySelectorAll('[data-setup]').forEach(b => b.onclick = () => {
+      owSetup = b.dataset.setup;
+      try { localStorage.setItem('gr_ow_setup', owSetup); } catch {}
+      buzz(6); sfx.tap();
+      paintSetup();
+    });
     const status = (t, cls = 'text-emerald-200') => { const el = $('owStatus'); if (el) { el.textContent = t; el.className = 'w-full text-center text-sm font-black min-h-5 ' + cls; } };
     const show = lobby => { if ($('owLobby')) $('owLobby').hidden = !lobby; if ($('owPlay')) $('owPlay').hidden = lobby; };
     // Display rows top→bottom: opponent's back, opponent's front, your front, your back.
@@ -354,9 +371,10 @@ function bindGame(id) {
         status(myTurn ? 'Your turn — sow from a pit with 2+ seeds' : 'Opponent thinking…', myTurn ? 'text-grgold' : 'text-emerald-200/70');
         if (ff) ff.hidden = false; if (again) again.hidden = true;
       } else if (dstate.status === 'settled') {
-        if (dstate.winner == null) status('Draw — both stakes refunded', 'text-emerald-300');
-        else if (dstate.winner === dstate.youAre) status('You win — your opponent cannot move 🎉', 'text-emerald-300');
-        else status('You cannot move — opponent wins', 'text-red-300');
+        const end = dstate.state && dstate.state.end;
+        if (dstate.winner == null) status(end === 'loop' ? 'Never-ending relay — match annulled, both stakes refunded' : 'Draw — both stakes refunded', 'text-emerald-300');
+        else if (dstate.winner === dstate.youAre) status(end === 'emitwe-ebiri' ? 'Emitwe-ebiri! Both end columns captured — you win 🎉' : 'You win — your opponent cannot move 🎉', 'text-emerald-300');
+        else status(end === 'emitwe-ebiri' ? 'Opponent scored Emitwe-ebiri — both end columns captured' : 'You cannot move — opponent wins', 'text-red-300');
         if (ff) ff.hidden = true; if (again) again.hidden = false;
       } else if (dstate.status === 'cancelled') { status('Match cancelled — stake refunded', 'text-emerald-200/70'); if (ff) ff.hidden = true; if (again) again.hidden = false; }
       else status('Waiting for an opponent…', 'text-emerald-200/70');
@@ -407,7 +425,7 @@ function bindGame(id) {
     });
     $('owFind').onclick = async () => {
       const s = stakeVal(); if (!s) return;
-      const d = await gsPlay('/match/find', { game: 'omweso', stake: s });
+      const d = await gsPlay('/match/find', { game: 'omweso', stake: s, setup: owSetup });
       if (d && d.id) { mid = d.id; showToast(d.status === 'playing' ? `Matched vs ${d.opponent}!` : 'Waiting for an opponent…'); load(); }
     };
     $('owForfeit').onclick = async () => { if (mid) { await gsPlay('/match/forfeit', { id: mid }); load(); } };
