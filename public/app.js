@@ -135,7 +135,7 @@ const CATALOG = [
   { id: 'poker', name: 'Poker', icon: '🃏', cat: 'casino', vs: 'house', blurb: 'Jacks or Better draw' },
   { id: 'crash', name: 'Crash', icon: '🚀', cat: 'casino', vs: 'house', blurb: 'Cash out before the bust' },
   { id: 'dice', name: 'Dice', icon: '🎲', cat: 'casino', vs: 'house', blurb: 'Set your own odds' },
-  { id: 'matatu', pvp: true, name: 'Matatu', icon: '🂱', cat: 'skill', vs: 'cpu', blurb: '3D cards · vs CPU or players', lobby: true },
+  { id: 'matatu', pvp: true, name: 'Matatu', icon: '🂱', cat: 'skill', vs: 'player', blurb: 'Staked 1v1 · server referee' },
   { id: 'drafts', pvp: true, name: 'Drafts', icon: '👑', cat: 'skill', vs: 'player', blurb: 'Staked 1v1 · server referee' },
   { id: 'chess', pvp: true, name: 'Mini Chess', icon: '♟️', cat: 'skill', vs: 'cpu', blurb: '5×5 legal chess', lobby: true },
   { id: 'ludo', pvp: true, name: 'Quick Ludo', icon: '🎯', cat: 'skill', vs: 'cpu', blurb: '3D die race', lobby: true },
@@ -144,7 +144,7 @@ const CATALOG = [
 let GAME_FLAGS = {};
 // Games with a live server-side rules engine: open for staked play even in
 // real-money mode (mirrors ENGINES in src/server.js).
-const PVP_OPEN = ['drafts'];
+const PVP_OPEN = ['drafts', 'matatu'];
 // Platform charge (%) and live mode come from GET /config so the UI never
 // hard-codes them; defaults only cover the moment before the fetch lands.
 let PLATFORM_CHARGE = 0.10, IS_LIVE = false;
@@ -858,6 +858,50 @@ const GAMES_UI = {
       <div id="dHist" class="flex flex-wrap gap-1 mt-1 min-h-6"></div>
     </div>
     <div id="gsMsg" class="text-sm font-black h-5" role="status" aria-live="polite"></div>`),
+  matatu: () => wrap(`
+    <div id="mtLobby" class="w-full max-w-xs flex flex-col items-center gap-4">
+      <div class="text-xs text-emerald-200/70 text-center">Staked 1 vs 1 Matatu. The server holds both hands — nobody can see your cards.</div>
+      <div class="w-full max-w-xs rounded-2xl bg-[#08150d] border border-emerald-900 p-3.5 text-xs text-emerald-200/80">
+        <div class="font-black text-emerald-300 mb-1">Rules in ten seconds</div>
+        <ul class="list-disc pl-4 space-y-0.5">
+          <li>Match the top card's suit or rank — or play an Ace and name the suit.</li>
+          <li>2 / 3 stack penalties: play one to pass them on, or draw them all.</li>
+          <li>7 is a bonus — play again. Empty your hand to shout MATATU! and win.</li>
+        </ul>
+        <div class="mt-1.5 text-[11px] text-amber-300">Server turn clock: 2 minutes per move. Idle players lose by timeout.</div>
+      </div>
+      ${stakeRow()}
+      <button id="mtFind" class="w-full max-w-xs py-4 rounded-2xl text-base font-black tracking-wide text-[#1c1002]" style="background:linear-gradient(135deg,#ffe08a,#f5b727 55%,#d97706);box-shadow:0 10px 24px rgba(245,183,39,.32),inset 0 1px 0 rgba(255,255,255,.5)">FIND OPPONENT</button>
+      <a href="/practice.html?game=matatu" class="text-xs font-bold text-emerald-300 underline">or practice free vs CPU</a>
+      <div id="gsMsg" class="text-sm font-black h-5" role="status" aria-live="polite"></div>
+    </div>
+    <div id="mtPlay" hidden class="w-full max-w-xs flex flex-col items-center gap-3">
+      <div id="mtStatus" class="w-full text-center text-sm font-black text-emerald-200 min-h-5" role="status" aria-live="polite"></div>
+      <div class="w-full max-w-xs rounded-2xl border-2 border-grgold/35 p-3.5" style="background:radial-gradient(ellipse at 50% 35%, #0f4028, #04170d 85%)">
+        <div class="flex justify-between text-[10px] font-bold text-emerald-200/70">
+          <span id="mtOpp">Opponent · — cards</span>
+          <span id="mtDeck" class="tabular-nums">Deck —</span>
+        </div>
+        <div class="flex items-center justify-center gap-5 my-3">
+          <button id="mtDraw" class="w-16 h-24 rounded-xl text-center font-black flex flex-col items-center justify-center gap-1 border-2 border-grgold" style="background:linear-gradient(145deg,#0f5f42,#041e14);color:#fff3c4"><span id="mtDrawIco" class="text-xl">＋</span><span id="mtDrawLbl" class="text-[9px] uppercase tracking-wide">Draw</span></button>
+          <div id="mtTop" class="w-[72px] h-[104px] rounded-xl border-2 border-grgold flex flex-col justify-between p-1.5 font-black" style="background:linear-gradient(165deg,#fff,#e8edf2);color:#0f172a"></div>
+        </div>
+        <div class="flex justify-center gap-2">
+          <div id="mtSuit" class="px-3 py-1 rounded-full text-[11px] font-black text-grgold bg-[#041009] border border-grgold/45">— Active suit</div>
+          <div id="mtPen" hidden class="px-3 py-1 rounded-full text-[11px] font-black text-red-200 bg-red-900/50 border border-red-500/50">Penalty +0</div>
+        </div>
+      </div>
+      <div id="mtSuitPick" hidden class="w-full max-w-xs rounded-xl bg-[#041009] border border-grgold/40 p-2.5">
+        <div class="text-[10px] font-black uppercase tracking-wide text-grgold text-center mb-1.5">Ace — name the suit</div>
+        <div class="grid grid-cols-4 gap-2">${[['♠','#0f172a'],['♥','#dc2626'],['♦','#dc2626'],['♣','#0f172a']].map(([s, c]) => `<button type="button" data-suit="${s}" class="py-3 rounded-lg bg-white text-2xl font-black" style="color:${c}">${s}</button>`).join('')}</div>
+      </div>
+      <div id="mtHand" class="flex justify-center flex-wrap gap-1.5 w-full max-w-xs min-h-[96px]"></div>
+      <div class="flex gap-2 w-full max-w-xs">
+        <button id="mtForfeit" class="flex-1 py-2.5 rounded-xl bg-red-900/40 border border-red-700/50 text-xs font-black text-red-200">Resign</button>
+        <button id="mtAgain" hidden class="flex-1 py-2.5 rounded-xl gr-play text-xs font-black">New match</button>
+        <button id="mtRefresh" class="flex-1 py-2.5 rounded-xl bg-[#0a1f14] border border-emerald-800 text-xs font-black text-emerald-100">Refresh</button>
+      </div>
+    </div>`),
   drafts: () => wrap(`
     <div id="drLobby" class="w-full max-w-xs flex flex-col items-center gap-4">
       <div class="text-xs text-emerald-200/70 text-center">Staked 1 vs 1 drafts. The server owns the board, validates every move and pays the winner.</div>

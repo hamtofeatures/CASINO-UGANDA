@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Uganda Arena — 3D Casino Games Lobby</title>
+  <title>GREENROOM — Free 3D Practice Games</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -15,7 +15,7 @@
         extend: {
           fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
           colors: {
-            obsidian: '#07090d',
+            obsidian: '#041009',
             felt: '#063d2c',
             gold: '#f5b727',
             emeraldHud: '#10b981'
@@ -26,9 +26,9 @@
   </script>
   <style>
     :root {
-      --bg: #07090d;
-      --surface: #10141c;
-      --surface-2: #161c26;
+      --bg: #041009;
+      --surface: #08150d;
+      --surface-2: #0a1f14;
       --line: rgba(148, 163, 184, 0.14);
       --gold: #fbbf24;
       --gold-deep: #d97706;
@@ -78,7 +78,7 @@
       position: relative;
       background:
         radial-gradient(circle at 50% 42%, rgba(16, 185, 129, 0.18), rgba(7, 9, 13, 0.92) 72%),
-        linear-gradient(180deg, #0d131c 0%, #090c12 100%);
+        linear-gradient(180deg, #07271a 0%, #030d07 100%);
       border: 1px solid rgba(251, 191, 36, 0.22);
       box-shadow: 0 28px 64px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
     }
@@ -320,6 +320,43 @@
     .df-3 { transform: rotateX(90deg) translateZ(34px); }
     .df-4 { transform: rotateX(-90deg) translateZ(34px); }
 
+    /* Mockup wood & gold rail + felt stage */
+    .table-rail {
+      background: linear-gradient(155deg, #7c441c, #2f1607 75%);
+      border: 2.5px solid rgba(245, 183, 39, 0.62);
+      box-shadow:
+        0 26px 40px rgba(0, 0, 0, 0.72),
+        inset 0 2px 3px rgba(255, 241, 184, 0.22),
+        inset 0 -8px 16px rgba(0, 0, 0, 0.65);
+    }
+    .table-felt {
+      background:
+        radial-gradient(ellipse at 50% 38%, rgba(52, 211, 153, 0.14), transparent 58%),
+        radial-gradient(circle at 50% 42%, #12623c, #0a3c24 62%, #04190f 100%);
+      border: 2px solid rgba(245, 183, 39, 0.35);
+      box-shadow: inset 0 12px 30px rgba(0, 0, 0, 0.55), inset 0 -10px 24px rgba(0, 0, 0, 0.45);
+      position: relative;
+    }
+    .table-felt::before {
+      content: "";
+      position: absolute;
+      inset: 12px;
+      border: 1px dashed rgba(245, 183, 39, 0.16);
+      border-radius: 14px;
+      pointer-events: none;
+    }
+
+    /* Mockup status-strip pill */
+    .status-strip {
+      color: #fff3c4;
+      background: rgba(4, 16, 9, 0.85);
+      border: 1px solid rgba(245, 183, 39, 0.3);
+      backdrop-filter: blur(6px);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .status-strip.status-win { color: #d1fae5; border-color: rgba(52, 211, 153, 0.65); background: rgba(5, 150, 105, 0.3); }
+    .status-strip.status-lose { color: #fee2e2; border-color: rgba(248, 113, 113, 0.6); background: rgba(185, 28, 28, 0.28); }
+
     .token-3d {
       width: 14px; height: 14px;
       border-radius: 9999px;
@@ -334,13 +371,13 @@
 
   <!-- Toast -->
   <div id="toast" role="status" aria-live="polite"
-    class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-[60] max-w-[90vw] px-4 py-2 rounded-full bg-[#121720] border border-amber-400/55 text-xs font-bold text-amber-200 shadow-2xl whitespace-nowrap"></div>
+    class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-[60] max-w-[90vw] px-4 py-2 rounded-full bg-[#0a1f14] border border-amber-400/55 text-xs font-bold text-amber-200 shadow-2xl whitespace-nowrap"></div>
 
   <!-- Minimal Casino Header -->
-  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-[#07090d]/92">
+  <header class="sticky top-0 z-30 border-b border-emerald-900/60 bg-[#041009]/92">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
       <button type="button" id="btn-logo" class="flex items-center gap-3 text-left shrink-0 cursor-pointer">
-        <span class="gold-crest w-9 h-9 rounded-xl flex items-center justify-center font-black text-sm tracking-tight">UA</span>
+        <span class="gold-crest w-9 h-9 rounded-xl flex items-center justify-center font-black text-sm tracking-tight">GR</span>
         <span class="leading-tight">
           <span class="block text-sm sm:text-base font-black tracking-wide text-white">GREENROOM</span>
           <span class="block text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-400">3D Skill Games Lobby</span>
@@ -348,15 +385,15 @@
       </button>
 
       <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
-        <div class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-[#11161f] border border-slate-700/80">
+        <div class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-[#08150d] border border-emerald-800/60">
           <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
           <span id="header-credits" class="text-xs sm:text-sm font-extrabold text-white tabular-nums">— UGX</span>
         </div>
-        <a href="/" class="px-2.5 py-1.5 rounded-full bg-[#11161f] hover:bg-slate-800 border border-slate-700/80 text-xs font-bold text-amber-300 cursor-pointer transition">
+        <a href="/" class="px-2.5 py-1.5 rounded-full bg-[#08150d] hover:bg-emerald-900/50 border border-emerald-800/60 text-xs font-bold text-amber-300 cursor-pointer transition">
           Wallet &amp; Matches
         </a>
         <button type="button" id="btn-sound" aria-label="Toggle sound"
-          class="px-2.5 py-1.5 rounded-full bg-[#11161f] hover:bg-slate-800 border border-slate-700/80 text-xs font-bold text-slate-200 cursor-pointer transition">
+          class="px-2.5 py-1.5 rounded-full bg-[#08150d] hover:bg-emerald-900/50 border border-emerald-800/60 text-xs font-bold text-slate-200 cursor-pointer transition">
           Sound: On
         </button>
       </div>
@@ -365,23 +402,23 @@
 
   <!-- Auth Gate (real account required before playing) -->
   <div id="auth-gate" class="hidden fixed inset-0 z-[55] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-sm rounded-3xl bg-[#0b0f16] border border-amber-400/40 shadow-2xl p-6 pop-in">
+    <div class="w-full max-w-sm rounded-3xl bg-[#07271a] border border-amber-400/40 shadow-2xl p-6 pop-in">
       <div class="flex items-center gap-3 mb-4">
-        <span class="gold-crest w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm">UA</span>
+        <span class="gold-crest w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm">GR</span>
         <div>
           <div class="text-base font-black text-white leading-tight">Sign in to play</div>
-          <div id="auth-mode-note" class="text-[11px] font-semibold text-emerald-400">Real UGX balance · 18+ only</div>
+          <div id="auth-mode-note" class="text-[11px] font-semibold text-emerald-400">Free practice · no real-money stakes · fun only</div>
         </div>
       </div>
-      <div class="flex gap-1.5 mb-4 bg-[#0e131b] border border-slate-800 p-1 rounded-full">
+      <div class="flex gap-1.5 mb-4 bg-[#0a1f14] border border-emerald-900/70 p-1 rounded-full">
         <button type="button" id="auth-tab-login" class="flex-1 py-1.5 rounded-full text-xs font-extrabold bg-amber-400 text-slate-950 cursor-pointer">Log in</button>
         <button type="button" id="auth-tab-reg" class="flex-1 py-1.5 rounded-full text-xs font-extrabold text-slate-400 hover:text-white cursor-pointer">Create account</button>
       </div>
       <div class="space-y-3">
         <input id="auth-phone" type="text" placeholder="Your name (e.g. John Doe)" autocomplete="name" maxlength="40"
-          class="w-full px-3.5 py-2.5 rounded-xl bg-[#11161f] border border-slate-700 text-sm font-semibold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none" />
+          class="w-full px-3.5 py-2.5 rounded-xl bg-[#08150d] border border-emerald-800/70 text-sm font-semibold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none" />
         <input id="auth-pass" type="password" placeholder="Password (8+ characters)" autocomplete="current-password"
-          class="w-full px-3.5 py-2.5 rounded-xl bg-[#11161f] border border-slate-700 text-sm font-semibold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none" />
+          class="w-full px-3.5 py-2.5 rounded-xl bg-[#08150d] border border-emerald-800/70 text-sm font-semibold text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none" />
         <p id="auth-dob-wrap" class="hidden text-[10px] text-slate-500 mt-1">Pick a name you will remember — you log in with it.</p>
         <p id="auth-err" class="hidden text-[11px] font-bold text-red-300"></p>
         <button type="button" id="auth-submit" class="gold-cta w-full py-3 rounded-2xl text-sm font-black cursor-pointer">Log in</button>
@@ -419,7 +456,7 @@
       </div>
 
       <!-- Selected Game Launch Panel -->
-      <div class="lg:col-span-5 p-5 sm:p-7 flex flex-col justify-between gap-5 border-t lg:border-t-0 lg:border-l border-slate-800/80 bg-[#0b0f16]/85">
+      <div class="lg:col-span-5 p-5 sm:p-7 flex flex-col justify-between gap-5 border-t lg:border-t-0 lg:border-l border-emerald-900/60 bg-[#07271a]/85">
         <div class="space-y-3">
           <div class="flex items-center justify-between gap-2">
             <span id="feat-cat" class="px-2.5 py-1 rounded-full bg-amber-400/15 border border-amber-400/40 text-[10px] font-extrabold uppercase tracking-widest text-amber-300">
@@ -428,7 +465,7 @@
             <span id="feat-pace" class="text-[11px] font-bold text-slate-400">Fast · ~2 min</span>
           </div>
           <div class="flex items-center gap-3">
-            <span id="feat-icon" class="w-12 h-12 rounded-2xl bg-[#151c27] border border-amber-400/30 flex items-center justify-center text-2xl shrink-0 card-badge-3d">🃏</span>
+            <span id="feat-icon" class="w-12 h-12 rounded-2xl bg-[#0f2a1c] border border-amber-400/30 flex items-center justify-center text-2xl shrink-0 card-badge-3d">🃏</span>
             <div>
               <h1 id="feat-title" class="text-2xl sm:text-3xl font-black tracking-tight text-white">Matatu</h1>
               <p id="feat-sub" class="text-xs sm:text-sm font-medium text-emerald-400">Match suit or rank · First to empty hand wins</p>
@@ -447,10 +484,10 @@
               <span id="stake-payout-text" class="text-emerald-400 tabular-nums">Win: 1,800 UGX</span>
             </div>
             <div class="grid grid-cols-4 gap-2" id="stake-pills">
-              <button type="button" data-stake="0" class="stake-pill py-2 rounded-xl border border-slate-700 bg-[#121720] text-xs font-extrabold text-slate-300 cursor-pointer transition">Free</button>
+              <button type="button" data-stake="0" class="stake-pill py-2 rounded-xl border border-emerald-800/70 bg-[#0a1f14] text-xs font-extrabold text-slate-300 cursor-pointer transition">Free</button>
               <button type="button" data-stake="1000" class="stake-pill py-2 rounded-xl border border-amber-400 bg-amber-400/20 text-xs font-extrabold text-amber-200 cursor-pointer transition">1,000</button>
-              <button type="button" data-stake="2000" class="stake-pill py-2 rounded-xl border border-slate-700 bg-[#121720] text-xs font-extrabold text-slate-300 cursor-pointer transition">2,000</button>
-              <button type="button" data-stake="5000" class="stake-pill py-2 rounded-xl border border-slate-700 bg-[#121720] text-xs font-extrabold text-slate-300 cursor-pointer transition">5,000</button>
+              <button type="button" data-stake="2000" class="stake-pill py-2 rounded-xl border border-emerald-800/70 bg-[#0a1f14] text-xs font-extrabold text-slate-300 cursor-pointer transition">2,000</button>
+              <button type="button" data-stake="5000" class="stake-pill py-2 rounded-xl border border-emerald-800/70 bg-[#0a1f14] text-xs font-extrabold text-slate-300 cursor-pointer transition">5,000</button>
             </div>
           </div>
 
@@ -469,7 +506,7 @@
           <h2 class="text-lg sm:text-xl font-black text-white tracking-tight">Choose a Game</h2>
           <p class="text-xs text-slate-400">Tap any card to preview in 3D, or hit Play to jump right in.</p>
         </div>
-        <div class="flex items-center gap-1.5 bg-[#0e131b] border border-slate-800 p-1 rounded-full" id="category-tabs">
+        <div class="flex items-center gap-1.5 bg-[#0a1f14] border border-emerald-900/70 p-1 rounded-full" id="category-tabs">
           <button type="button" data-cat="all" class="cat-tab px-3.5 py-1.5 rounded-full text-xs font-bold bg-amber-400 text-slate-950 cursor-pointer transition">All (6)</button>
           <button type="button" data-cat="cards" class="cat-tab px-3.5 py-1.5 rounded-full text-xs font-bold text-slate-400 hover:text-white cursor-pointer transition">Cards</button>
           <button type="button" data-cat="board" class="cat-tab px-3.5 py-1.5 rounded-full text-xs font-bold text-slate-400 hover:text-white cursor-pointer transition">Board</button>
@@ -481,19 +518,19 @@
     </section>
 
     <!-- Subtle Footer -->
-    <footer class="pt-3 pb-6 border-t border-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-      <span>Uganda Arena · <span id="foot-mode">Real money · 18+ · Play responsibly</span> · <a href="/" class="text-amber-300 font-bold hover:underline">Account &amp; wallet</a></span>
+    <footer class="pt-3 pb-6 border-t border-emerald-900/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+      <span>GREENROOM Practice · <span id="foot-mode">Free practice · no real-money stakes · play for fun</span> · <a href="/" class="text-amber-300 font-bold hover:underline">Account &amp; wallet</a></span>
       <span id="stats-line" class="font-semibold text-slate-400 tabular-nums">Wins: 0 · Played: 0</span>
     </footer>
   </main>
 
   <!-- Focused Game Play Modal -->
   <div id="game-modal" class="hidden fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3 sm:p-5">
-    <div class="w-full max-w-3xl max-h-[94vh] rounded-3xl bg-[#0b0f16] border border-amber-400/40 shadow-2xl flex flex-col overflow-hidden pop-in">
+    <div class="w-full max-w-3xl max-h-[94vh] rounded-3xl bg-[#07271a] border border-amber-400/40 shadow-2xl flex flex-col overflow-hidden pop-in">
       <!-- Modal Header -->
-      <div class="px-4 sm:px-6 py-3.5 border-b border-slate-800 flex items-center justify-between gap-3 bg-[#10151e]">
+      <div class="px-4 sm:px-6 py-3.5 border-b border-emerald-900/70 flex items-center justify-between gap-3 bg-[#08150d]">
         <div class="flex items-center gap-3 min-w-0">
-          <span id="m-icon" class="w-10 h-10 rounded-xl bg-[#18202c] border border-amber-400/30 flex items-center justify-center text-xl shrink-0">🃏</span>
+          <span id="m-icon" class="w-10 h-10 rounded-xl bg-[#0f2a1c] border border-amber-400/30 flex items-center justify-center text-xl shrink-0">🃏</span>
           <div class="min-w-0">
             <div id="m-title" class="text-base sm:text-lg font-black text-white truncate">Matatu</div>
             <div id="m-sub" class="text-[11px] font-bold text-emerald-400 tabular-nums">Stake: 1,000 · Win: 1,800 UGX</div>
@@ -501,30 +538,32 @@
         </div>
         <div class="flex items-center gap-2 shrink-0">
           <button type="button" id="btn-m-restart"
-            class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-amber-200 cursor-pointer transition">
+            class="px-3 py-1.5 rounded-xl bg-emerald-950/80 hover:bg-emerald-900/60 border border-emerald-800/70 text-xs font-bold text-amber-200 cursor-pointer transition">
             New Round
           </button>
           <button type="button" id="btn-m-close"
-            class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-red-500/20 border border-slate-700 hover:border-red-400/40 text-xs font-bold text-slate-200 hover:text-red-200 cursor-pointer transition">
+            class="px-3 py-1.5 rounded-xl bg-emerald-950/80 hover:bg-red-500/20 border border-emerald-800/70 hover:border-red-400/40 text-xs font-bold text-slate-200 hover:text-red-200 cursor-pointer transition">
             Exit
           </button>
         </div>
       </div>
 
       <!-- Status Strip -->
-      <div id="m-status" class="px-4 sm:px-6 py-2.5 bg-[#080b10] border-b border-slate-800/80 text-xs sm:text-sm font-bold text-amber-200 text-center">
+      <div id="m-status" class="status-strip mx-3 mt-2 sm:mx-5 px-4 py-2 rounded-full text-xs sm:text-sm font-extrabold text-center">
         Your turn!
       </div>
 
       <!-- Game Stage -->
-      <div id="m-stage" class="p-4 sm:p-6 overflow-y-auto no-scrollbar flex-1 flex flex-col items-center justify-center gap-4 min-h-[300px]"></div>
+      <div class="table-rail mx-3 mb-3 sm:mx-5 rounded-3xl p-2.5 flex-1 min-h-0 flex">
+        <div id="m-stage" class="table-felt rounded-2xl p-4 sm:p-6 overflow-y-auto no-scrollbar flex-1 flex flex-col items-center justify-center gap-4 min-h-[300px]"></div>
+      </div>
 
       <!-- Result Action Bar (hidden during play) -->
-      <div id="m-result-bar" class="hidden px-4 sm:px-6 py-3.5 border-t border-slate-800 bg-[#10151e] flex items-center justify-center gap-3">
+      <div id="m-result-bar" class="hidden px-4 sm:px-6 py-3.5 border-t border-emerald-900/70 bg-[#08150d] flex items-center justify-center gap-3">
         <button type="button" id="btn-play-again" class="gold-cta px-6 py-2.5 rounded-xl text-sm font-black cursor-pointer">
           Play Again
         </button>
-        <button type="button" id="btn-back-lobby" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-bold text-white cursor-pointer">
+        <button type="button" id="btn-back-lobby" class="px-5 py-2.5 rounded-xl bg-emerald-950/80 hover:bg-emerald-900/60 border border-emerald-800/70 text-sm font-bold text-white cursor-pointer">
           Back to Lobby
         </button>
       </div>
@@ -1105,7 +1144,7 @@
                 <p class="text-xs text-slate-400 mt-0.5 leading-snug">${g.tagline}</p>
               </div>
             </div>
-            <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+            <div class="flex items-center justify-between gap-2 pt-2 border-t border-emerald-900/60">
               <span class="text-[11px] font-semibold text-slate-400">${g.pace}</span>
               <button type="button" data-play="${g.id}"
                 class="${isSel ? 'gold-cta' : 'emerald-cta'} px-4 py-1.5 rounded-xl text-xs font-black cursor-pointer">
@@ -1201,13 +1240,13 @@
         sfx.lose();
       }
       syncTopBar();
-      setStatus(message);
+      setStatus(message, won ? 'win' : 'lose');
       const bar = document.getElementById('m-result-bar');
       if (activeStake > 0 && activeMatchId) {
         reportResult(won ? 'win' : 'loss');
         bar.innerHTML = `
           <button type="button" id="btn-play-again" class="gold-cta px-6 py-2.5 rounded-xl text-sm font-black cursor-pointer">Play Again</button>
-          <button type="button" id="btn-back-lobby" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-bold text-white cursor-pointer">Exit</button>
+          <button type="button" id="btn-back-lobby" class="px-5 py-2.5 rounded-xl bg-emerald-950/80 hover:bg-emerald-900/60 border border-emerald-800/70 text-sm font-bold text-white cursor-pointer">Exit</button>
           <span class="w-full text-center text-[10px] font-semibold text-slate-500 mt-1">Settled instantly — you played the house CPU for a 90% pot payout</span>`;
         bar.classList.remove('hidden');
         bar.classList.add('flex-wrap');
@@ -1216,7 +1255,7 @@
       } else {
         bar.innerHTML = `
           <button type="button" id="btn-play-again" class="gold-cta px-6 py-2.5 rounded-xl text-sm font-black cursor-pointer">Play Again</button>
-          <button type="button" id="btn-back-lobby" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-bold text-white cursor-pointer">Back to Lobby</button>`;
+          <button type="button" id="btn-back-lobby" class="px-5 py-2.5 rounded-xl bg-emerald-950/80 hover:bg-emerald-900/60 border border-emerald-800/70 text-sm font-bold text-white cursor-pointer">Back to Lobby</button>`;
         bar.classList.remove('hidden');
         document.getElementById('btn-play-again').onclick = () => openGame(activeGameId);
         document.getElementById('btn-back-lobby').onclick = closeGame;
@@ -1243,8 +1282,12 @@
       syncTopBar();
     }
 
-    function setStatus(msg) {
-      document.getElementById('m-status').textContent = msg;
+    function setStatus(msg, tone) {
+      const el = document.getElementById('m-status');
+      el.textContent = msg;
+      el.classList.remove('status-win', 'status-lose');
+      if (tone === 'win') el.classList.add('status-win');
+      if (tone === 'lose') el.classList.add('status-lose');
     }
 
     function startGameLogic(id) {
@@ -1302,7 +1345,7 @@
     function matDrawFromDeck() {
       if (!mat.deck.length) {
         const suits = ['♠', '♥', '♦', '♣'];
-        const ranks = ['A', '2', '3', '5', '7', '8', '9', 'K'];
+        const ranks = ['A', '2', '3', '5', '6', '7', '8', '9', 'J', 'Q', 'K'];
         mat.deck = shuffle(suits.flatMap(s => ranks.map(r => ({ r, s }))));
       }
       return mat.deck.pop();
@@ -1751,8 +1794,10 @@
           const safe = LUDO_STARS.includes(k);
           const pHere = lud.p === k, aHere = lud.a === k;
           cells.push(`<span class="w-4 h-4 sm:w-5 sm:h-5 rounded-md border flex items-center justify-center text-[8px] font-black shrink-0
-            ${safe ? 'bg-amber-400/25 border-amber-300' : 'bg-[#11161f] border-slate-700'} ">
-            ${pHere ? '<span class="token-3d token-em"></span>' : aHere ? '<span class="token-3d token-red"></span>' : safe ? '★' : ''}</span>`);
+            ${safe ? 'bg-amber-400/25 border-amber-300' : 'bg-[#08150d] border-emerald-800/70'} ">
+            ${(pHere && aHere)
+              ? '<span class="flex flex-col items-center leading-none"><span class="token-3d token-em" style="width:9px;height:9px"></span><span class="token-3d token-red" style="width:9px;height:9px"></span></span>'
+              : pHere ? '<span class="token-3d token-em"></span>' : aHere ? '<span class="token-3d token-red"></span>' : safe ? '★' : ''}</span>`);
         }
         return cells.join('');
       };
@@ -1785,10 +1830,11 @@
           if (lud.p === lud.a && !LUDO_STARS.includes(lud.p)) { lud.a = 2; note += 'Captured the AI token — it restarts! '; sfx.clack(); }
           else if (LUDO_STARS.includes(lud.p)) note += 'Safe star square. ';
           if (lud.p >= LUDO_GOAL) { renderLudo(stage, n); return finishRound(true, note + 'You reached the finish first!'); }
+          if (was6) { renderLudo(stage, n); return setStatus('Bonus roll — go again!'); }
           lud.a = Math.min(LUDO_GOAL, lud.a + Math.floor(Math.random() * 5) + 1);
           renderLudo(stage, n);
           if (lud.a >= LUDO_GOAL) return finishRound(false, 'AI reached the finish first.');
-          setStatus(note + (was6 ? 'Bonus roll — go again!' : 'Roll again'));
+          setStatus(note + 'Roll again');
         }, 650);
       });
     }
@@ -1826,17 +1872,22 @@
         const t = e.touches ? e.touches[0] : e;
         return { x: (t.clientX - rect.left) / rect.width * W, y: (t.clientY - rect.top) / rect.height * H };
       };
-      cvs.onpointerdown = cvs.onmousedown = cvs.ontouchstart = e => { if (stopped() && !roundFinished) { aiming = true; aimPt = getPt(e); e.preventDefault?.(); } };
-      cvs.onpointermove = cvs.onmousemove = cvs.ontouchmove = e => { if (aiming) { aimPt = getPt(e); e.preventDefault?.(); } };
+      // Pointer events only: pointerdown/up cover mouse and touch everywhere,
+      // so mouse*/touch* bindings would double-fire shoot on hybrid devices.
+      cvs.onpointerdown = e => { if (stopped() && !roundFinished) { aiming = true; aimPt = getPt(e); e.preventDefault?.(); } };
+      cvs.onpointermove = e => { if (aiming) { aimPt = getPt(e); e.preventDefault?.(); } };
+      cvs.addEventListener('pointercancel', () => { aiming = false; });
       const shoot = e => {
         if (!aiming || !aimPt) return;
         aiming = false;
         const cue = balls[0];
-        cue.vx = Math.max(-11, Math.min(11, (cue.x - aimPt.x) * 0.15));
-        cue.vy = Math.max(-11, Math.min(11, (cue.y - aimPt.y) * 0.15));
+        const dx = (cue.x - aimPt.x) * 0.15, dy = (cue.y - aimPt.y) * 0.15;
+        const speed = Math.hypot(dx, dy), maxSpeed = 11;
+        const scale = speed > maxSpeed ? maxSpeed / speed : 1;
+        cue.vx = dx * scale; cue.vy = dy * scale;
         if (Math.hypot(cue.vx, cue.vy) > 0.6) { shotFired = true; sfx.clack(); }
       };
-      cvs.onpointerup = cvs.onmouseup = cvs.ontouchend = shoot;
+      cvs.onpointerup = shoot;
 
       function frame() {
         if (roundFinished || !document.getElementById('pool-canvas')) { poolCtl = null; return; }
@@ -1925,7 +1976,7 @@
         selectedStake = Number(btn.dataset.stake);
         document.querySelectorAll('.stake-pill').forEach(b => {
           const on = Number(b.dataset.stake) === selectedStake;
-          b.className = `stake-pill py-2 rounded-xl text-xs font-extrabold cursor-pointer transition ${on ? 'border border-amber-400 bg-amber-400/20 text-amber-200' : 'border border-slate-700 bg-[#121720] text-slate-300'}`;
+          b.className = `stake-pill py-2 rounded-xl text-xs font-extrabold cursor-pointer transition ${on ? 'border border-amber-400 bg-amber-400/20 text-amber-200' : 'border border-emerald-800/70 bg-[#0a1f14] text-slate-300'}`;
         });
         sfx.tap();
         syncTopBar();
@@ -1977,8 +2028,8 @@
       try {
         await loadMe();
         const c = await fetch('/config').then(r => r.json());
-        if (!c.live) document.getElementById('foot-mode').textContent = 'Demo mode · credits only · no real money';
-        if (c.licence) document.getElementById('foot-mode').textContent = `Real money · Licence ${c.licence} · 18+ · Play responsibly`;
+        if (!c.live) document.getElementById('foot-mode').textContent = 'Free practice · no real-money stakes · play for fun';
+        if (c.licence) document.getElementById('foot-mode').textContent = `Free practice lobby · wallet actions on the main app · 18+`;
         if (c.rate) showToast(`Live rate: 1 USDT ≈ ${fmt(c.rate)} UGX`);
         if (deep && GAMES.some(g => g.id === deep)) openGame(deep);
       } catch { /* signOut already surfaced the gate on 401 */ }
